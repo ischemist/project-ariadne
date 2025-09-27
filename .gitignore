@@ -1,0 +1,31 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Other junk
+.DS_Store
+
+# Virtual environments
+.venv
+
+# Jupyter Trash
+*.ipynb
+
+# Data
+data/evaluations/
+_backups/
+# AI
+_prompts/
+
+clone.sh
+
+# Testing
+.coverage*
+coverage*
