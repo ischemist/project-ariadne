@@ -4,4 +4,54 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "rdkit>=2025.3.6",
+    "tqdm>=4.67.1",
+]
+authors = [{ name = "Anton Morgunov", email = "anton@ischemist.com" }]
+license = { text = "MIT" }
+
+
+[project.urls]
+Homepage = "https://github.com/batistagroup/dms-dev"
+Issues = "https://github.com/batistagroup/dms-dev/issues"
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[dependency-groups]
+dev = [
+    "mypy>=1.18.2",
+    "pre-commit>=4.3.0",
+    "pytest>=8.4.2",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.13.2",
+]
+
+[tool.mypy]
+strict = true
+ignore_missing_imports = true
+exclude = ["tests"]
+disable_error_code = ["unused-ignore"]
+
+[[tool.mypy.overrides]]
+# RDKit is not typed, so we ignore all errors in it
+module = ["rdkit-stubs.*", "rdkit.*"]
+ignore_errors = true
+
+[tool.ruff]
+line-length = 120
+lint.select = [
+    "E",   # pycodestyle
+    "F",   # Pyflakes
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "SIM", # flake8-simplify
+    "I",   # isort
+]
+lint.ignore = ["E501"]

@@ -20,6 +20,7 @@ wheels/
 
 # Data
 data/evaluations/
+data/datasets/
 _backups/
 # AI
 _prompts/
@@ -29,3 +30,5 @@ clone.sh
 # Testing
 .coverage*
 coverage*
+
+PLAN.md
