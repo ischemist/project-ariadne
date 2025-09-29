@@ -1,0 +1,25 @@
+{
+    "single_node": {
+        "smiles": "CCO",
+        "children": []
+    },
+    "one_level": {
+        "smiles": "CCO",
+        "children": [
+            {"smiles": "CC", "children": []},
+            {"smiles": "O", "children": []}
+        ]
+    },
+    "multi_level": {
+        "smiles": "CCO",
+        "children": [
+            {
+                "smiles": "CC",
+                "children": [
+                    {"smiles": "C", "children": []}
+                ]
+            },
+            {"smiles": "O", "children": []}
+        ]
+    }
+}

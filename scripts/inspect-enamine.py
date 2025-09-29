@@ -24,23 +24,20 @@ if not enamine_file.exists():
 
 print("Starting search for molecules with specified building blocks...")
 
-# Create and open output files for each target ID
-output_files = {
-    target_id: open(base_dir / f"{target_id}_molecules.tsv", "w")  # noqa: SIM115
-    for target_id in TARGET_IDS
-}
+# Define output path and create directory.
+# A single file is generally better for easier analysis and management.
+output_dir = base_dir / "data" / "processed" / "enamine"
+output_dir.mkdir(exist_ok=True)
+output_file_path = output_dir / "enamine_extractions.tsv"
 
 try:
-    # Write the simplified header to all output files
-    header = "smiles\tid\n"
-    for f in output_files.values():
-        f.write(header)
+    with open(output_file_path, "w") as output_file, bz2.open(enamine_file, "rt") as bz2f:
+        output_file.write("smiles\tid\tmatched_id\n")
 
-    with bz2.open(enamine_file, "rt") as bz2f:
-        # Skip the original header line in the input file
+        # Skip header in the input file
         _ = bz2f.readline()
 
-        # Process the file line by line with a progress bar
+        # Process the file line by line
         for line in tqdm(bz2f, desc="Processing lines", unit=" lines", unit_scale=True):
             parts = line.strip().split("\t")
             if len(parts) < 2:
@@ -50,17 +47,14 @@ try:
             mol_id = parts[1]
             id_components = mol_id.split("_")
 
-            # Check if the line contains any of the target building block IDs
+            # Check for target building block IDs
             for target_id in TARGET_IDS:
                 if target_id in id_components:
-                    output_files[target_id].write(f"{smiles}\t{mol_id}\n")
+                    output_file.write(f"{smiles}\t{mol_id}\t{target_id}\n")
 
-finally:
-    # Ensure all files are closed properly
-    for f in output_files.values():
-        f.close()
+except OSError as e:
+    print(f"Error during file processing: {e}", file=sys.stderr)
+    sys.exit(1)
 
 print("Search complete.")
-print("Output files created:")
-for target_id in TARGET_IDS:
-    print(f"- {base_dir / f'{target_id}_molecules.tsv'}")
+print(f"Output file created: {output_file_path}")

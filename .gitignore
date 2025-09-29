@@ -21,6 +21,7 @@ wheels/
 # Data
 data/evaluations/
 data/datasets/
+data/processed/
 _backups/
 # AI
 _prompts/
@@ -32,3 +33,6 @@ clone.sh
 coverage*
 
 PLAN.md
+
+internal/
+.zed

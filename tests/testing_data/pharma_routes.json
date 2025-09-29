@@ -1,0 +1,40 @@
+{
+  "aspirin": {
+    "smiles": "CC(=O)OC1=CC=CC=C1C(=O)O",
+    "children": [{ "smiles": "OC1=CC=CC=C1C(=O)O" }, { "smiles": "CC(=O)Cl" }]
+  },
+  "vonoprazan-1": {
+    "smiles": "CNCc1cc(-c2ccccc2F)n(S(=O)(=O)c2cccnc2)c1",
+    "children": [
+      {
+        "smiles": "O=Cc1cc(-c2ccccc2F)n(S(=O)(=O)c2cccnc2)c1",
+        "children": [
+          { "smiles": "O=Cc1c[nH]c(-c2ccccc2F)c1" },
+          { "smiles": "O=S(=O)(Cl)c1cccnc1" }
+        ]
+      },
+      { "smiles": "CN" }
+    ]
+  },
+  "vonoprazan-2": {
+    "smiles": "CNCc1cc(-c2ccccc2F)n(S(=O)(=O)c2cccnc2)c1",
+    "children": [
+      {
+        "smiles": "CNC(=O)c1cc(-c2ccccc2F)n(S(=O)(=O)c2cccnc2)c1",
+        "children": [
+          {
+            "smiles": "CNC(=O)c1c[nH]c(-c2ccccc2F)c1",
+            "children": [
+              {
+                "smiles": "O=C(O)c1c[nH]c(-c2ccccc2F)c1",
+                "children": [{ "smiles": "CCOC(=O)c1c[nH]c(-c2ccccc2F)c1" }]
+              },
+              { "smiles": "CN" }
+            ]
+          },
+          { "smiles": "O=S(=O)(Cl)c1cccnc1" }
+        ]
+      }
+    ]
+  }
+}

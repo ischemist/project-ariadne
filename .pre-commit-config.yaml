@@ -6,13 +6,13 @@ repos:
     hooks:
       - id: ruff
         name: ruff (linter)
-        entry: uv run ruff check --fix
+        entry: ruff check --fix
         language: python
         types: [python]
-        
+
       - id: ruff-format
         name: ruff (formatter)
-        entry: uv run ruff format
+        entry: ruff format
         language: python
         types: [python]
 

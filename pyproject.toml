@@ -5,7 +5,9 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "pydantic>=2.11.9",
     "rdkit>=2025.3.6",
+    "torch>=2.8.0",
     "tqdm>=4.67.1",
 ]
 authors = [{ name = "Anton Morgunov", email = "anton@ischemist.com" }]
@@ -31,6 +33,8 @@ dev = [
     "pytest>=8.4.2",
     "pytest-cov>=7.0.0",
     "ruff>=0.13.2",
+    "ty>=0.0.1a21",
+    "types-pyyaml>=6.0.12.20250915",
 ]
 
 [tool.mypy]
@@ -55,3 +59,32 @@ lint.select = [
     "I",   # isort
 ]
 lint.ignore = ["E501"]
+
+
+[tool.pytest.ini_options]
+markers = [
+    "unit: fast, isolated, deterministic logic tests.",
+    "contract: fast, cpu-based tests for module i/o contracts (shapes/dtypes).",
+    "integration: slow, cpu-based tests for inter-module interactions.",
+    "regression: slow, numerically-sensitive tests against a golden baseline.",
+]
+
+[tool.coverage.run]
+omit = [
+    "*/visualize/*.py",
+    "*/constants/*",
+    "*/__init__.py",
+    "*/utils.py",
+    "*/directmultistep/types.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "def __str__",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "pass",
+    "logger\\."
+]

@@ -1,0 +1,64 @@
+version: 1.0
+description: "Vocabulary for the legacy DMS v1 model. Uses a space ' ' for padding."
+
+product_max_length: 145
+seq_out_maxlength: 1074
+sm_max_length: 135
+special_tokens:
+  sos_token: "<SOS>"
+  eos_token: "?"
+  pad_token: " "
+vocab:
+  <SOS>: 0
+  "{": 1
+  "'smiles':": 2
+  "'": 3
+  C: 4
+  O: 5
+  (: 6
+  "=": 7
+  ): 8
+  c: 9
+  "1": 10
+  "2": 11
+  "[": 12
+  N: 13
+  +: 14
+  "]": 15
+  "-": 16
+  ",": 17
+  "'children':": 18
+  B: 19
+  r: 20
+  "}": 21
+  "?": 22
+  l: 23
+  "#": 24
+  n: 25
+  o: 26
+  "3": 27
+  s: 28
+  S: 29
+  F: 30
+  I: 31
+  H: 32
+  P: 33
+  "@": 34
+  "4": 35
+  L: 36
+  i: 37
+  "5": 38
+  /: 39
+  \: 40
+  M: 41
+  g: 42
+  "6": 43
+  "7": 44
+  u: 45
+  K: 46
+  e: 47
+  Z: 48
+  a: 49
+  p: 50
+  J: 51
+  " ": 52

@@ -1,9 +1,21 @@
 name: Tests
 
-on: [pull_request]
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - name: Checkout
@@ -49,12 +61,19 @@ jobs:
           echo "$report" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
+      - name: find changed files in src
+        id: changed-src-files
+        if: github.event_name == 'pull_request'
+        uses: tj-actions/changed-files@v44 # check for the latest version, they update a lot
+        with:
+          files: src/** # or whatever your source directory is
+
       - name: print coverage report to logs
         run: |
           echo "${{ steps.coverage.outputs.report }}"
 
       - name: add coverage report as a pr comment
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.changed-src-files.outputs.any_changed == 'true'
         uses: actions/github-script@v7
         with:
           script: |

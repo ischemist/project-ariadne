@@ -1,0 +1,1 @@
+pytest -m "unit or contract"
