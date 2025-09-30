@@ -5,6 +5,7 @@ unit tests for RouteNode.from_s_expr method.
 import pytest
 
 from directmultistep.data.representation import RouteNode
+from directmultistep.data.sexpr import Atom, List
 from directmultistep.exceptions import RouteParsingError
 from directmultistep.types import RouteDict
 
@@ -191,7 +192,7 @@ def test_from_s_expr_invalid_missing_children():
     s_expr = "(reaction (mol CCO))"
 
     # 2. Act & 3. Assert
-    with pytest.raises(RouteParsingError, match="expected 'children' keyword"):
+    with pytest.raises(RouteParsingError, match="reaction node must have exactly 3 elements"):
         RouteNode.from_s_expr(s_expr)
 
 
@@ -296,7 +297,7 @@ def test_from_s_expr_invalid_unbalanced_smiles():
     s_expr = "(leaf (mol CC("
 
     # 2. Act & 3. Assert
-    with pytest.raises(RouteParsingError, match="unexpected end of S-expression in molecule"):
+    with pytest.raises(RouteParsingError, match="unexpected end of S-expression, unclosed '\\('"):
         RouteNode.from_s_expr(s_expr)
 
 
@@ -306,7 +307,7 @@ def test_from_s_expr_invalid_extra_tokens_in_children():
     s_expr = "(reaction (mol CCO) (children (leaf (mol CC)) extra))"
 
     # 2. Act & 3. Assert
-    with pytest.raises(RouteParsingError, match="expected '\\(' or '\\)' in children"):
+    with pytest.raises(RouteParsingError, match="expected List for node, got: Atom"):
         RouteNode.from_s_expr(s_expr)
 
 
@@ -316,7 +317,7 @@ def test_from_s_expr_invalid_missing_opening_paren():
     s_expr = "leaf (mol CCO))"
 
     # 2. Act & 3. Assert
-    with pytest.raises(RouteParsingError, match="expected '\\(', got: leaf"):
+    with pytest.raises(RouteParsingError, match="unexpected tokens after complete S-expression"):
         RouteNode.from_s_expr(s_expr)
 
 
@@ -336,7 +337,7 @@ def test_from_s_expr_invalid_unexpected_end_in_children():
     s_expr = "(reaction (mol CCO) (children (leaf (mol CC)))"
 
     # 2. Act & 3. Assert
-    with pytest.raises(RouteParsingError, match="unexpected end of S-expression, expected '\\)'"):
+    with pytest.raises(RouteParsingError, match="unexpected end of S-expression, unclosed '\\('"):
         RouteNode.from_s_expr(s_expr)
 
 
@@ -346,7 +347,7 @@ def test_from_s_expr_invalid_missing_closing_paren_molecule():
     s_expr = "(leaf (mol CC"
 
     # 2. Act & 3. Assert
-    with pytest.raises(RouteParsingError, match="unexpected end of S-expression in molecule"):
+    with pytest.raises(RouteParsingError, match="unexpected end of S-expression, unclosed '\\('"):
         RouteNode.from_s_expr(s_expr)
 
 
@@ -358,3 +359,123 @@ def test_from_s_expr_invalid_extra_closing_paren():
     # 2. Act & 3. Assert
     with pytest.raises(RouteParsingError, match="unexpected tokens after complete S-expression"):
         RouteNode.from_s_expr(s_expr)
+
+
+@pytest.mark.unit
+def test_from_s_expr_tree_invalid_not_list():
+    # 1. Arrange
+    tree = Atom("invalid")
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="expected List for node, got: Atom"):
+        RouteNode.from_s_expr_tree(tree)
+
+
+@pytest.mark.unit
+def test_from_s_expr_tree_invalid_empty_list():
+    # 1. Arrange
+    tree = List(elements=())
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="empty node list"):
+        RouteNode.from_s_expr_tree(tree)
+
+
+@pytest.mark.unit
+def test_from_s_expr_tree_invalid_node_type_not_atom():
+    # 1. Arrange
+    tree = List(elements=(List(elements=(Atom("nested"),)), Atom("mol"), Atom("CCO")))
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="expected Atom for node type, got: List"):
+        RouteNode.from_s_expr_tree(tree)
+
+
+@pytest.mark.unit
+def test_from_s_expr_tree_invalid_unknown_node_type():
+    # 1. Arrange
+    tree = List(elements=(Atom("unknown"), Atom("mol"), Atom("CCO")))
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="unknown node type: unknown"):
+        RouteNode.from_s_expr_tree(tree)
+
+
+@pytest.mark.unit
+def test_parse_leaf_tree_invalid_element_count():
+    # 1. Arrange
+    tree = List(elements=(Atom("leaf"),))  # Only 1 element
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="leaf node must have exactly 2 elements, got 1"):
+        RouteNode._parse_leaf_tree(tree)
+
+
+@pytest.mark.unit
+def test_parse_leaf_tree_invalid_element_count_three():
+    # 1. Arrange
+    tree = List(elements=(Atom("leaf"), Atom("mol"), Atom("CCO"), Atom("extra")))  # 4 elements
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="leaf node must have exactly 2 elements, got 4"):
+        RouteNode._parse_leaf_tree(tree)
+
+
+@pytest.mark.unit
+def test_parse_children_tree_invalid_not_list():
+    # 1. Arrange
+    tree = Atom("invalid")
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="expected List for children, got: Atom"):
+        RouteNode._parse_children_tree(tree)
+
+
+@pytest.mark.unit
+def test_parse_children_tree_invalid_empty_list():
+    # 1. Arrange
+    tree = List(elements=())
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="children list cannot be empty"):
+        RouteNode._parse_children_tree(tree)
+
+
+@pytest.mark.unit
+def test_parse_children_tree_invalid_keyword_not_atom():
+    # 1. Arrange
+    tree = List(elements=(List(elements=(Atom("nested"),)), Atom("child1")))
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="expected 'children' keyword, got:"):
+        RouteNode._parse_children_tree(tree)
+
+
+@pytest.mark.unit
+def test_parse_children_tree_invalid_wrong_keyword():
+    # 1. Arrange
+    tree = List(elements=(Atom("wrong"), Atom("child1")))
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="expected 'children' keyword, got: Atom"):
+        RouteNode._parse_children_tree(tree)
+
+
+@pytest.mark.unit
+def test_parse_molecule_tree_invalid_keyword_not_atom():
+    # 1. Arrange
+    tree = List(elements=(List(elements=(Atom("nested"),)), Atom("CCO")))
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="expected 'mol' keyword, got:"):
+        RouteNode._parse_molecule_tree(tree)
+
+
+@pytest.mark.unit
+def test_parse_molecule_tree_invalid_wrong_keyword():
+    # 1. Arrange
+    tree = List(elements=(Atom("wrong"), Atom("CCO")))
+
+    # 2. Act & 3. Assert
+    with pytest.raises(RouteParsingError, match="expected 'mol' keyword, got: Atom"):
+        RouteNode._parse_molecule_tree(tree)

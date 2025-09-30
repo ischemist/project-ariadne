@@ -272,26 +272,30 @@ def test_route_node_from_s_expr_invalid():
 @pytest.mark.unit
 def test_route_node_parse_molecule_unexpected_end():
     # 1. Arrange
+    from directmultistep.data.sexpr import Atom, List
+
     malformed_cases = [
-        (["("], 1, "unexpected end of S-expression, expected '\\(' for molecule"),
-        (["("], 0, "unexpected end of S-expression, expected 'mol' keyword"),
+        (List(elements=()), "expected 'mol' keyword"),
+        (List(elements=(Atom(value="mol"),)), "expected 'mol' keyword"),
     ]
 
     # 2. Act & 3. Assert
-    for tokens, idx, expected_msg in malformed_cases:
+    for tree, expected_msg in malformed_cases:
         with pytest.raises(RouteParsingError, match=expected_msg):
-            RouteNode._parse_molecule(tokens, idx)
+            RouteNode._parse_molecule_tree(tree)
 
 
 @pytest.mark.unit
 def test_route_node_parse_children_unexpected_end():
     # 1. Arrange
+    from directmultistep.data.sexpr import Atom, List
+
     malformed_cases = [
-        ([], 0, "unexpected end of S-expression, expected '\\(' for children"),
-        (["("], 0, "unexpected end of S-expression, expected 'children' keyword"),
+        (List(elements=()), "children list cannot be empty"),
+        (List(elements=(Atom(value="wrong"),)), "expected 'children' keyword"),
     ]
 
     # 2. Act & 3. Assert
-    for tokens, idx, expected_msg in malformed_cases:
+    for tree, expected_msg in malformed_cases:
         with pytest.raises(RouteParsingError, match=expected_msg):
-            RouteNode._parse_children(tokens, idx)
+            RouteNode._parse_children_tree(tree)

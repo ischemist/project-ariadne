@@ -33,6 +33,8 @@ clone.sh
 coverage*
 
 PLAN.md
+CLAUDE.md
 
 internal/
 .zed
+collectors/

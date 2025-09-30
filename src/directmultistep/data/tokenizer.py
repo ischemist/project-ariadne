@@ -80,7 +80,7 @@ class SExpressionTokenizer(Tokenizer):
         tokens = [token for token in processed_str.split() if token]
         # Split SMILES and other non-keyword tokens into individual characters
         new_tokens = []
-        keywords = {"(", ")", "leaf", "reaction", "mol", "children"}
+        keywords = {"(", ")", "leaf", "reaction", "mol", "children", "target", "route_length", "available_sms"}
         for token in tokens:
             if token in keywords:
                 new_tokens.append(token)

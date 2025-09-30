@@ -180,3 +180,51 @@ class TestSExpressionTokenizer:
         # Act & Assert
         with pytest.raises(TokenizationError, match="token 'k' not found in vocabulary"):
             sexpr_tokenizer.encode(route_str)
+
+    def test_tokenize_with_target_metadata(self, sexpr_tokenizer):
+        # Arrange
+        route_str = "(target CCO) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+
+        # Act
+        tokens = sexpr_tokenizer._tokenize(route_str)
+
+        # Assert
+        assert "target" in tokens
+        assert tokens.count("target") == 1
+        assert "C" in tokens
+        assert "O" in tokens
+
+    def test_tokenize_with_route_length_metadata(self, sexpr_tokenizer):
+        # Arrange
+        route_str = "(target CCO) (route_length 1) (reaction (mol CCO) (children (leaf (mol CC))))"
+
+        # Act
+        tokens = sexpr_tokenizer._tokenize(route_str)
+
+        # Assert
+        assert "route_length" in tokens
+        assert "1" in tokens
+
+    def test_tokenize_with_available_sms_metadata(self, sexpr_tokenizer):
+        # Arrange
+        route_str = "(target CCO) (available_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC))))"
+
+        # Act
+        tokens = sexpr_tokenizer._tokenize(route_str)
+
+        # Assert
+        assert "available_sms" in tokens
+        assert tokens.count("mol") == 4
+
+    # def test_encode_decode_roundtrip_with_metadata(self, sexpr_tokenizer):
+    #     # Arrange
+    #     route_str = "(target CCO) (route_length 1) (available_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+
+    #     # Act
+    #     encoded = sexpr_tokenizer.encode(route_str, add_special_tokens=False)
+    #     decoded = sexpr_tokenizer.decode(encoded, strip_special_tokens=False)
+
+    #     # Assert
+    #     decoded_clean = decoded.replace(" ", "")
+    #     route_str_clean = route_str.replace(" ", "")
+    #     assert decoded_clean == route_str_clean

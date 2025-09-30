@@ -85,6 +85,7 @@ exclude_lines = [
     "def __str__",
     "raise NotImplementedError",
     "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
     "pass",
     "logger\\."
 ]

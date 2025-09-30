@@ -12,6 +12,8 @@
 - Regression tests: `pytest -m regression`
 - Integration tests: `pytest -m integration`
 
+You never need to run linting or formatting manually, a user will take care of it.
+
 ## Code Style Guidelines
 - Philosophy: Pragmatism, simplicity, clarity (inspired by Carmack & Hotz). Code is a liability; minimize it. Explicit > implicit; no magic. Data > code; ship v1 then iterate.
 - Structure: Adhere to project layout. Configs in Pydantic models (`configs.py`). Scripts for orchestration; src/ as agnostic library.

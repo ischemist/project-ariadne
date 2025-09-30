@@ -7,6 +7,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from directmultistep.data.sexpr import Atom, List, SExpr
+from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.exceptions import RouteParsingError
 from directmultistep.types import LegacyRouteDict, RouteDict
 
@@ -69,150 +71,106 @@ class RouteNode:
         """
         Parse a RouteNode from an S-expression string.
 
-        Handles both canonical format and tokenized format with spaces between chars.
-        Uses recursive descent parsing with index tracking.
+        Delegates syntax parsing to sexpr module, then interprets the tree.
         """
-        tokens = cls._tokenize_s_expr(s_expr)
-        if not tokens:
-            raise RouteParsingError("empty S-expression")
-
-        node, idx = cls._parse_node(tokens, 0)
-        if idx < len(tokens):
-            raise RouteParsingError(f"unexpected tokens after complete S-expression: {tokens[idx:]}")
-        return node
+        tree = parse_sexpr(s_expr)
+        return cls.from_s_expr_tree(tree)
 
     @classmethod
-    def _tokenize_s_expr(cls, s_expr: str) -> list[str]:
-        """Tokenize S-expression into list of tokens."""
-        processed = s_expr.replace("(", " ( ").replace(")", " ) ")
-        return [token for token in processed.split() if token]
-
-    @classmethod
-    def _parse_node(cls, tokens: list[str], idx: int) -> tuple[RouteNode, int]:
+    def from_s_expr_tree(cls, tree: SExpr) -> RouteNode:
         """
-        Parse a node from tokens starting at index idx.
-        Returns (node, next_index).
+        Construct a RouteNode from a pre-parsed S-expression tree.
+
+        This method interprets the semantic meaning of the tree structure.
         """
-        idx = cls._expect_token(tokens, idx, "(")
+        if not isinstance(tree, List):
+            raise RouteParsingError(f"expected List for node, got: {type(tree).__name__}")
 
-        if idx >= len(tokens):
-            raise RouteParsingError("unexpected end of S-expression")
+        if len(tree.elements) == 0:
+            raise RouteParsingError("empty node list")
 
-        node_type = tokens[idx]
-        idx += 1
+        node_type = tree.elements[0]
+        if not isinstance(node_type, Atom):
+            raise RouteParsingError(f"expected Atom for node type, got: {type(node_type).__name__}")
 
-        if node_type == "leaf":
-            return cls._parse_leaf(tokens, idx)
-        elif node_type == "reaction":
-            return cls._parse_reaction(tokens, idx)
+        if node_type.value == "leaf":
+            return cls._parse_leaf_tree(tree)
+        elif node_type.value == "reaction":
+            return cls._parse_reaction_tree(tree)
         else:
-            raise RouteParsingError(f"unknown node type: {node_type}")
+            raise RouteParsingError(f"unknown node type: {node_type.value}")
 
     @classmethod
-    def _parse_leaf(cls, tokens: list[str], idx: int) -> tuple[RouteNode, int]:
-        """Parse a leaf node."""
-        smiles, idx = cls._parse_molecule(tokens, idx)
-        idx = cls._expect_token(tokens, idx, ")")
-        return cls(smiles=smiles, children=()), idx
+    def _parse_leaf_tree(cls, tree: List) -> RouteNode:
+        """Parse a leaf node from S-expression tree: (leaf (mol SMILES))"""
+        if len(tree.elements) != 2:
+            raise RouteParsingError(f"leaf node must have exactly 2 elements, got {len(tree.elements)}")
+
+        smiles = cls._parse_molecule_tree(tree.elements[1])
+        return cls(smiles=smiles, children=())
 
     @classmethod
-    def _parse_reaction(cls, tokens: list[str], idx: int) -> tuple[RouteNode, int]:
-        """Parse a reaction node."""
-        smiles, idx = cls._parse_molecule(tokens, idx)
-        children, idx = cls._parse_children(tokens, idx)
-        idx = cls._expect_token(tokens, idx, ")")
-        return cls(smiles=smiles, children=tuple(children)), idx
+    def _parse_reaction_tree(cls, tree: List) -> RouteNode:
+        """Parse a reaction node from S-expression tree: (reaction (mol SMILES) (children ...))"""
+        if len(tree.elements) != 3:
+            raise RouteParsingError(f"reaction node must have exactly 3 elements, got {len(tree.elements)}")
+
+        smiles = cls._parse_molecule_tree(tree.elements[1])
+        children = cls._parse_children_tree(tree.elements[2])
+        return cls(smiles=smiles, children=tuple(children))
 
     @classmethod
-    def _parse_molecule(cls, tokens: list[str], idx: int) -> tuple[str, int]:
-        """Parse (mol SMILES) and return SMILES string."""
-        # Check for opening paren
-        if idx >= len(tokens):
-            raise RouteParsingError("unexpected end of S-expression, expected '(' for molecule")
-        if tokens[idx] != "(":
-            # Better error message when mol keyword is missing
-            raise RouteParsingError(f"expected 'mol' keyword in molecule expression, got: {tokens[idx]}")
-        idx += 1
+    def _parse_molecule_tree(cls, tree: SExpr) -> str:
+        """Parse a molecule from S-expression tree: (mol SMILES)"""
+        if not isinstance(tree, List):
+            raise RouteParsingError("expected (mol ...) list for molecule, expected 'mol' keyword")
 
-        # Check for 'mol' keyword
-        if idx >= len(tokens):
-            raise RouteParsingError("unexpected end of S-expression, expected 'mol' keyword")
-        if tokens[idx] != "mol":
-            raise RouteParsingError(f"expected 'mol' keyword, got: {tokens[idx]}")
-        idx += 1
+        if len(tree.elements) < 2:
+            raise RouteParsingError("expected 'mol' keyword")
 
-        # Collect SMILES tokens with parenthesis balancing
-        smiles_tokens = []
-        paren_depth = 0
+        keyword = tree.elements[0]
+        if not isinstance(keyword, Atom) or keyword.value != "mol":
+            raise RouteParsingError(f"expected 'mol' keyword, got: {keyword}")
 
-        while idx < len(tokens):
-            token = tokens[idx]
+        smiles_parts = []
+        for element in tree.elements[1:]:
+            smiles_parts.append(cls._flatten_to_smiles(element))
 
-            # Check for end of molecule expression
-            if token == ")" and paren_depth == 0:
-                break
-
-            # Track parentheses in SMILES
-            if token == "(":
-                paren_depth += 1
-            elif token == ")":
-                paren_depth -= 1
-
-            smiles_tokens.append(token)
-            idx += 1
-
-        if idx >= len(tokens):
-            raise RouteParsingError("unexpected end of S-expression in molecule")
-
-        # Join tokens to form SMILES (handles both canonical and tokenized)
-        smiles = "".join(smiles_tokens)
-        idx = cls._expect_token(tokens, idx, ")")
-        return smiles, idx
+        return "".join(smiles_parts)
 
     @classmethod
-    def _parse_children(cls, tokens: list[str], idx: int) -> tuple[list[RouteNode], int]:
-        """Parse (children node1 node2 ...) and return list of child nodes."""
-        # Check for opening paren
-        if idx >= len(tokens):
-            raise RouteParsingError("unexpected end of S-expression, expected '(' for children")
-        if tokens[idx] != "(":
-            raise RouteParsingError("expected 'children' keyword, got end of reaction")
-        idx += 1
+    def _flatten_to_smiles(cls, tree: SExpr) -> str:
+        """
+        Flatten an SExpr tree to SMILES string.
 
-        # Check for 'children' keyword
-        if idx >= len(tokens):
-            raise RouteParsingError("unexpected end of S-expression, expected 'children' keyword")
-        if tokens[idx] != "children":
-            raise RouteParsingError(f"expected 'children' keyword, got: {tokens[idx]}")
-        idx += 1
+        SMILES strings contain parentheses, which the generic parser treats as lists.
+        This reconstructs the original SMILES by flattening the tree.
+        """
+        if isinstance(tree, Atom):
+            return tree.value
+        elif isinstance(tree, List):
+            return "(" + "".join(cls._flatten_to_smiles(e) for e in tree.elements) + ")"
+        else:
+            raise RouteParsingError(f"unexpected SExpr type: {type(tree).__name__}")  # pragma: no cover (unreachable)
+
+    @classmethod
+    def _parse_children_tree(cls, tree: SExpr) -> list[RouteNode]:
+        """Parse children from S-expression tree: (children node1 node2 ...)"""
+        if not isinstance(tree, List):
+            raise RouteParsingError(f"expected List for children, got: {type(tree).__name__}")
+
+        if len(tree.elements) == 0:
+            raise RouteParsingError("children list cannot be empty")
+
+        keyword = tree.elements[0]
+        if not isinstance(keyword, Atom) or keyword.value != "children":
+            raise RouteParsingError(f"expected 'children' keyword, got: {keyword}")
 
         children = []
-        while idx < len(tokens) and tokens[idx] != ")":
-            if tokens[idx] == "(":
-                child, idx = cls._parse_node(tokens, idx)
-                children.append(child)
-            else:
-                raise RouteParsingError(f"expected '(' or ')' in children, got: {tokens[idx]}")
+        for child_tree in tree.elements[1:]:
+            children.append(cls.from_s_expr_tree(child_tree))
 
-        if idx >= len(tokens):
-            raise RouteParsingError("unexpected end of S-expression in children")
-
-        idx = cls._expect_token(tokens, idx, ")")
-        return children, idx
-
-    @classmethod
-    def _expect_token(cls, tokens: list[str], idx: int, expected: str) -> int:
-        """Check that token at idx matches expected, return idx+1."""
-        if idx >= len(tokens):
-            raise RouteParsingError(f"unexpected end of S-expression, expected '{expected}'")
-        if tokens[idx] != expected:
-            if expected == "mol":
-                raise RouteParsingError(f"expected 'mol' keyword, got: {tokens[idx]}")
-            elif expected == "children":
-                raise RouteParsingError(f"expected 'children' keyword, got: {tokens[idx]}")
-            else:
-                raise RouteParsingError(f"expected '{expected}', got: {tokens[idx]}")
-        return idx + 1
+        return children
 
 
 if __name__ == "__main__":

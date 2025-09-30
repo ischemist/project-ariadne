@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from directmultistep.data.io import load_vocab_config
+from directmultistep.data.tokenizer import SExpressionTokenizer, Tokenizer
 from directmultistep.types import RouteDict
 
 data_dir = Path(__file__).resolve().parent / "testing_data"
@@ -38,3 +40,8 @@ def route_one_level() -> RouteDict:
 @pytest.fixture
 def route_multi_level() -> RouteDict:
     return simple_routes["multi_level"]
+
+
+@pytest.fixture
+def tokenizer() -> Tokenizer:
+    return SExpressionTokenizer(load_vocab_config("v1_dms"))
