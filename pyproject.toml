@@ -76,6 +76,8 @@ omit = [
     "*/__init__.py",
     "*/utils.py",
     "*/directmultistep/types.py",
+    "*/directmultistep/logging.py",
+    "*/directmultistep/exceptions.py"
 ]
 
 [tool.coverage.report]

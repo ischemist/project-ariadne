@@ -7,6 +7,12 @@ class DMSException(Exception):
     pass
 
 
+class InvalidSmilesError(DMSException):
+    """Raised when a SMILES string is malformed or cannot be processed."""
+
+    pass
+
+
 class ConfigurationError(DMSException):
     """raised for errors related to model or experiment configuration."""
 
