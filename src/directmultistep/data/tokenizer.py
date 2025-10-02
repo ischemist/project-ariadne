@@ -74,23 +74,27 @@ class Tokenizer(ABC):
 class SExpressionTokenizer(Tokenizer):
     """tokenizer for the v2 s-expression format."""
 
-    def _tokenize(self, route_str: str) -> list[str]:
+    KEYWORDS: set[str] = {"(", ")", "leaf", "reaction", "mol", "children", "target", "route_length", "required_sms"}
+
+    @staticmethod
+    def tokenize_sexpr(route_str: str) -> list[str]:
         """converts an s-expression string into its constituent tokens."""
         processed_str = route_str.replace("(", " ( ").replace(")", " ) ")
         tokens = [token for token in processed_str.split() if token]
-        # Split SMILES and other non-keyword tokens into individual characters
         new_tokens = []
-        keywords = {"(", ")", "leaf", "reaction", "mol", "children", "target", "route_length", "available_sms"}
         for token in tokens:
-            if token in keywords:
+            if token in SExpressionTokenizer.KEYWORDS:
                 new_tokens.append(token)
             else:
                 new_tokens.extend(list(token))
         return new_tokens
 
+    def _tokenize(self, route_str: str) -> list[str]:
+        """converts an s-expression string into its constituent tokens."""
+        return self.tokenize_sexpr(route_str)
+
     def _detokenize(self, tokens: list[str]) -> str:
         """reconstructs an s-expression string from its tokens."""
-        # this simple join and cleanup handles reconstruction correctly.
         return " ".join(tokens)
 
 

@@ -103,7 +103,7 @@ def test_routenode_to_spec_to_training_sequence_to_parse_roundtrip(
         assert result.route == original_node
         assert result.spec.target == original_node.smiles
         assert result.spec.route_length == original_node.route_length
-        assert set(result.spec.available_sms or []) == set(original_node.starting_materials)
+        assert set(result.spec.required_sms or []) == set(original_node.starting_materials)
 
 
 @pytest.mark.integration
@@ -140,7 +140,7 @@ def test_prompt_inference_to_generation_parsing(
     spec = infer_spec_from_route(original_node, tokenizer=sexpr_tokenizer)
 
     # Create inference prompt
-    prompt = spec.to_inference_prompt()
+    prompt = spec.to_generation_prompt()
 
     # Extract the children part from the route s_expr
     # route s_expr: (reaction (mol ...) (children ...))
@@ -163,7 +163,7 @@ def test_prompt_inference_to_generation_parsing(
     assert result.route == original_node
     assert result.spec.target == spec.target
     assert result.spec.route_length == spec.route_length
-    assert set(result.spec.available_sms or []) == set(spec.available_sms or [])
+    assert set(result.spec.required_sms or []) == set(spec.required_sms or [])
 
 
 @pytest.mark.integration
@@ -263,6 +263,6 @@ def test_pharma_routes_with_prompts(
         assert result.route == original_node, f"Route mismatch for {route_name}"
         assert result.spec.target == original_node.smiles, f"Target mismatch for {route_name}"
         assert result.spec.route_length == original_node.route_length, f"Route length mismatch for {route_name}"
-        assert set(result.spec.available_sms or []) == set(original_node.starting_materials), (
+        assert set(result.spec.required_sms or []) == set(original_node.starting_materials), (
             f"Available SMs mismatch for {route_name}"
         )

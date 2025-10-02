@@ -64,16 +64,16 @@ def demonstrate_spec_creation(route: RouteNode, tokenizer: Tokenizer) -> Synthes
     print("\nInferred specification:")
     print(f"  Target: {spec.target}")
     print(f"  Route length: {spec.route_length}")
-    print(f"  Available SMs: {spec.available_sms}")
+    print(f"  Required SMs: {spec.required_sms}")
 
     custom_spec = SynthesisSpec(
-        target=route.smiles, tokenizer=tokenizer, route_length=route.route_length, available_sms=None
+        target=route.smiles, tokenizer=tokenizer, route_length=route.route_length, required_sms=None
     )
 
     print("\nCustom specification (no SM constraints):")
     print(f"  Target: {custom_spec.target}")
     print(f"  Route length: {custom_spec.route_length}")
-    print(f"  Available SMs: {custom_spec.available_sms}")
+    print(f"  Required SMs: {custom_spec.required_sms}")
 
     return spec
 
@@ -89,7 +89,7 @@ def demonstrate_sequence_building(route: RouteNode, spec: SynthesisSpec) -> str:
     print(f"  {training_seq[:150]}...")
     print(f"\nLength: {len(training_seq)} characters")
 
-    inference_prompt = spec.to_inference_prompt()
+    inference_prompt = spec.to_generation_prompt()
     print("\nInference prompt (partial):")
     print(f"  {inference_prompt}")
     print("\nModel would complete from here →")
@@ -112,7 +112,7 @@ def demonstrate_generation_parsing(training_seq: str, tokenizer: Tokenizer) -> S
     print("  Specification:")
     print(f"    Target: {result.spec.target}")
     print(f"    Route length: {result.spec.route_length}")
-    print(f"    Available SMs: {result.spec.available_sms}")
+    print(f"    Required SMs: {result.spec.required_sms}")
 
     print("\n  Route:")
     print(f"    Target: {result.route.smiles}")
@@ -137,24 +137,24 @@ def demonstrate_validation(tokenizer: Tokenizer) -> None:
 
     route = RouteNode(smiles="CCO", children=(RouteNode(smiles="CC"), RouteNode(smiles="O")))
 
-    spec_valid = SynthesisSpec(target="CCO", tokenizer=tokenizer, available_sms=["CC", "O", "CO"])
-
     print(f"\nRoute: {route.smiles}")
     print(f"  Uses SMs: {route.starting_materials}")
 
-    print("\nValidation against spec (available_sms=['CC', 'O', 'CO']):")
+    spec_valid = SynthesisSpec(target="CCO", tokenizer=tokenizer, required_sms=["CC", "O"])
+
+    print("\nValidation against spec (required_sms=['CC', 'O']):")
     is_valid, errors = spec_valid.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors if errors else 'None'}")
 
-    spec_invalid = SynthesisSpec(target="CCO", tokenizer=tokenizer, available_sms=["CC", "CO"])
+    spec_invalid = SynthesisSpec(target="CCO", tokenizer=tokenizer, required_sms=["CC", "CO"])
 
-    print("\nValidation against spec (available_sms=['CC', 'CO']):")
+    print("\nValidation against spec (required_sms=['CC', 'CO']):")
     is_valid, errors = spec_invalid.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors}")
 
-    spec_wrong_length = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2, available_sms=["CC", "O"])
+    spec_wrong_length = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2, required_sms=["CC", "O"])
 
     print("\nValidation against spec (route_length=2):")
     is_valid, errors = spec_wrong_length.validate_route(route)

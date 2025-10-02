@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.sexpr import Atom, List, SExpr
 from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.exceptions import RouteParsingError
@@ -31,6 +32,54 @@ class RouteNode:
         except (KeyError, TypeError) as e:
             raise RouteParsingError(f"failed to parse route dictionary: {data}") from e
 
+    @classmethod
+    def from_paroutes_dict(cls, data: dict[str, Any]) -> RouteNode:
+        """
+        Construct RouteNode from paroutes format dictionary.
+
+        Paroutes format has explicit "type": "reaction" and "type": "mol" nodes.
+        The reaction nodes are redundant tree search artifacts - we flatten them out.
+
+        Structure: mol → reaction → [mol children] becomes RouteNode(mol_smiles, children=[...])
+        """
+        if not isinstance(data, dict):
+            raise RouteParsingError(f"expected dict for paroutes data, got: {type(data).__name__}")
+
+        node_type = data.get("type")
+        if node_type == "mol":
+            smiles = data.get("smiles", "")
+            if not smiles:
+                raise RouteParsingError("molecule node missing SMILES")
+
+            children_data = data.get("children", [])
+
+            # If no children, this is a leaf node
+            if not children_data:
+                return cls(smiles=smiles, children=())
+
+            # If there are children, they should be reaction nodes (which we flatten)
+            # Extract the actual reactants from within the reaction nodes
+            children = []
+            for child_data in children_data:
+                if child_data.get("type") == "reaction":
+                    # Flatten: skip the reaction node and process its children directly
+                    reaction_children = child_data.get("children", [])
+                    for reactant_data in reaction_children:
+                        child_node = cls.from_paroutes_dict(reactant_data)
+                        children.append(child_node)
+                else:
+                    # Shouldn't happen in valid paroutes format, but handle it
+                    child_node = cls.from_paroutes_dict(child_data)
+                    children.append(child_node)
+
+            return cls(smiles=smiles, children=tuple(children))
+        elif node_type == "reaction":
+            # Reaction nodes should only be encountered as children of mol nodes
+            # and should be flattened there. If we encounter one at top level, error.
+            raise RouteParsingError("reaction node at unexpected position (should be child of mol node)")
+        else:
+            raise RouteParsingError(f"unknown paroutes node type: {node_type}")
+
     @property
     def starting_materials(self) -> list[str]:
         """Return a list of SMILES for the starting materials (leaf nodes) in the route."""
@@ -47,6 +96,25 @@ class RouteNode:
         if not self.children:
             return 0
         return 1 + max(child.route_length for child in self.children)
+
+    def get_deepest_leaf(self) -> str:
+        """Return SMILES of one of the deepest leaf nodes (starting materials)."""
+        if not self.children:
+            return self.smiles
+
+        # Find the maximum depth among children
+        max_depth = max(child.route_length for child in self.children)
+        # Get all children at maximum depth
+        deepest_children = [child for child in self.children if child.route_length == max_depth]
+
+        # Return SMILES of the first deepest child (could be randomized if needed)
+        return deepest_children[0].get_deepest_leaf()
+
+    def canonicalize(self) -> RouteNode:
+        """Return a new RouteNode with all SMILES canonicalized."""
+        canonical_smiles = canonicalize_smiles(self.smiles) if self.smiles else ""
+        canonical_children = tuple(child.canonicalize() for child in self.children)
+        return RouteNode(smiles=canonical_smiles, children=canonical_children)
 
     def to_str_dict(self) -> str:
         """Return a string representation of the route as a dictionary."""

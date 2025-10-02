@@ -32,24 +32,24 @@ class SynthesisSpec:
     target: str
     tokenizer: Tokenizer
     route_length: int | None = None
-    available_sms: list[str] | None = None
+    required_sms: list[str] | None = None
 
     def _build_prefix(self) -> str:
         """build common metadata prefix."""
         parts = [self.tokenizer.sos_token, f"(target {self.target})"]
         if self.route_length is not None:
             parts.append(f"(route_length {self.route_length})")
-        if self.available_sms:
-            sms_str = " ".join(f"(mol {sm})" for sm in self.available_sms)
-            parts.append(f"(available_sms {sms_str})")
+        if self.required_sms:
+            sms_str = " ".join(f"(mol {sm})" for sm in self.required_sms)
+            parts.append(f"(required_sms {sms_str})")
         return " ".join(parts)
 
-    def to_inference_prompt(self) -> str:
+    def to_generation_prompt(self) -> str:
         """
         build inference prompt for this synthesis problem.
 
         creates a partial sequence that the model will complete:
-        <sos> (target T) [(route_length N)] [(available_sms ...)] (reaction (mol T) (children
+        <sos> (target T) [(route_length N)] [(required_sms ...)] (reaction (mol T) (children
 
         the model is expected to complete the children and close all parentheses.
         """
@@ -61,7 +61,7 @@ class SynthesisSpec:
         build metadata prefix for training sequences.
 
         creates the specification portion without the route:
-        <sos> (target T) [(route_length N)] [(available_sms ...)]
+        <sos> (target T) [(route_length N)] [(required_sms ...)]
 
         this is combined with the route s-expression to create full training sequences.
         """
@@ -74,7 +74,7 @@ class SynthesisSpec:
         checks:
         - target molecule matches route root
         - route length matches spec (if specified)
-        - all leaf nodes are in available_sms (if specified)
+        - all required_sms appear as leaf nodes (if specified)
 
         returns:
             (is_valid, list_of_error_messages)
@@ -87,12 +87,12 @@ class SynthesisSpec:
         if self.route_length is not None and route.route_length != self.route_length:
             errors.append(f"route length {route.route_length} != spec length {self.route_length}")
 
-        if self.available_sms is not None:
+        if self.required_sms is not None:
             route_sms = set(route.starting_materials)
-            available = set(self.available_sms)
-            invalid_sms = route_sms - available
-            if invalid_sms:
-                errors.append(f"route uses unavailable SMs: {invalid_sms}")
+            required = set(self.required_sms)
+            missing_sms = required - route_sms
+            if missing_sms:
+                errors.append(f"route missing required SMs: {missing_sms}")
 
         return (len(errors) == 0, errors)
 
@@ -116,7 +116,7 @@ def build_training_sequence(route: RouteNode, spec: SynthesisSpec) -> str:
     build complete training sequence for language model.
 
     combines specification metadata with route structure:
-    <sos> (target T) [(route_length N)] [(available_sms ...)] <route_sexpr> <eos>
+    <sos> (target T) [(route_length N)] [(required_sms ...)] <route_sexpr> <eos>
 
     args:
         route: the synthesis route to encode
@@ -148,7 +148,7 @@ def infer_spec_from_route(route: RouteNode, *, tokenizer: Tokenizer) -> Synthesi
         target=route.smiles,
         tokenizer=tokenizer,
         route_length=route.route_length,
-        available_sms=route.starting_materials,
+        required_sms=route.starting_materials,
     )
 
 
@@ -169,7 +169,7 @@ def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> Synt
 
     handles full generation string including:
     - special tokens (<sos>, <eos>)
-    - metadata tags (target, route_length, available_sms)
+    - metadata tags (target, route_length, required_sms)
     - route structure
 
     args:
@@ -215,7 +215,7 @@ def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> Synt
                 except ValueError as e:
                     raise RouteParsingError(f"invalid route_length value: {element.elements[1].value}") from e
 
-        elif keyword.value == "available_sms":
+        elif keyword.value == "required_sms":
             sms = []
             for mol_expr in element.elements[1:]:
                 if (
@@ -225,7 +225,7 @@ def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> Synt
                     and mol_expr.elements[0].value == "mol"
                 ):
                     sms.append(_extract_smiles(mol_expr.elements[1:]))
-            spec_dict["available_sms"] = sms
+            spec_dict["required_sms"] = sms
 
         elif keyword.value in ("reaction", "leaf"):
             route_tree = element
@@ -238,14 +238,14 @@ def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> Synt
 
     route_length = spec_dict.get("route_length")
     assert route_length is None or isinstance(route_length, int)
-    available_sms = spec_dict.get("available_sms")
-    assert available_sms is None or isinstance(available_sms, list)
+    required_sms = spec_dict.get("required_sms")
+    assert required_sms is None or isinstance(required_sms, list)
 
     spec = SynthesisSpec(
         target=str(spec_dict["target"]),
         tokenizer=tokenizer,
         route_length=route_length,
-        available_sms=available_sms,
+        required_sms=required_sms,
     )
     route = RouteNode.from_s_expr_tree(route_tree)
 
@@ -273,11 +273,11 @@ if __name__ == "__main__":
     print(f"Training sequence:\n{training_seq}")
     print()
 
-    prompt = spec.to_inference_prompt()
+    prompt = spec.to_generation_prompt()
     print(f"Inference prompt:\n{prompt}")
     print()
 
-    generation = f"{tokenizer.sos_token} (target CCO) (available_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) {tokenizer.eos_token}"
+    generation = f"{tokenizer.sos_token} (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) {tokenizer.eos_token}"
     result = parse_synthesis_generation(generation, tokenizer=tokenizer)
     print("Parsed result:")
     print(f"  Spec: {result.spec}")

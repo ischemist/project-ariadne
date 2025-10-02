@@ -205,20 +205,20 @@ class TestSExpressionTokenizer:
         assert "route_length" in tokens
         assert "1" in tokens
 
-    def test_tokenize_with_available_sms_metadata(self, sexpr_tokenizer):
+    def test_tokenize_with_required_sms_metadata(self, sexpr_tokenizer):
         # Arrange
-        route_str = "(target CCO) (available_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC))))"
+        route_str = "(target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC))))"
 
         # Act
         tokens = sexpr_tokenizer._tokenize(route_str)
 
         # Assert
-        assert "available_sms" in tokens
+        assert "required_sms" in tokens
         assert tokens.count("mol") == 4
 
     # def test_encode_decode_roundtrip_with_metadata(self, sexpr_tokenizer):
     #     # Arrange
-    #     route_str = "(target CCO) (route_length 1) (available_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    #     route_str = "(target CCO) (route_length 1) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
 
     #     # Act
     #     encoded = sexpr_tokenizer.encode(route_str, add_special_tokens=False)

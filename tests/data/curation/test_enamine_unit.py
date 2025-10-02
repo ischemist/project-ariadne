@@ -26,18 +26,20 @@ def test_parse_enamine_line():
     assert record.bb_id2 == "66689"
     assert record.type == "S"
     assert record.mol_id == "s_4____158181____66689"
+    assert record.reac_id == "4"
 
 
 def test_parse_enamine_line_different_id_lengths():
     # Test with first ID having 4 digits and second having 6 digits
-    line = "CCON=CC1=CC=CC=N1	s_4____1234____666666	150.181	11	1.452	3	0	3	0.250	34.480	0.482	True		True	True			S	CMUXGDPAWBITFJ-UHFFFAOYSA-N"
+    line = "CCON=CC1=CC=CC=N1	s_13____1234____666666	150.181	11	1.452	3	0	3	0.250	34.480	0.482	True		True	True			S	CMUXGDPAWBITFJ-UHFFFAOYSA-N"
     record = parse_enamine_line(line)
     assert record is not None
     assert record.smiles == "CCON=CC1=CC=CC=N1"
     assert record.bb_id1 == "1234"
     assert record.bb_id2 == "666666"
     assert record.type == "S"
-    assert record.mol_id == "s_4____1234____666666"
+    assert record.mol_id == "s_13____1234____666666"
+    assert record.reac_id == "13"
 
 
 def test_parse_enamine_line_mismatch():

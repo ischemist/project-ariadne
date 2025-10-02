@@ -10,6 +10,7 @@ from directmultistep.types import RouteDict
 data_dir = Path(__file__).resolve().parent / "testing_data"
 all_routes = json.loads((data_dir / "pharma_routes.json").read_text())
 simple_routes = json.loads((data_dir / "simple_routes.json").read_text())
+paroutes_ex = json.loads((data_dir / "paroutes_ex.json").read_text())
 
 
 @pytest.fixture
@@ -45,3 +46,21 @@ def route_multi_level() -> RouteDict:
 @pytest.fixture
 def tokenizer() -> Tokenizer:
     return SExpressionTokenizer(load_vocab_config("v1_dms"))
+
+
+@pytest.fixture
+def paroutes_route_1() -> dict:
+    """First paroutes example route."""
+    return paroutes_ex[0]
+
+
+@pytest.fixture
+def paroutes_route_2() -> dict:
+    """Second paroutes example route."""
+    return paroutes_ex[1]
+
+
+@pytest.fixture
+def paroutes_routes() -> list[dict]:
+    """All paroutes example routes."""
+    return paroutes_ex

@@ -299,3 +299,57 @@ def test_route_node_parse_children_unexpected_end():
     for tree, expected_msg in malformed_cases:
         with pytest.raises(RouteParsingError, match=expected_msg):
             RouteNode._parse_children_tree(tree)
+
+
+class TestCanonicalize:
+    """Test RouteNode.canonicalize method."""
+
+    def test_canonicalize_simple_molecule(self):
+        """Test canonicalizing a simple molecule."""
+        route = RouteNode(smiles="CC(C)O", children=())
+        canonical_route = route.canonicalize()
+
+        # CC(C)O should become CC(C)O (already canonical)
+        assert canonical_route.smiles == "CC(C)O"
+        assert canonical_route.children == ()
+
+    def test_canonicalize_route_with_children(self):
+        """Test canonicalizing a route with children."""
+        child1 = RouteNode(smiles="CCO", children=())
+        child2 = RouteNode(smiles="CC(C)O", children=())
+        route = RouteNode(smiles="CC(C)(C)O", children=(child1, child2))
+
+        canonical_route = route.canonicalize()
+
+        # All SMILES should be canonicalized
+        assert canonical_route.smiles == "CC(C)(C)O"
+        assert len(canonical_route.children) == 2
+        assert canonical_route.children[0].smiles == "CCO"
+        assert canonical_route.children[1].smiles == "CC(C)O"
+
+    def test_canonicalize_empty_smiles(self):
+        """Test canonicalizing a node with empty SMILES."""
+        route = RouteNode(smiles="", children=())
+        canonical_route = route.canonicalize()
+
+        assert canonical_route.smiles == ""
+        assert canonical_route.children == ()
+
+    def test_canonicalize_preserves_structure(self):
+        """Test that canonicalize preserves the route structure."""
+        # Create a nested route
+        leaf1 = RouteNode(smiles="CCO", children=())
+        leaf2 = RouteNode(smiles="CC(C)O", children=())
+        reaction = RouteNode(smiles="", children=(leaf1, leaf2))
+        root = RouteNode(smiles="CC(C)(C)O", children=(reaction,))
+
+        canonical_route = root.canonicalize()
+
+        # Structure should be preserved
+        assert canonical_route.smiles == "CC(C)(C)O"
+        assert len(canonical_route.children) == 1
+        reaction_child = canonical_route.children[0]
+        assert reaction_child.smiles == ""
+        assert len(reaction_child.children) == 2
+        assert reaction_child.children[0].smiles == "CCO"
+        assert reaction_child.children[1].smiles == "CC(C)O"

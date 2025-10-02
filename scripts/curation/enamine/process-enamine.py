@@ -66,13 +66,15 @@ def main() -> None:
         suffix = "_canonical" if args.canonicalize else ""
         lim = f"_l={args.limit}" if args.limit else ""
         output_file_path = output_dir / f"enamine_hac_{args.hac}{lim}{suffix}.tsv.gz"
+        output_meta_path = output_dir / f"enamine_hac_{args.hac}{lim}{suffix}.meta.pkl"
 
     # Determine total for tqdm
     total_for_tqdm = estimated_lines if args.limit is None else min(args.limit, estimated_lines)
+    s_bb1, s_bb2, s_rid, m_bb1, m_bb2, m_rid = set(), set(), set(), set(), set(), set()
 
     try:
         with gzip.open(output_file_path, "wt") as output_file:
-            output_file.write("smiles\tid\tbb_id1\tbb_id2\ttype\n")
+            output_file.write("smiles\treac_id\tbb_id1\tbb_id2\ttype\n")
 
             # Process lines using the curation module
             for record in tqdm(
@@ -81,12 +83,30 @@ def main() -> None:
                 desc="Processing lines",
                 unit=" lines",
                 unit_scale=True,
+                dynamic_ncols=True,
             ):
-                output_file.write(f"{record.smiles}\t{record.bb_id1}\t{record.bb_id2}\t{record.type}\n")
+                output_file.write(
+                    f"{record.smiles}\t{record.reac_id}\t{record.bb_id1}\t{record.bb_id2}\t{record.type}\n"
+                )
+                if record.type == "S":
+                    s_bb1.add(record.bb_id1)
+                    s_bb2.add(record.bb_id2)
+                    s_rid.add(record.reac_id)
+                elif record.type == "M":
+                    m_bb1.add(record.bb_id1)
+                    m_bb2.add(record.bb_id2)
+                    m_rid.add(record.reac_id)
 
     except OSError as e:
         logger.error(f"Error during file processing: {e}")
         sys.exit(1)
+
+    # save the sets
+    import pickle
+
+    print(f"Found {len(s_bb1)=}, {len(s_bb2)=}, {len(s_rid)=}, {len(m_bb1)=}, {len(m_bb2)=}, {len(m_rid)=}")
+    with open(output_meta_path, "wb") as output_meta_file:
+        pickle.dump((s_bb1, s_bb2, s_rid, m_bb1, m_bb2, m_rid), output_meta_file)
 
     logger.info("Processing complete.")
     logger.info(f"Output file created: {output_file_path}")

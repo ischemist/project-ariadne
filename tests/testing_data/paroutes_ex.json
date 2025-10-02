@@ -1,0 +1,132 @@
+[
+  {
+    "smiles": "CNc1nc(Nc2cnn3c2N(C)CC3)ncc1C(F)(F)F",
+    "type": "mol",
+    "in_stock": false,
+    "children": [
+      {
+        "type": "reaction",
+        "smiles": "",
+        "metadata": {
+          "smiles": "Cl[c:5]1[n:4][c:3]([NH:2][CH3:1])[c:18]([C:19]([F:20])([F:21])[F:22])[cH:17][n:16]1.[NH2:6][c:7]1[c:8]2[n:13]([n:14][cH:15]1)[CH2:12][CH2:11][N:9]2[CH3:10]>>[CH3:1][NH:2][c:3]1[n:4][c:5]([NH:6][c:7]2[c:8]3[n:13]([n:14][cH:15]2)[CH2:12][CH2:11][N:9]3[CH3:10])[n:16][cH:17][c:18]1[C:19]([F:20])([F:21])[F:22]",
+          "rsmi": "Cl[c:5]1[n:4][c:3]([NH:2][CH3:1])[c:18]([C:19]([F:20])([F:21])[F:22])[cH:17][n:16]1.[NH2:6][c:7]1[c:8]2[n:13]([n:14][cH:15]1)[CH2:12][CH2:11][N:9]2[CH3:10]>C1COCCO1.CC(=O)O.CC(=O)O.COc1ccc(OC)c(P(C2CCCCC2)C2CCCCC2)c1-c1c(C(C)C)cc(C(C)C)cc1C(C)C.O=C(O)O.[Cs+].[Cs+].[Pd+2]>[CH3:1][NH:2][c:3]1[n:4][c:5]([NH:6][c:7]2[c:8]3[n:13]([n:14][cH:15]2)[CH2:12][CH2:11][N:9]3[CH3:10])[n:16][cH:17][c:18]1[C:19]([F:20])([F:21])[F:22]",
+          "reaction_hash": "DBZWBBJKHCGBCI-UHFFFAOYSA-N.XIHORQPSGNQHTA-UHFFFAOYSA-N>>DETCTMVFPAAUFQ-UHFFFAOYSA-N",
+          "ID": "US20150051201A1;0516;1654836",
+          "RingBreaker": false
+        },
+        "children": [
+          {
+            "smiles": "CN1CCn2ncc(N)c21",
+            "type": "mol",
+            "in_stock": true
+          },
+          {
+            "smiles": "CNc1nc(Cl)ncc1C(F)(F)F",
+            "type": "mol",
+            "in_stock": false,
+            "children": [
+              {
+                "type": "reaction",
+                "smiles": "",
+                "metadata": {
+                  "smiles": "Cl[c:3]1[n:4][c:5]([Cl:6])[n:7][cH:8][c:9]1[C:10]([F:11])([F:12])[F:13].[CH3:1][NH2:2]>>[CH3:1][NH:2][c:3]1[n:4][c:5]([Cl:6])[n:7][cH:8][c:9]1[C:10]([F:11])([F:12])[F:13]",
+                  "rsmi": "Cl[c:3]1[n:4][c:5]([Cl:6])[n:7][cH:8][c:9]1[C:10]([F:11])([F:12])[F:13].[CH3:1][NH2:2]>CCN(CC)CC.CO>[CH3:1][NH:2][c:3]1[n:4][c:5]([Cl:6])[n:7][cH:8][c:9]1[C:10]([F:11])([F:12])[F:13]",
+                  "reaction_hash": "BAVYZALUXZFZLV-UHFFFAOYSA-N.IDRUEHMBFUJKAK-UHFFFAOYSA-N>>DBZWBBJKHCGBCI-UHFFFAOYSA-N",
+                  "ID": "US20150051201A1;0453;1654828",
+                  "RingBreaker": false
+                },
+                "children": [
+                  {
+                    "smiles": "CN",
+                    "type": "mol",
+                    "in_stock": true
+                  },
+                  {
+                    "smiles": "FC(F)(F)c1cnc(Cl)nc1Cl",
+                    "type": "mol",
+                    "in_stock": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "smiles": "O=C(Nc1cc(OC(F)(F)F)ccc1O)c1ccncc1Cl",
+    "type": "mol",
+    "in_stock": false,
+    "children": [
+      {
+        "type": "reaction",
+        "smiles": "",
+        "metadata": {
+          "smiles": "O[C:2](=[O:1])[c:16]1[c:17]([Cl:18])[cH:19][n:20][cH:21][cH:22]1.[NH2:3][c:4]1[c:5]([OH:6])[cH:7][cH:8][c:9]([O:10][C:11]([F:12])([F:13])[F:14])[cH:15]1>>[O:1]=[C:2]([NH:3][c:4]1[c:5]([OH:6])[cH:7][cH:8][c:9]([O:10][C:11]([F:12])([F:13])[F:14])[cH:15]1)[c:16]1[c:17]([Cl:18])[cH:19][n:20][cH:21][cH:22]1",
+          "rsmi": "O[C:2](=[O:1])[c:16]1[c:17]([Cl:18])[cH:19][n:20][cH:21][cH:22]1.[NH2:3][c:4]1[c:5]([OH:6])[cH:7][cH:8][c:9]([O:10][C:11]([F:12])([F:13])[F:14])[cH:15]1>CCN(CC)CC.CN(C)C=O.CN(C)[P+](On1nnc2ccccc21)(N(C)C)N(C)C.F[PH](F)(F)(F)(F)F.O>[O:1]=[C:2]([NH:3][c:4]1[c:5]([OH:6])[cH:7][cH:8][c:9]([O:10][C:11]([F:12])([F:13])[F:14])[cH:15]1)[c:16]1[c:17]([Cl:18])[cH:19][n:20][cH:21][cH:22]1",
+          "reaction_hash": "DNYJUUSAYDJKAF-UHFFFAOYSA-N.MYAZXWFEMDJTFE-UHFFFAOYSA-N>>TYPYYCALMQHYCI-UHFFFAOYSA-N",
+          "ID": "US08242133B2;1415;1217290",
+          "RingBreaker": false
+        },
+        "children": [
+          {
+            "smiles": "Nc1cc(OC(F)(F)F)ccc1O",
+            "type": "mol",
+            "in_stock": false,
+            "children": [
+              {
+                "type": "reaction",
+                "smiles": "",
+                "metadata": {
+                  "smiles": "O=[N+:1]([O-])[c:2]1[c:3]([OH:4])[cH:5][cH:6][c:7]([O:8][C:9]([F:10])([F:11])[F:12])[cH:13]1>>[NH2:1][c:2]1[c:3]([OH:4])[cH:5][cH:6][c:7]([O:8][C:9]([F:10])([F:11])[F:12])[cH:13]1",
+                  "rsmi": "O=[N+:1]([O-])[c:2]1[c:3]([OH:4])[cH:5][cH:6][c:7]([O:8][C:9]([F:10])([F:11])[F:12])[cH:13]1>CCOC(C)=O.[H][H].[Pd]>[NH2:1][c:2]1[c:3]([OH:4])[cH:5][cH:6][c:7]([O:8][C:9]([F:10])([F:11])[F:12])[cH:13]1",
+                  "reaction_hash": "FNQAEUBXLFDRKW-UHFFFAOYSA-N>>DNYJUUSAYDJKAF-UHFFFAOYSA-N",
+                  "ID": "US08242133B2;1330;1217263",
+                  "RingBreaker": false
+                },
+                "children": [
+                  {
+                    "smiles": "O=[N+]([O-])c1cc(OC(F)(F)F)ccc1O",
+                    "type": "mol",
+                    "in_stock": false,
+                    "children": [
+                      {
+                        "type": "reaction",
+                        "smiles": "",
+                        "metadata": {
+                          "smiles": "O[N+:2](=[O:1])[O-:3].[cH:4]1[c:5]([OH:6])[cH:7][cH:8][c:9]([O:10][C:11]([F:12])([F:13])[F:14])[cH:15]1>>[O:1]=[N+:2]([O-:3])[c:4]1[c:5]([OH:6])[cH:7][cH:8][c:9]([O:10][C:11]([F:12])([F:13])[F:14])[cH:15]1",
+                          "rsmi": "O[N+:2](=[O:1])[O-:3].[cH:4]1[c:5]([OH:6])[cH:7][cH:8][c:9]([O:10][C:11]([F:12])([F:13])[F:14])[cH:15]1>CC(=O)O>[O:1]=[N+:2]([O-:3])[c:4]1[c:5]([OH:6])[cH:7][cH:8][c:9]([O:10][C:11]([F:12])([F:13])[F:14])[cH:15]1",
+                          "reaction_hash": "GRYLNZFGIOXLOG-UHFFFAOYSA-N.WDRJNKMAZMEYOF-UHFFFAOYSA-N>>FNQAEUBXLFDRKW-UHFFFAOYSA-N",
+                          "ID": "US08242133B2;1327;1217262",
+                          "RingBreaker": false
+                        },
+                        "children": [
+                          {
+                            "smiles": "O=[N+]([O-])O",
+                            "type": "mol",
+                            "in_stock": true
+                          },
+                          {
+                            "smiles": "Oc1ccc(OC(F)(F)F)cc1",
+                            "type": "mol",
+                            "in_stock": true
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "smiles": "O=C(O)c1ccncc1Cl",
+            "type": "mol",
+            "in_stock": true
+          }
+        ]
+      }
+    ]
+  }
+]

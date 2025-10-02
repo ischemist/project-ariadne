@@ -211,23 +211,23 @@ the same as above, but the model should have learned during training that the pr
 
 **6.2.3 specifying target and available starting materials**
 
-to constrain the synthesis to use only a predefined set of commercially available starting materials, we add an `(available_sms ...)` tag.
+to require that specific starting materials must be used in the synthesis route, we add an `(required_sms ...)` tag.
 
 **prompt format:**
-`<sos> (target <SMILES>) (available_sms (mol <SM_1>) (mol <SM_2>) ...) (reaction (mol <SMILES>) (children `
+`<sos> (target <SMILES>) (required_sms (mol <SM_1>) (mol <SM_2>) ...) (reaction (mol <SMILES>) (children `
 
 **model's task:**
-the model must generate a route where all `leaf` nodes contain a SMILES string that is present in the `(available_sms ...)` list. this is a powerful constraint that directs the model towards practical, real-world syntheses. again, the model must be trained on sequences that include this tag to learn the behavior.
+the model must generate a route where all SMILES strings in the `(required_sms ...)` list appear as `leaf` nodes somewhere in the tree list. this is a powerful constraint for ensuring specific building blocks are incorporated into the route. again, the model must be trained on sequences that include this tag to learn the behavior.
 
 **example training sequence with available sms:**
 ```
-<sos> (target CCl) (available_sms (mol CC) (mol ClCl) (mol O)) (reaction (mol CCl) (children ...)) <eos>
+<sos> (target CCl) (required_sms (mol CC) (mol ClCl) (mol O)) (reaction (mol CCl) (children ...)) <eos>
 ```
-*note: the `available_sms` list might contain molecules not used in the final route. this teaches the model to select from a palette.*
+*note: all molecules in the `required_sms` list MUST appear as leaves. The route may also use additional starting materials not in this list.*
 
 **example prompt with available sms:**
 ```
-<sos> (target C) (available_sms (mol A) (mol B) (mol D)) (reaction (mol C) (children
+<sos> (target C) (required_sms (mol A) (mol B) (mol D)) (reaction (mol C) (children
 ```
 
 ---
@@ -236,7 +236,7 @@ the model must generate a route where all `leaf` nodes contain a SMILES string t
 any tokenizer implementing this spec must have a vocabulary that includes:
 -   standard SMILES characters (`C`, `O`, `(`, `=`, etc.)
 -   parentheses: `(`, `)`
--   special keywords: `leaf`, `reaction`, `mol`, `children`, `target`, `route_length`, `available_sms`
+-   special keywords: `leaf`, `reaction`, `mol`, `children`, `target`, `route_length`, `required_sms`
 -   special tokens: `<sos>`, `<eos>`, `<pad>`, `<unk>`
 
 ---

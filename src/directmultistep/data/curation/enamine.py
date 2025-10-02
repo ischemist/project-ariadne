@@ -8,31 +8,15 @@ from directmultistep.logging import logger
 
 # Define the expected columns based on the example
 COLUMNS = [
-    "smiles",
-    "id",
-    "MW",
-    "HAC",
-    "sLogP",
-    "HBA",
-    "HBD",
-    "RotBonds",
-    "FSP3",
-    "TPSA",
-    "QED",
-    "lead-like",
-    "350/3_lead-like",
-    "fragments",
-    "strict_fragments",
-    "PPI_modulators",
-    "natural_product-like",
-    "Type",
-    "InChiKey",
-]
+    "smiles", "id", "MW", "HAC", "sLogP", "HBA", "HBD", "RotBonds", "FSP3", "TPSA", "QED", "lead-like",
+    "350/3_lead-like", "fragments", "strict_fragments", "PPI_modulators", "natural_product-like", "Type", "InChiKey"
+]  # fmt:skip
 
 
 @dataclass
 class EnamineRecord:
     smiles: str
+    reac_id: str
     bb_id1: str
     bb_id2: str
     type: str
@@ -54,7 +38,7 @@ def parse_enamine_line(line: str) -> EnamineRecord | None:
         logger.warning(f"Skipping malformed line: expected {len(COLUMNS)} columns, got {len(parts)}")
         return None
 
-    data = dict(zip(COLUMNS, parts, strict=False))
+    data = dict(zip(COLUMNS, parts, strict=True))
     smiles = data["smiles"]
     mol_id = data["id"]
     record_type = data["Type"]
@@ -70,10 +54,11 @@ def parse_enamine_line(line: str) -> EnamineRecord | None:
     if len(id_parts) < 3:
         logger.warning(f"Invalid id format for {mol_id}: not enough parts")
         return None
+    reac_id = id_parts[1]
     bb_id1 = id_parts[-2]
     bb_id2 = id_parts[-1]
 
-    return EnamineRecord(smiles, bb_id1, bb_id2, record_type, mol_id)
+    return EnamineRecord(smiles, reac_id, bb_id1, bb_id2, record_type, mol_id)
 
 
 def process_enamine_file(

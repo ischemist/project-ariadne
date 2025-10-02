@@ -43,6 +43,18 @@ class TokenizationError(DataError):
     pass
 
 
+class FileIOError(DataError):
+    """raised for file I/O operations (read/write/not found)."""
+
+    pass
+
+
+class FileFormatError(DataError):
+    """raised when file content doesn't match expected format."""
+
+    pass
+
+
 class InferenceError(DMSException):
     """raised for errors during model inference, like beam search failures."""
 

@@ -143,6 +143,6 @@ if __name__ == "__main__":
         print(f"Route {i}:")
         print(f"  Target: {spec.target}")
         print(f"  Route length: {spec.route_length}")
-        print(f"  Starting materials: {spec.available_sms}")
+        print(f"  Starting materials: {spec.required_sms}")
         print(f"  Sequence: {sequence}")
         print()

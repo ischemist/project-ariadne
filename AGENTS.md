@@ -2,8 +2,6 @@
 
 ## Build/Lint/Test Commands
 - Build: `uv build`
-- Lint: `ruff check --fix`
-- Format: `ruff format`
 - Type check: `uv run mypy` and `uvx ty check .`
 - Test all: `pytest`
 - Single test: `pytest tests/path/to/test.py::test_name`
