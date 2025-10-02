@@ -12,118 +12,117 @@ from directmultistep.data.prompt import (
     parse_synthesis_generation,
 )
 from directmultistep.data.representation import RouteNode
-from directmultistep.data.tokenizer import Tokenizer
 from directmultistep.exceptions import RouteParsingError
 
 
 @pytest.mark.unit
-def test_synthesis_spec_to_generation_prompt_basic(tokenizer: Tokenizer):
+def test_synthesis_spec_to_generation_prompt_basic():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer)
+    spec = SynthesisSpec(target="CCO")
 
     # 2. Act
     result = spec.to_generation_prompt()
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO) (reaction (mol CCO) (children "
+    expected = "<sos> (target CCO) (reaction (mol CCO) (children "
     assert result == expected
 
 
 @pytest.mark.unit
-def test_synthesis_spec_to_generation_prompt_with_route_length(tokenizer: Tokenizer):
+def test_synthesis_spec_to_generation_prompt_with_route_length():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2)
+    spec = SynthesisSpec(target="CCO", route_length=2)
 
     # 2. Act
     result = spec.to_generation_prompt()
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO) (route_length 2) (reaction (mol CCO) (children "
+    expected = "<sos> (target CCO) (route_length 2) (reaction (mol CCO) (children "
     assert result == expected
 
 
 @pytest.mark.unit
-def test_synthesis_spec_to_generation_prompt_with_required_sms(tokenizer: Tokenizer):
+def test_synthesis_spec_to_generation_prompt_with_required_sms():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, required_sms=["CC", "O"])
+    spec = SynthesisSpec(target="CCO", required_sms=["CC", "O"])
 
     # 2. Act
     result = spec.to_generation_prompt()
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children "
+    expected = "<sos> (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children "
     assert result == expected
 
 
 @pytest.mark.unit
-def test_synthesis_spec_to_generation_prompt_full(tokenizer: Tokenizer):
+def test_synthesis_spec_to_generation_prompt_full():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2, required_sms=["CC", "O"])
+    spec = SynthesisSpec(target="CCO", route_length=2, required_sms=["CC", "O"])
 
     # 2. Act
     result = spec.to_generation_prompt()
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO) (route_length 2) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children "
+    expected = "<sos> (target CCO) (route_length 2) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children "
     assert result == expected
 
 
 @pytest.mark.unit
-def test_synthesis_spec_to_training_prefix_basic(tokenizer: Tokenizer):
+def test_synthesis_spec_to_training_prefix_basic():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer)
+    spec = SynthesisSpec(target="CCO")
 
     # 2. Act
     result = spec.to_training_prefix()
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO)"
+    expected = "<sos> (target CCO)"
     assert result == expected
 
 
 @pytest.mark.unit
-def test_synthesis_spec_to_training_prefix_with_route_length(tokenizer: Tokenizer):
+def test_synthesis_spec_to_training_prefix_with_route_length():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2)
+    spec = SynthesisSpec(target="CCO", route_length=2)
 
     # 2. Act
     result = spec.to_training_prefix()
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO) (route_length 2)"
+    expected = "<sos> (target CCO) (route_length 2)"
     assert result == expected
 
 
 @pytest.mark.unit
-def test_synthesis_spec_to_training_prefix_with_required_sms(tokenizer: Tokenizer):
+def test_synthesis_spec_to_training_prefix_with_required_sms():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, required_sms=["CC", "O"])
+    spec = SynthesisSpec(target="CCO", required_sms=["CC", "O"])
 
     # 2. Act
     result = spec.to_training_prefix()
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO) (required_sms (mol CC) (mol O))"
+    expected = "<sos> (target CCO) (required_sms (mol CC) (mol O))"
     assert result == expected
 
 
 @pytest.mark.unit
-def test_synthesis_spec_to_training_prefix_full(tokenizer: Tokenizer):
+def test_synthesis_spec_to_training_prefix_full():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2, required_sms=["CC", "O"])
+    spec = SynthesisSpec(target="CCO", route_length=2, required_sms=["CC", "O"])
 
     # 2. Act
     result = spec.to_training_prefix()
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO) (route_length 2) (required_sms (mol CC) (mol O))"
+    expected = "<sos> (target CCO) (route_length 2) (required_sms (mol CC) (mol O))"
     assert result == expected
 
 
 @pytest.mark.unit
-def test_synthesis_spec_validate_route_valid(tokenizer: Tokenizer):
+def test_synthesis_spec_validate_route_valid():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=1, required_sms=["CC", "O"])
+    spec = SynthesisSpec(target="CCO", route_length=1, required_sms=["CC", "O"])
     route = RouteNode(
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
@@ -138,9 +137,9 @@ def test_synthesis_spec_validate_route_valid(tokenizer: Tokenizer):
 
 
 @pytest.mark.unit
-def test_synthesis_spec_validate_route_invalid_target(tokenizer: Tokenizer):
+def test_synthesis_spec_validate_route_invalid_target():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer)
+    spec = SynthesisSpec(target="CCO")
     route = RouteNode(smiles="CC", children=())
 
     # 2. Act
@@ -152,9 +151,9 @@ def test_synthesis_spec_validate_route_invalid_target(tokenizer: Tokenizer):
 
 
 @pytest.mark.unit
-def test_synthesis_spec_validate_route_invalid_length(tokenizer: Tokenizer):
+def test_synthesis_spec_validate_route_invalid_length():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2)
+    spec = SynthesisSpec(target="CCO", route_length=2)
     route = RouteNode(
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
@@ -169,9 +168,9 @@ def test_synthesis_spec_validate_route_invalid_length(tokenizer: Tokenizer):
 
 
 @pytest.mark.unit
-def test_synthesis_spec_validate_route_invalid_sms(tokenizer: Tokenizer):
+def test_synthesis_spec_validate_route_invalid_sms():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, required_sms=["CC", "O", "Cl"])
+    spec = SynthesisSpec(target="CCO", required_sms=["CC", "O", "Cl"])
     route = RouteNode(
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
@@ -186,9 +185,9 @@ def test_synthesis_spec_validate_route_invalid_sms(tokenizer: Tokenizer):
 
 
 @pytest.mark.unit
-def test_synthesis_spec_validate_route_multiple_errors(tokenizer: Tokenizer):
+def test_synthesis_spec_validate_route_multiple_errors():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2, required_sms=["CC", "Cl"])
+    spec = SynthesisSpec(target="CCO", route_length=2, required_sms=["CC", "Cl"])
     route = RouteNode(
         smiles="CC",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
@@ -206,24 +205,24 @@ def test_synthesis_spec_validate_route_multiple_errors(tokenizer: Tokenizer):
 
 
 @pytest.mark.unit
-def test_build_training_sequence(tokenizer: Tokenizer):
+def test_build_training_sequence():
     # 1. Arrange
     route = RouteNode(
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
     )
-    spec = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=1, required_sms=["CC", "O"])
+    spec = SynthesisSpec(target="CCO", route_length=1, required_sms=["CC", "O"])
 
     # 2. Act
     result = build_training_sequence(route, spec)
 
     # 3. Assert
-    expected = f"{tokenizer.sos_token} (target CCO) (route_length 1) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) {tokenizer.eos_token}"
+    expected = "<sos> (target CCO) (route_length 1) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
     assert result == expected
 
 
 @pytest.mark.unit
-def test_infer_spec_from_route(tokenizer: Tokenizer):
+def test_infer_spec_from_route():
     # 1. Arrange
     route = RouteNode(
         smiles="CCO",
@@ -231,20 +230,20 @@ def test_infer_spec_from_route(tokenizer: Tokenizer):
     )
 
     # 2. Act
-    result = infer_spec_from_route(route, tokenizer=tokenizer)
+    result = infer_spec_from_route(route)
 
     # 3. Assert
-    expected = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=1, required_sms=["CC", "O"])
+    expected = SynthesisSpec(target="CCO", route_length=1, required_sms=["CC", "O"])
     assert result == expected
 
 
 @pytest.mark.unit
-def test_parse_synthesis_generation_valid(tokenizer: Tokenizer):
+def test_parse_synthesis_generation_valid():
     # 1. Arrange
-    generation = f"{tokenizer.sos_token} (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) {tokenizer.eos_token}"
+    generation = "<sos> (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
 
     # 2. Act
-    result = parse_synthesis_generation(generation, tokenizer=tokenizer)
+    result = parse_synthesis_generation(generation)
 
     # 3. Assert
     assert isinstance(result, SynthesisResult)
@@ -256,54 +255,56 @@ def test_parse_synthesis_generation_valid(tokenizer: Tokenizer):
 
 
 @pytest.mark.unit
-def test_parse_synthesis_generation_missing_target(tokenizer: Tokenizer):
+def test_parse_synthesis_generation_missing_target():
     # 1. Arrange
-    generation = f"{tokenizer.sos_token} (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) {tokenizer.eos_token}"
+    generation = (
+        "<sos> (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
+    )
 
     # 2. Act & Assert
     with pytest.raises(RouteParsingError, match="missing required 'target' in generation"):
-        parse_synthesis_generation(generation, tokenizer=tokenizer)
+        parse_synthesis_generation(generation)
 
 
 @pytest.mark.unit
-def test_parse_synthesis_generation_missing_route(tokenizer: Tokenizer):
+def test_parse_synthesis_generation_missing_route():
     # 1. Arrange
-    generation = f"{tokenizer.sos_token} (target CCO) (required_sms (mol CC) (mol O)) {tokenizer.eos_token}"
+    generation = "<sos> (target CCO) (required_sms (mol CC) (mol O)) <eos>"
 
     # 2. Act & Assert
     with pytest.raises(RouteParsingError, match="missing route structure in generation"):
-        parse_synthesis_generation(generation, tokenizer=tokenizer)
+        parse_synthesis_generation(generation)
 
 
 @pytest.mark.unit
-def test_parse_synthesis_generation_invalid_route_length(tokenizer: Tokenizer):
+def test_parse_synthesis_generation_invalid_route_length():
     # 1. Arrange
-    generation = f"{tokenizer.sos_token} (target CCO) (route_length invalid) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) {tokenizer.eos_token}"
+    generation = (
+        "<sos> (target CCO) (route_length invalid) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
+    )
 
     # 2. Act & Assert
     with pytest.raises(RouteParsingError, match="invalid route_length value: invalid"):
-        parse_synthesis_generation(generation, tokenizer=tokenizer)
+        parse_synthesis_generation(generation)
 
 
 @pytest.mark.unit
-def test_parse_synthesis_generation_invalid_route(tokenizer: Tokenizer):
+def test_parse_synthesis_generation_invalid_route():
     # 1. Arrange
-    generation = f"{tokenizer.sos_token} (target CCO) (reaction not_a_list) {tokenizer.eos_token}"
+    generation = "<sos> (target CCO) (reaction not_a_list) <eos>"
 
     # 2. Act & Assert
     with pytest.raises(RouteParsingError):
-        parse_synthesis_generation(generation, tokenizer=tokenizer)
+        parse_synthesis_generation(generation)
 
 
 @pytest.mark.unit
-def test_parse_synthesis_generation_non_list_element(tokenizer: Tokenizer):
+def test_parse_synthesis_generation_non_list_element():
     # 1. Arrange
-    generation = (
-        f"{tokenizer.sos_token} (target CCO) atom (reaction (mol CCO) (children (leaf (mol CC)))) {tokenizer.eos_token}"
-    )
+    generation = "<sos> (target CCO) atom (reaction (mol CCO) (children (leaf (mol CC)))) <eos>"
 
     # 2. Act
-    result = parse_synthesis_generation(generation, tokenizer=tokenizer)
+    result = parse_synthesis_generation(generation)
 
     # 3. Assert
     # Should skip the "atom" and parse correctly
@@ -312,14 +313,12 @@ def test_parse_synthesis_generation_non_list_element(tokenizer: Tokenizer):
 
 
 @pytest.mark.unit
-def test_parse_synthesis_generation_empty_list_element(tokenizer: Tokenizer):
+def test_parse_synthesis_generation_empty_list_element():
     # 1. Arrange
-    generation = (
-        f"{tokenizer.sos_token} (target CCO) () (reaction (mol CCO) (children (leaf (mol CC)))) {tokenizer.eos_token}"
-    )
+    generation = "<sos> (target CCO) () (reaction (mol CCO) (children (leaf (mol CC)))) <eos>"
 
     # 2. Act
-    result = parse_synthesis_generation(generation, tokenizer=tokenizer)
+    result = parse_synthesis_generation(generation)
 
     # 3. Assert
     # Should skip the empty list
@@ -328,12 +327,12 @@ def test_parse_synthesis_generation_empty_list_element(tokenizer: Tokenizer):
 
 
 @pytest.mark.unit
-def test_parse_synthesis_generation_non_atom_keyword(tokenizer: Tokenizer):
+def test_parse_synthesis_generation_non_atom_keyword():
     # 1. Arrange
-    generation = f"{tokenizer.sos_token} (target CCO) ((invalid)) (reaction (mol CCO) (children (leaf (mol CC)))) {tokenizer.eos_token}"
+    generation = "<sos> (target CCO) ((invalid)) (reaction (mol CCO) (children (leaf (mol CC)))) <eos>"
 
     # 2. Act
-    result = parse_synthesis_generation(generation, tokenizer=tokenizer)
+    result = parse_synthesis_generation(generation)
 
     # 3. Assert
     # Should skip the invalid keyword

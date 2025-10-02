@@ -14,20 +14,32 @@ class Tokenizer(ABC):
     and a sequence of integer ids suitable for a model.
     """
 
-    def __init__(self, vocab_config: VocabConfig) -> None:
+    sos_token: str
+    eos_token: str
+    pad_token: str
+
+    def __init__(self) -> None:
+        self.vocab: dict[str, int] | None = None
+        self.inv_vocab: dict[int, str] | None = None
+
+    def set_vocab(self, vocab_config: VocabConfig) -> None:
+        """
+        sets the vocabulary for encoding/decoding operations.
+        must be called before using encode() or decode().
+        """
         self.vocab = vocab_config.vocab
         self.inv_vocab = {v: k for k, v in vocab_config.vocab.items()}
-
-        self.sos_token: str = vocab_config.special_tokens.sos_token
-        self.eos_token: str = vocab_config.special_tokens.eos_token
-        self.pad_token: str = vocab_config.special_tokens.pad_token
 
     def encode(self, route_str: str, add_special_tokens: bool = True) -> list[int]:
         """
         encodes a route string into a sequence of token integer ids.
         this is the primary method for preparing data for the model.
+        requires set_vocab() to be called first.
         """
-        tokens: list[str] = self._tokenize(route_str)
+        if self.vocab is None:
+            raise TokenizationError("vocabulary not set. call set_vocab() before encoding.")
+
+        tokens: list[str] = self.tokenize(route_str)
         if add_special_tokens:
             tokens = [self.sos_token] + tokens + [self.eos_token]
         try:
@@ -39,11 +51,15 @@ class Tokenizer(ABC):
         """
         decodes a sequence of token integer ids back into a route string.
         this is the primary method for interpreting model output.
+        requires set_vocab() to be called first.
         """
+        if self.inv_vocab is None:
+            raise TokenizationError("vocabulary not set. call set_vocab() before decoding.")
+
         tokens = [self.inv_vocab[idx] for idx in token_ids]
         if strip_special_tokens:
             tokens = self._strip_special_tokens(tokens)
-        return self._detokenize(tokens)
+        return self.detokenize(tokens)
 
     def _strip_special_tokens(self, tokens: list[str]) -> list[str]:
         try:
@@ -57,16 +73,18 @@ class Tokenizer(ABC):
         return tokens[start:end]
 
     @abstractmethod
-    def _tokenize(self, route_str: str) -> list[str]:
+    def tokenize(self, route_str: str) -> list[str]:
         """
-        (internal) converts a route string into a list of token strings.
+        converts a route string into a list of token strings.
+        this is a pure string operation and does not require vocabulary.
         """
         raise NotImplementedError
 
     @abstractmethod
-    def _detokenize(self, tokens: list[str]) -> str:
+    def detokenize(self, tokens: list[str]) -> str:
         """
-        (internal) joins a list of token strings back into a single route string.
+        joins a list of token strings back into a single route string.
+        this is a pure string operation and does not require vocabulary.
         """
         raise NotImplementedError
 
@@ -76,24 +94,24 @@ class SExpressionTokenizer(Tokenizer):
 
     KEYWORDS: set[str] = {"(", ")", "leaf", "reaction", "mol", "children", "target", "route_length", "required_sms"}
 
-    @staticmethod
-    def tokenize_sexpr(route_str: str) -> list[str]:
+    sos_token: str = "<sos>"
+    eos_token: str = "<eos>"
+    pad_token: str = "<pad>"
+
+    def tokenize(self, route_str: str) -> list[str]:
         """converts an s-expression string into its constituent tokens."""
         processed_str = route_str.replace("(", " ( ").replace(")", " ) ")
         tokens = [token for token in processed_str.split() if token]
         new_tokens = []
+        special_tokens = {self.sos_token, self.eos_token, self.pad_token}
         for token in tokens:
-            if token in SExpressionTokenizer.KEYWORDS:
+            if token in SExpressionTokenizer.KEYWORDS or token in special_tokens:
                 new_tokens.append(token)
             else:
                 new_tokens.extend(list(token))
         return new_tokens
 
-    def _tokenize(self, route_str: str) -> list[str]:
-        """converts an s-expression string into its constituent tokens."""
-        return self.tokenize_sexpr(route_str)
-
-    def _detokenize(self, tokens: list[str]) -> str:
+    def detokenize(self, tokens: list[str]) -> str:
         """reconstructs an s-expression string from its tokens."""
         return " ".join(tokens)
 
@@ -101,14 +119,17 @@ class SExpressionTokenizer(Tokenizer):
 class LegacyDictTokenizer(Tokenizer):
     """tokenizer for the v1 stringified dict format."""
 
-    # pattern to match single quotes, quoted strings, and commas
+    sos_token: str = "<SOS>"
+    eos_token: str = "?"
+    pad_token: str = " "
+
     _pattern = re.compile(r"('smiles':|'children':|\[|\]|{|}|.)")
 
-    def _tokenize(self, route_str: str) -> list[str]:
+    def tokenize(self, route_str: str) -> list[str]:
         """splits a legacy dict string into its idiosyncratic tokens."""
         return self._pattern.findall(route_str)
 
-    def _detokenize(self, tokens: list[str]) -> str:
+    def detokenize(self, tokens: list[str]) -> str:
         """reconstructs a legacy dict string by simple concatenation."""
         return "".join(tokens)
 
@@ -116,11 +137,15 @@ class LegacyDictTokenizer(Tokenizer):
 if __name__ == "__main__":
     from directmultistep.data.io import load_vocab_config
 
-    tokenizer = LegacyDictTokenizer(load_vocab_config("v1_dms"))
+    tokenizer = LegacyDictTokenizer()
     ps = "{'smiles':'CCO','children':[{'smiles':'CC'}]}"
 
-    tokens = tokenizer._tokenize(ps)
+    tokens = tokenizer.tokenize(ps)
     print(tokens)
 
-    reconstructed_str = tokenizer._detokenize(tokens)
+    reconstructed_str = tokenizer.detokenize(tokens)
     print(reconstructed_str)
+
+    tokenizer.set_vocab(load_vocab_config("v1_dms"))
+    token_ids = tokenizer.encode(ps)
+    print(token_ids)

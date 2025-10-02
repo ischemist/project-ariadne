@@ -2,7 +2,7 @@ from unittest.mock import mock_open, patch
 
 import pytest
 
-from directmultistep.configs import SpecialTokensConfig, VocabConfig
+from directmultistep.configs import VocabConfig
 from directmultistep.data.io import load_vocab_config
 from directmultistep.exceptions import ConfigurationError
 
@@ -13,10 +13,6 @@ def test_load_vocab_config_success():
     valid_yaml = """
 version: 1.0
 description: "Test vocabulary"
-special_tokens:
-  sos_token: "<s>"
-  eos_token: "</s>"
-  pad_token: "<pad>"
 vocab:
   "<s>": 0
   "</s>": 1
@@ -27,7 +23,6 @@ vocab:
     expected_config = VocabConfig(
         version=1.0,
         description="Test vocabulary",
-        special_tokens=SpecialTokensConfig(sos_token="<s>", eos_token="</s>", pad_token="<pad>"),
         vocab={"<s>": 0, "</s>": 1, "<pad>": 2, "C": 3, "O": 4},
     )
 
@@ -56,11 +51,6 @@ def test_load_vocab_config_validation_error():
     # Arrange: Define an invalid YAML config string (missing required field)
     invalid_yaml = """
 version: 1.0
-description: "Invalid vocabulary"
-special_tokens:
-  sos_token: "<s>"
-  eos_token: "</s>"
-  # Missing pad_token
 vocab:
   "<s>": 0
   "</s>": 1
@@ -76,26 +66,21 @@ vocab:
 
 
 @pytest.mark.unit
-def test_load_vocab_config_special_token_not_in_vocab():
-    # Arrange: YAML with special token not in vocab
-    yaml_with_missing_token = """
+def test_load_vocab_config_invalid_vocab_type():
+    # Arrange: YAML with invalid vocab type
+    yaml_with_invalid_vocab = """
 version: 1.0
-description: "Test vocabulary with missing special token"
-special_tokens:
-  sos_token: "<s>"
-  eos_token: "</s>"
-  pad_token: "<pad>"
+description: "Test vocabulary with invalid vocab type"
 vocab:
-  "<s>": 0
+  "<s>": "zero"
   "</s>": 1
-  # Missing "<pad>": 2
   "C": 3
   "O": 4
 """
 
-    # Act & Assert: Should raise ConfigurationError due to missing special token
+    # Act & Assert: Should raise ConfigurationError due to invalid vocab value type
     with patch("directmultistep.data.io.resources.files") as mock_files:
-        mock_file = mock_open(read_data=yaml_with_missing_token)
+        mock_file = mock_open(read_data=yaml_with_invalid_vocab)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
         with pytest.raises(ConfigurationError, match="vocab config 'v1_dms_vocab.yaml' is invalid"):
             load_vocab_config("v1_dms")

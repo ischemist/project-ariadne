@@ -353,3 +353,43 @@ class TestCanonicalize:
         assert len(reaction_child.children) == 2
         assert reaction_child.children[0].smiles == "CCO"
         assert reaction_child.children[1].smiles == "CC(C)O"
+
+
+@pytest.mark.unit
+def test_get_deepest_leaf_single_node(route_single_node: RouteDict):
+    node = RouteNode.from_dict(route_single_node)
+
+    result = node.get_deepest_leaf()
+
+    assert result == "CCO"
+
+
+@pytest.mark.unit
+def test_get_deepest_leaf_one_level(route_one_level: RouteDict):
+    node = RouteNode.from_dict(route_one_level)
+
+    result = node.get_deepest_leaf()
+
+    assert result in ["CC", "O"]
+
+
+@pytest.mark.unit
+def test_get_deepest_leaf_multi_level(route_multi_level: RouteDict):
+    node = RouteNode.from_dict(route_multi_level)
+
+    result = node.get_deepest_leaf()
+
+    assert result == "C"
+
+
+@pytest.mark.unit
+def test_get_deepest_leaf_unbalanced_tree():
+    leaf1 = RouteNode(smiles="A", children=())
+    leaf2 = RouteNode(smiles="B", children=())
+    level1 = RouteNode(smiles="C", children=(leaf1,))
+    level2 = RouteNode(smiles="D", children=(level1,))
+    root = RouteNode(smiles="E", children=(level2, leaf2))
+
+    result = root.get_deepest_leaf()
+
+    assert result == "A"

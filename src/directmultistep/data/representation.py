@@ -68,9 +68,9 @@ class RouteNode:
                         child_node = cls.from_paroutes_dict(reactant_data)
                         children.append(child_node)
                 else:
-                    # Shouldn't happen in valid paroutes format, but handle it
-                    child_node = cls.from_paroutes_dict(child_data)
-                    children.append(child_node)
+                    raise RouteParsingError(
+                        f"expected reaction node as child of mol node, got type: {child_data.get('type')}"
+                    )
 
             return cls(smiles=smiles, children=tuple(children))
         elif node_type == "reaction":

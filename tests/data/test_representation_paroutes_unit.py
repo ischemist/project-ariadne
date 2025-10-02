@@ -96,3 +96,14 @@ class TestFromParoutesDict:
         """Test error handling for non-dict input."""
         with pytest.raises(RouteParsingError, match="expected dict for paroutes data"):
             RouteNode.from_paroutes_dict("not a dict")  # type: ignore
+
+    def test_non_reaction_child_of_mol_node(self):
+        """Test error handling when mol node has non-reaction child."""
+        mol_data = {
+            "type": "mol",
+            "smiles": "CCO",
+            "children": [{"type": "mol", "smiles": "CC"}],
+        }
+
+        with pytest.raises(RouteParsingError, match="expected reaction node as child of mol node"):
+            RouteNode.from_paroutes_dict(mol_data)

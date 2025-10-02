@@ -7,11 +7,10 @@ from pathlib import Path
 import yaml
 from tqdm import tqdm
 
-from directmultistep.configs import SpecialTokensConfig, VocabConfig
 from directmultistep.data.prompt import SynthesisSpec, build_training_sequence
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.exceptions import DMSException, FileFormatError, FileIOError
+from directmultistep.exceptions import DMSException, FileFormatError, FileIOError, VocabularyError
 from directmultistep.logging import logger
 
 
@@ -148,22 +147,9 @@ def create_vocabulary_from_paroutes(
     """
     unique_tokens: set[str] = set()
 
-    # Use static tokenize_sexpr method for tokenization
-    # Minimal vocab config for SynthesisSpec instantiation
-    min_voc = VocabConfig(
-        version=0,
-        description="minimal vocab for testing",
-        special_tokens=SpecialTokensConfig(sos_token="<sos>", eos_token="<eos>", pad_token="<pad>"),
-        vocab=dict(),
-    )
+    tokenizer = SExpressionTokenizer()
 
-    # Track max sequence lengths for different conditioning scenarios
-    max_lengths = {
-        "target_only": 0,
-        "target_sm": 0,
-        "target_length": 0,
-        "target_length_sm": 0,
-    }
+    max_lengths = {"target_only": 0, "target_sm": 0, "target_length": 0, "target_length_sm": 0}
 
     for file_path in input_files:
         routes = load_processed_paroutes(file_path)
@@ -172,51 +158,58 @@ def create_vocabulary_from_paroutes(
             # Create different conditioning scenarios
             target = route.smiles
             route_length = route.route_length
-            deepest_sm = route.get_deepest_leaf()
+            longest_sm = max(route.starting_materials, key=len)
 
             # 1. Target only
-            spec1 = SynthesisSpec(target=target, tokenizer=SExpressionTokenizer(min_voc))
+            spec1 = SynthesisSpec(target=target)
             seq1 = build_training_sequence(route, spec1)
-            tokens1 = SExpressionTokenizer.tokenize_sexpr(seq1)
+            tokens1 = tokenizer.tokenize(seq1)
             max_lengths["target_only"] = max(max_lengths["target_only"], len(tokens1))
             unique_tokens.update(tokens1)
 
             # 2. Target + SM
-            spec2 = SynthesisSpec(target=target, tokenizer=SExpressionTokenizer(min_voc), required_sms=[deepest_sm])
+            spec2 = SynthesisSpec(target=target, required_sms=[longest_sm])
             seq2 = build_training_sequence(route, spec2)
-            tokens2 = SExpressionTokenizer.tokenize_sexpr(seq2)
+            tokens2 = tokenizer.tokenize(seq2)
             max_lengths["target_sm"] = max(max_lengths["target_sm"], len(tokens2))
             unique_tokens.update(tokens2)
 
             # 3. Target + length
-            spec3 = SynthesisSpec(target=target, tokenizer=SExpressionTokenizer(min_voc), route_length=route_length)
+            spec3 = SynthesisSpec(target=target, route_length=route_length)
             seq3 = build_training_sequence(route, spec3)
-            tokens3 = SExpressionTokenizer.tokenize_sexpr(seq3)
+            tokens3 = tokenizer.tokenize(seq3)
             max_lengths["target_length"] = max(max_lengths["target_length"], len(tokens3))
             unique_tokens.update(tokens3)
 
             # 4. Target + length + SM
-            spec4 = SynthesisSpec(
-                target=target,
-                tokenizer=SExpressionTokenizer(min_voc),
-                route_length=route_length,
-                required_sms=[deepest_sm],
-            )
+            spec4 = SynthesisSpec(target=target, route_length=route_length, required_sms=[longest_sm])
             seq4 = build_training_sequence(route, spec4)
-            tokens4 = SExpressionTokenizer.tokenize_sexpr(seq4)
+            tokens4 = tokenizer.tokenize(seq4)
             max_lengths["target_length_sm"] = max(max_lengths["target_length_sm"], len(tokens4))
             unique_tokens.update(tokens4)
+    unique_tokens.add(tokenizer.pad_token)  # training sequences are unpadded
 
-    special_tokens = {
-        "sos_token": "<sos>",
-        "eos_token": "<eos>",
-        "pad_token": "<pad>",
-    }
+    special_tokens = [tokenizer.sos_token, tokenizer.eos_token, tokenizer.pad_token]
 
+    # Defensive check: ensure all special tokens are present
+    missing_special = [token for token in special_tokens if token not in unique_tokens]
+    if missing_special:
+        raise VocabularyError(
+            f"Special tokens missing from training sequences: {missing_special}. "
+            f"This indicates that training data does not include these required tokens."
+        )
+
+    # Defensive check: ensure all keywords are present
+    missing_keywords = [kw for kw in SExpressionTokenizer.KEYWORDS if kw not in unique_tokens]
+    if missing_keywords:
+        raise VocabularyError(
+            f"Keywords missing from training sequences: {missing_keywords}. "
+            f"This indicates that training data does not include these required tokens."
+        )
     vocab_dict = {}
     idx = 0
 
-    for special_token in special_tokens.values():
+    for special_token in special_tokens:
         vocab_dict[special_token] = idx
         idx += 1
 
@@ -236,12 +229,6 @@ def create_vocabulary_from_paroutes(
         "vocab": vocab_dict,
         "metadata": {
             "max_sequence_lengths": max_lengths,
-            "conditioning_scenarios": {
-                "target_only": "Training sequence with only target molecule",
-                "target_sm": "Training sequence with target + one deepest starting material",
-                "target_length": "Training sequence with target + route length",
-                "target_length_sm": "Training sequence with target + route length + one deepest starting material",
-            },
         },
     }
 

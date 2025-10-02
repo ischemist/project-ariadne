@@ -4,10 +4,6 @@ description: "Vocabulary for the legacy DMS v1 model. Uses a space ' ' for paddi
 product_max_length: 145
 seq_out_maxlength: 1074
 sm_max_length: 135
-special_tokens:
-  sos_token: "<SOS>"
-  eos_token: "?"
-  pad_token: " "
 vocab:
   <SOS>: 0
   "{": 1

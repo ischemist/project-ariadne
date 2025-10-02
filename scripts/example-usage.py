@@ -17,7 +17,7 @@ from directmultistep.data.prompt import (
     parse_synthesis_generation,
 )
 from directmultistep.data.representation import RouteNode
-from directmultistep.data.tokenizer import SExpressionTokenizer, Tokenizer
+from directmultistep.data.tokenizer import SExpressionTokenizer
 
 
 def load_example_routes() -> dict[str, RouteNode]:
@@ -53,22 +53,20 @@ def demonstrate_route_analysis(name: str, route: RouteNode) -> None:
     print(f"  {dict_repr[:100]}..." if len(dict_repr) > 100 else f"  {dict_repr}")
 
 
-def demonstrate_spec_creation(route: RouteNode, tokenizer: Tokenizer) -> SynthesisSpec:
+def demonstrate_spec_creation(route: RouteNode) -> SynthesisSpec:
     """demonstrate creating synthesis specifications."""
     print(f"\n{'-' * 70}")
     print("Creating Synthesis Specification")
     print(f"{'-' * 70}")
 
-    spec = infer_spec_from_route(route, tokenizer=tokenizer)
+    spec = infer_spec_from_route(route)
 
     print("\nInferred specification:")
     print(f"  Target: {spec.target}")
     print(f"  Route length: {spec.route_length}")
     print(f"  Required SMs: {spec.required_sms}")
 
-    custom_spec = SynthesisSpec(
-        target=route.smiles, tokenizer=tokenizer, route_length=route.route_length, required_sms=None
-    )
+    custom_spec = SynthesisSpec(target=route.smiles, route_length=route.route_length, required_sms=None)
 
     print("\nCustom specification (no SM constraints):")
     print(f"  Target: {custom_spec.target}")
@@ -97,7 +95,7 @@ def demonstrate_sequence_building(route: RouteNode, spec: SynthesisSpec) -> str:
     return training_seq
 
 
-def demonstrate_generation_parsing(training_seq: str, tokenizer: Tokenizer) -> SynthesisResult:
+def demonstrate_generation_parsing(training_seq: str) -> SynthesisResult:
     """demonstrate parsing a model-generated sequence."""
     print(f"\n{'-' * 70}")
     print("Parsing Model Generation")
@@ -106,7 +104,7 @@ def demonstrate_generation_parsing(training_seq: str, tokenizer: Tokenizer) -> S
     print("\nSimulating model output (using training sequence as example):")
     print(f"  {training_seq[:150]}...")
 
-    result = parse_synthesis_generation(training_seq, tokenizer=tokenizer)
+    result = parse_synthesis_generation(training_seq)
 
     print("\nParsed result:")
     print("  Specification:")
@@ -129,7 +127,7 @@ def demonstrate_generation_parsing(training_seq: str, tokenizer: Tokenizer) -> S
     return result
 
 
-def demonstrate_validation(tokenizer: Tokenizer) -> None:
+def demonstrate_validation() -> None:
     """demonstrate constraint validation."""
     print(f"\n{'-' * 70}")
     print("Demonstrating Constraint Validation")
@@ -140,21 +138,21 @@ def demonstrate_validation(tokenizer: Tokenizer) -> None:
     print(f"\nRoute: {route.smiles}")
     print(f"  Uses SMs: {route.starting_materials}")
 
-    spec_valid = SynthesisSpec(target="CCO", tokenizer=tokenizer, required_sms=["CC", "O"])
+    spec_valid = SynthesisSpec(target="CCO", required_sms=["CC", "O"])
 
     print("\nValidation against spec (required_sms=['CC', 'O']):")
     is_valid, errors = spec_valid.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors if errors else 'None'}")
 
-    spec_invalid = SynthesisSpec(target="CCO", tokenizer=tokenizer, required_sms=["CC", "CO"])
+    spec_invalid = SynthesisSpec(target="CCO", required_sms=["CC", "CO"])
 
     print("\nValidation against spec (required_sms=['CC', 'CO']):")
     is_valid, errors = spec_invalid.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors}")
 
-    spec_wrong_length = SynthesisSpec(target="CCO", tokenizer=tokenizer, route_length=2, required_sms=["CC", "O"])
+    spec_wrong_length = SynthesisSpec(target="CCO", route_length=2, required_sms=["CC", "O"])
 
     print("\nValidation against spec (route_length=2):")
     is_valid, errors = spec_wrong_length.validate_route(route)
@@ -168,7 +166,8 @@ def main() -> None:
     print(" SYNTHESIS ROUTE DATA PROCESSING - EXAMPLE USAGE")
     print("=" * 70)
 
-    tokenizer = SExpressionTokenizer(load_vocab_config("v1_dms"))
+    tokenizer = SExpressionTokenizer()
+    tokenizer.set_vocab(load_vocab_config("v1_dms"))
 
     routes = load_example_routes()
     print(f"\nLoaded {len(routes)} example routes: {list(routes.keys())}")
@@ -178,13 +177,13 @@ def main() -> None:
 
     demonstrate_route_analysis(route_name, route)
 
-    spec = demonstrate_spec_creation(route, tokenizer)
+    spec = demonstrate_spec_creation(route)
 
     training_seq = demonstrate_sequence_building(route, spec)
 
-    demonstrate_generation_parsing(training_seq, tokenizer)
+    demonstrate_generation_parsing(training_seq)
 
-    demonstrate_validation(tokenizer)
+    demonstrate_validation()
 
     print(f"\n{'=' * 70}")
     print("Processing complete!")

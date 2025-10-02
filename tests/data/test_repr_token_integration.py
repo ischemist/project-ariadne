@@ -6,7 +6,7 @@ Also tests tokenization with dummy vocab to ensure detokenized s-expressions are
 
 import pytest
 
-from directmultistep.configs import SpecialTokensConfig, VocabConfig
+from directmultistep.configs import VocabConfig
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
 
@@ -131,38 +131,33 @@ class TestRouteNodeSExpressionIntegration:
 
     def test_tokenization_detokenization_round_trip(self) -> None:
         """Test that RouteNode can handle detokenized s-expressions with spaces in SMILES."""
-        # Create a dummy vocab that includes s-expression keywords and SMILES characters
         dummy_vocab = {
-            # S-expression keywords
             "(": 0,
             ")": 1,
             "leaf": 2,
             "reaction": 3,
             "mol": 4,
             "children": 5,
-            # SMILES characters
             "C": 6,
             "O": 7,
             "=": 8,
-            # Special tokens
-            "<SOS>": 9,
-            "?": 10,
-            " ": 11,
+            "<sos>": 9,
+            "<eos>": 10,
+            "<pad>": 11,
         }
-        dummy_special_tokens = SpecialTokensConfig(sos_token="<SOS>", eos_token="?", pad_token=" ")
         dummy_vocab_config = VocabConfig(
             version=1.0,
             description="Dummy vocab for testing",
-            special_tokens=dummy_special_tokens,
             vocab=dummy_vocab,
         )
 
-        tokenizer = SExpressionTokenizer(dummy_vocab_config)
+        tokenizer = SExpressionTokenizer()
+        tokenizer.set_vocab(dummy_vocab_config)
 
         # Test with a simple leaf node
         original_s_expr = "(leaf (mol CCO))"
-        tokens = tokenizer._tokenize(original_s_expr)
-        detokenized_s_expr = tokenizer._detokenize(tokens)
+        tokens = tokenizer.tokenize(original_s_expr)
+        detokenized_s_expr = tokenizer.detokenize(tokens)
 
         # The detokenized version should have spaces between characters
         expected_detokenized = "( leaf ( mol C C O ) )"
@@ -176,8 +171,8 @@ class TestRouteNodeSExpressionIntegration:
 
         # Test with a reaction node
         original_s_expr = "(reaction (mol CC(=O)OC) (children (leaf (mol CCO)) (leaf (mol CO))))"
-        tokens = tokenizer._tokenize(original_s_expr)
-        detokenized_s_expr = tokenizer._detokenize(tokens)
+        tokens = tokenizer.tokenize(original_s_expr)
+        detokenized_s_expr = tokenizer.detokenize(tokens)
 
         # Parse the detokenized version
         parsed_node = RouteNode.from_s_expr(detokenized_s_expr)

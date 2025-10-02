@@ -4,7 +4,7 @@ Script to tokenize processed paroutes and create vocabulary.
 Usage:
     uv run scripts/curation/paroutes/tokenize-paroutes.py <input_files> --output <output_vocab.yaml>
 
-    uv run scripts/curation/paroutes/tokenize-paroutes.py all-routes.txt.gz n1-routes.txt.gz n5-routes.txt.gz --output v2_sexp_dms_vocab.yaml
+    uv run scripts/curation/paroutes/tokenize-paroutes.py all-routes.txt.gz n1-routes.txt.gz n5-routes.txt.gz --output v2_sexp_dms_vocab.yaml --description "Vocabulary for paroutes dataset represented by S-expressions"
 
 """
 

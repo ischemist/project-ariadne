@@ -1,9 +1,9 @@
 version: 2.0
-description: Vocabulary for paroutes dataset
+description: Vocabulary for paroutes dataset represented by S-expressions
 special_tokens:
-  sos_token: <sos>
-  eos_token: <eos>
-  pad_token: <pad>
+- <sos>
+- <eos>
+- <pad>
 vocab:
   <sos>: 0
   <eos>: 1
@@ -21,40 +21,49 @@ vocab:
   +: 13
   '-': 14
   /: 15
-  '1': 16
-  '2': 17
-  '3': 18
-  '4': 19
-  '5': 20
-  '6': 21
-  '7': 22
-  '=': 23
-  '@': 24
-  B: 25
-  C: 26
-  F: 27
-  H: 28
-  I: 29
-  K: 30
-  L: 31
-  M: 32
-  N: 33
-  O: 34
-  P: 35
-  S: 36
-  Z: 37
-  '[': 38
-  \: 39
-  ']': 40
-  a: 41
-  c: 42
-  e: 43
-  g: 44
-  i: 45
-  l: 46
-  n: 47
-  o: 48
-  p: 49
-  r: 50
-  s: 51
-  u: 52
+  '0': 16
+  '1': 17
+  '2': 18
+  '3': 19
+  '4': 20
+  '5': 21
+  '6': 22
+  '7': 23
+  '8': 24
+  '9': 25
+  '=': 26
+  '@': 27
+  B: 28
+  C: 29
+  F: 30
+  H: 31
+  I: 32
+  K: 33
+  L: 34
+  M: 35
+  N: 36
+  O: 37
+  P: 38
+  S: 39
+  Z: 40
+  '[': 41
+  \: 42
+  ']': 43
+  a: 44
+  c: 45
+  e: 46
+  g: 47
+  i: 48
+  l: 49
+  n: 50
+  o: 51
+  p: 52
+  r: 53
+  s: 54
+  u: 55
+metadata:
+  max_sequence_lengths:
+    target_only: 1164
+    target_sm: 1199
+    target_length: 1169
+    target_length_sm: 1204

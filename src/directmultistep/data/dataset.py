@@ -50,7 +50,7 @@ class SynthesisRouteDataset(Dataset[dict[str, Tensor]]):
         self.tokenizer = tokenizer
 
         def default_spec_fn(route: RouteNode) -> SynthesisSpec:
-            return infer_spec_from_route(route, tokenizer=self.tokenizer)
+            return infer_spec_from_route(route)
 
         self.spec_fn: Callable[[RouteNode], SynthesisSpec] = spec_fn if spec_fn is not None else default_spec_fn
 
@@ -117,7 +117,8 @@ if __name__ == "__main__":
     from directmultistep.data.io import load_vocab_config
     from directmultistep.data.tokenizer import SExpressionTokenizer
 
-    tokenizer = SExpressionTokenizer(load_vocab_config("v1_dms"))
+    tokenizer = SExpressionTokenizer()
+    tokenizer.set_vocab(load_vocab_config("v1_dms"))
 
     routes = [
         RouteNode(
@@ -138,7 +139,7 @@ if __name__ == "__main__":
     print()
 
     for i, route in enumerate(routes):
-        spec = infer_spec_from_route(route, tokenizer=tokenizer)
+        spec = infer_spec_from_route(route)
         sequence = build_training_sequence(route, spec)
         print(f"Route {i}:")
         print(f"  Target: {spec.target}")

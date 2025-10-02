@@ -9,16 +9,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.sexpr import Atom, SExpr
 from directmultistep.data.sexpr import List as SExprList
 from directmultistep.data.sexpr import parse as parse_sexpr
+from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import RouteParsingError
-
-if TYPE_CHECKING:
-    from directmultistep.data.tokenizer import Tokenizer
 
 
 @dataclass
@@ -27,16 +24,16 @@ class SynthesisSpec:
     specification for a retrosynthesis problem.
 
     defines the constraints and requirements for generating a synthesis route.
+    uses s-expression format with special tokens from SExpressionTokenizer.
     """
 
     target: str
-    tokenizer: Tokenizer
     route_length: int | None = None
     required_sms: list[str] | None = None
 
     def _build_prefix(self) -> str:
         """build common metadata prefix."""
-        parts = [self.tokenizer.sos_token, f"(target {self.target})"]
+        parts = [SExpressionTokenizer.sos_token, f"(target {self.target})"]
         if self.route_length is not None:
             parts.append(f"(route_length {self.route_length})")
         if self.required_sms:
@@ -127,10 +124,10 @@ def build_training_sequence(route: RouteNode, spec: SynthesisSpec) -> str:
     """
     prefix = spec.to_training_prefix()
     route_sexpr = route.to_s_expr()
-    return f"{prefix} {route_sexpr} {spec.tokenizer.eos_token}"
+    return f"{prefix} {route_sexpr} {SExpressionTokenizer.eos_token}"
 
 
-def infer_spec_from_route(route: RouteNode, *, tokenizer: Tokenizer) -> SynthesisSpec:
+def infer_spec_from_route(route: RouteNode) -> SynthesisSpec:
     """
     create a SynthesisSpec from a RouteNode by extracting metadata.
 
@@ -139,14 +136,12 @@ def infer_spec_from_route(route: RouteNode, *, tokenizer: Tokenizer) -> Synthesi
 
     args:
         route: the synthesis route to analyze
-        tokenizer: tokenizer for special tokens
 
     returns:
         specification with metadata extracted from route
     """
     return SynthesisSpec(
         target=route.smiles,
-        tokenizer=tokenizer,
         route_length=route.route_length,
         required_sms=route.starting_materials,
     )
@@ -163,7 +158,7 @@ def _extract_smiles(elements: Sequence[SExpr]) -> str:
     return "".join(smiles_parts)
 
 
-def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> SynthesisResult:
+def parse_synthesis_generation(generation: str) -> SynthesisResult:
     """
     parse and validate model-generated synthesis route.
 
@@ -174,7 +169,6 @@ def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> Synt
 
     args:
         generation: complete model output string
-        tokenizer: tokenizer for special tokens
 
     returns:
         SynthesisResult with parsed spec, route, and validation status
@@ -183,10 +177,10 @@ def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> Synt
         RouteParsingError: if generation is malformed
     """
     content = generation.strip()
-    if content.startswith(tokenizer.sos_token):
-        content = content[len(tokenizer.sos_token) :].strip()
-    if content.endswith(tokenizer.eos_token):
-        content = content[: -len(tokenizer.eos_token)].strip()
+    if content.startswith(SExpressionTokenizer.sos_token):
+        content = content[len(SExpressionTokenizer.sos_token) :].strip()
+    if content.endswith(SExpressionTokenizer.eos_token):
+        content = content[: -len(SExpressionTokenizer.eos_token)].strip()
 
     tree = parse_sexpr(f"(root {content})")
 
@@ -243,7 +237,6 @@ def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> Synt
 
     spec = SynthesisSpec(
         target=str(spec_dict["target"]),
-        tokenizer=tokenizer,
         route_length=route_length,
         required_sms=required_sms,
     )
@@ -255,17 +248,12 @@ def parse_synthesis_generation(generation: str, *, tokenizer: Tokenizer) -> Synt
 
 
 if __name__ == "__main__":
-    from directmultistep.data.io import load_vocab_config
-    from directmultistep.data.tokenizer import SExpressionTokenizer
-
-    tokenizer = SExpressionTokenizer(load_vocab_config("v1_dms"))
-
     route = RouteNode(
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
     )
 
-    spec = infer_spec_from_route(route, tokenizer=tokenizer)
+    spec = infer_spec_from_route(route)
     print(f"Spec: {spec}")
     print()
 
@@ -277,8 +265,8 @@ if __name__ == "__main__":
     print(f"Inference prompt:\n{prompt}")
     print()
 
-    generation = f"{tokenizer.sos_token} (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) {tokenizer.eos_token}"
-    result = parse_synthesis_generation(generation, tokenizer=tokenizer)
+    generation = "<sos> (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
+    result = parse_synthesis_generation(generation)
     print("Parsed result:")
     print(f"  Spec: {result.spec}")
     print(f"  Route: {result.route}")

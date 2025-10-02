@@ -20,8 +20,9 @@ from directmultistep.types import RouteDict
 
 @pytest.fixture
 def sexpr_tokenizer():
-    vocab_config = load_vocab_config("v1_dms")
-    return SExpressionTokenizer(vocab_config)
+    tokenizer = SExpressionTokenizer()
+    tokenizer.set_vocab(load_vocab_config("v1_dms"))
+    return tokenizer
 
 
 @pytest.mark.integration
@@ -64,8 +65,8 @@ def test_routenode_to_sexpr_to_tokenizer_roundtrip(
         s_expr = original_node.to_s_expr()
 
         # s_expr -> tokenize -> detokenize
-        tokens = sexpr_tokenizer._tokenize(s_expr)
-        reconstructed_s_expr = sexpr_tokenizer._detokenize(tokens)
+        tokens = sexpr_tokenizer.tokenize(s_expr)
+        reconstructed_s_expr = sexpr_tokenizer.detokenize(tokens)
 
         # detokenized s_expr -> RouteNode
         parsed_node = RouteNode.from_s_expr(reconstructed_s_expr)
@@ -88,13 +89,13 @@ def test_routenode_to_spec_to_training_sequence_to_parse_roundtrip(
         original_node = RouteNode.from_dict(original_dict)
 
         # RouteNode -> spec
-        spec = infer_spec_from_route(original_node, tokenizer=sexpr_tokenizer)
+        spec = infer_spec_from_route(original_node)
 
         # spec + RouteNode -> training sequence
         training_seq = build_training_sequence(original_node, spec)
 
         # training sequence -> SynthesisResult
-        result = parse_synthesis_generation(training_seq, tokenizer=sexpr_tokenizer)
+        result = parse_synthesis_generation(training_seq)
 
         # Verify the result
         assert isinstance(result, SynthesisResult)
@@ -119,8 +120,8 @@ def test_full_pipeline_roundtrip_with_tokenization(
     s_expr = original_node.to_s_expr()
 
     # s_expr -> tokenize/detokenize
-    tokens = sexpr_tokenizer._tokenize(s_expr)
-    reconstructed_s_expr = sexpr_tokenizer._detokenize(tokens)
+    tokens = sexpr_tokenizer.tokenize(s_expr)
+    reconstructed_s_expr = sexpr_tokenizer.detokenize(tokens)
 
     # reconstructed s_expr -> RouteNode
     parsed_node = RouteNode.from_s_expr(reconstructed_s_expr)
@@ -137,7 +138,7 @@ def test_prompt_inference_to_generation_parsing(
     """Test inference prompt creation and completion parsing"""
     original_dict = route_one_level
     original_node = RouteNode.from_dict(original_dict)
-    spec = infer_spec_from_route(original_node, tokenizer=sexpr_tokenizer)
+    spec = infer_spec_from_route(original_node)
 
     # Create inference prompt
     prompt = spec.to_generation_prompt()
@@ -151,10 +152,10 @@ def test_prompt_inference_to_generation_parsing(
     children_part = route_s_expr[children_start:-1]  # remove the closing )
 
     # Simulate model completion: add children and close the reaction
-    completion = prompt + children_part + f") {sexpr_tokenizer.eos_token}"
+    completion = prompt + children_part + f") {SExpressionTokenizer.eos_token}"
 
     # Parse the full generation
-    result = parse_synthesis_generation(completion, tokenizer=sexpr_tokenizer)
+    result = parse_synthesis_generation(completion)
 
     # Verify the result
     assert isinstance(result, SynthesisResult)
@@ -179,19 +180,19 @@ def test_complex_route_with_tokenization_and_prompts(
     s_expr = original_node.to_s_expr()
 
     # 2. Tokenize and detokenize
-    tokens = sexpr_tokenizer._tokenize(s_expr)
-    reconstructed_s_expr = sexpr_tokenizer._detokenize(tokens)
+    tokens = sexpr_tokenizer.tokenize(s_expr)
+    reconstructed_s_expr = sexpr_tokenizer.detokenize(tokens)
 
     # 3. Parse back to RouteNode
     parsed_node = RouteNode.from_s_expr(reconstructed_s_expr)
     assert parsed_node == original_node
 
     # 4. Create spec and training sequence
-    spec = infer_spec_from_route(original_node, tokenizer=sexpr_tokenizer)
+    spec = infer_spec_from_route(original_node)
     training_seq = build_training_sequence(original_node, spec)
 
     # 5. Parse training sequence
-    result = parse_synthesis_generation(training_seq, tokenizer=sexpr_tokenizer)
+    result = parse_synthesis_generation(training_seq)
     assert result.is_valid
     assert result.route == original_node
     assert result.spec == spec
@@ -219,8 +220,8 @@ def test_pharma_routes_roundtrip(
         s_expr = original_node.to_s_expr()
 
         # s_expr -> tokenize/detokenize
-        tokens = sexpr_tokenizer._tokenize(s_expr)
-        reconstructed_s_expr = sexpr_tokenizer._detokenize(tokens)
+        tokens = sexpr_tokenizer.tokenize(s_expr)
+        reconstructed_s_expr = sexpr_tokenizer.detokenize(tokens)
 
         # detokenized s_expr -> RouteNode
         parsed_node = RouteNode.from_s_expr(reconstructed_s_expr)
@@ -252,11 +253,11 @@ def test_pharma_routes_with_prompts(
         original_node = RouteNode.from_dict(original_dict)
 
         # Create spec and training sequence
-        spec = infer_spec_from_route(original_node, tokenizer=sexpr_tokenizer)
+        spec = infer_spec_from_route(original_node)
         training_seq = build_training_sequence(original_node, spec)
 
         # Parse training sequence
-        result = parse_synthesis_generation(training_seq, tokenizer=sexpr_tokenizer)
+        result = parse_synthesis_generation(training_seq)
 
         # Verify the result
         assert result.is_valid, f"Validation failed for {route_name}: {result.validation_errors}"

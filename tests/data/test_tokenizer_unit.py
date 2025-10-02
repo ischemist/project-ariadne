@@ -14,12 +14,21 @@ def v1_vocab_config():
 
 @pytest.fixture
 def legacy_tokenizer(v1_vocab_config):
-    return LegacyDictTokenizer(v1_vocab_config)
+    tokenizer = LegacyDictTokenizer()
+    tokenizer.set_vocab(v1_vocab_config)
+    return tokenizer
 
 
 @pytest.fixture
-def sexpr_tokenizer(v1_vocab_config):
-    return SExpressionTokenizer(v1_vocab_config)
+def v2_vocab_config():
+    return load_vocab_config("v2_sexp_dms")
+
+
+@pytest.fixture
+def sexpr_tokenizer(v2_vocab_config):
+    tokenizer = SExpressionTokenizer()
+    tokenizer.set_vocab(v2_vocab_config)
+    return tokenizer
 
 
 class TestLegacyDictTokenizer:
@@ -30,7 +39,7 @@ class TestLegacyDictTokenizer:
         route_str = "{'smiles':'CCO','children':[{'smiles':'CC'}]}"
 
         # Act
-        tokens = legacy_tokenizer._tokenize(route_str)
+        tokens = legacy_tokenizer.tokenize(route_str)
 
         # Assert
         # fmt:off
@@ -43,7 +52,7 @@ class TestLegacyDictTokenizer:
         tokens = ["{'smiles':", "'CCO'", ",", "'children':", "[", "{'smiles':", "'CC'", "}", "]", "}"]
 
         # Act
-        result = legacy_tokenizer._detokenize(tokens)
+        result = legacy_tokenizer.detokenize(tokens)
 
         # Assert
         expected = "{'smiles':'CCO','children':[{'smiles':'CC'}]}"
@@ -108,10 +117,10 @@ class TestLegacyDictTokenizer:
         route_str = json.dumps(route_single_node)
 
         # Act
-        tokens = legacy_tokenizer._tokenize(route_str)
+        tokens = legacy_tokenizer.tokenize(route_str)
 
         # Assert
-        # Check that _tokenize output is human readable and matches expected pattern
+        # Check that tokenize output is human readable and matches expected pattern
         assert isinstance(tokens, list)
         assert all(isinstance(token, str) for token in tokens)
         # Verify specific characters are present
@@ -130,7 +139,7 @@ class TestSExpressionTokenizer:
         route_str = "(leaf (mol C=O))"
 
         # Act
-        tokens = sexpr_tokenizer._tokenize(route_str)
+        tokens = sexpr_tokenizer.tokenize(route_str)
 
         # Assert
         expected = ["(", "leaf", "(", "mol", "C", "=", "O", ")", ")"]
@@ -139,10 +148,10 @@ class TestSExpressionTokenizer:
     def test_detokenize_simple_tokens(self, sexpr_tokenizer):
         # Arrange
         route_str = "(leaf (mol C=O))"
-        tokens = sexpr_tokenizer._tokenize(route_str)
+        tokens = sexpr_tokenizer.tokenize(route_str)
 
         # Act
-        result = sexpr_tokenizer._detokenize(tokens)
+        result = sexpr_tokenizer.detokenize(tokens)
 
         # Assert
         expected = "( leaf ( mol C = O ) )"
@@ -153,7 +162,7 @@ class TestSExpressionTokenizer:
         route_str = "(reaction (mol CCl) (children (leaf (mol CC)) (leaf (mol ClCl))))"
 
         # Act
-        tokens = sexpr_tokenizer._tokenize(route_str)
+        tokens = sexpr_tokenizer.tokenize(route_str)
 
         # Assert
         # fmt:off
@@ -164,10 +173,10 @@ class TestSExpressionTokenizer:
     def test_detokenize_complex_tokens(self, sexpr_tokenizer):
         # Arrange
         route_str = "(reaction (mol CCl) (children (leaf (mol CC)) (leaf (mol ClCl))))"
-        tokens = sexpr_tokenizer._tokenize(route_str)
+        tokens = sexpr_tokenizer.tokenize(route_str)
 
         # Act
-        result = sexpr_tokenizer._detokenize(tokens)
+        result = sexpr_tokenizer.detokenize(tokens)
 
         # Assert
         expected = "( reaction ( mol C C l ) ( children ( leaf ( mol C C ) ) ( leaf ( mol C l C l ) ) ) )"
@@ -186,7 +195,7 @@ class TestSExpressionTokenizer:
         route_str = "(target CCO) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
 
         # Act
-        tokens = sexpr_tokenizer._tokenize(route_str)
+        tokens = sexpr_tokenizer.tokenize(route_str)
 
         # Assert
         assert "target" in tokens
@@ -199,7 +208,7 @@ class TestSExpressionTokenizer:
         route_str = "(target CCO) (route_length 1) (reaction (mol CCO) (children (leaf (mol CC))))"
 
         # Act
-        tokens = sexpr_tokenizer._tokenize(route_str)
+        tokens = sexpr_tokenizer.tokenize(route_str)
 
         # Assert
         assert "route_length" in tokens
@@ -210,21 +219,76 @@ class TestSExpressionTokenizer:
         route_str = "(target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC))))"
 
         # Act
-        tokens = sexpr_tokenizer._tokenize(route_str)
+        tokens = sexpr_tokenizer.tokenize(route_str)
 
         # Assert
         assert "required_sms" in tokens
         assert tokens.count("mol") == 4
 
-    # def test_encode_decode_roundtrip_with_metadata(self, sexpr_tokenizer):
-    #     # Arrange
-    #     route_str = "(target CCO) (route_length 1) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    def test_tokenize_special_tokens_as_atomic_units(self, sexpr_tokenizer):
+        # Arrange
+        route_str = "<sos> (target COC(=O)c1cc2c(cc1[N+](=O)[O-])OCCO2) <eos>"
 
-    #     # Act
-    #     encoded = sexpr_tokenizer.encode(route_str, add_special_tokens=False)
-    #     decoded = sexpr_tokenizer.decode(encoded, strip_special_tokens=False)
+        # Act
+        tokens = sexpr_tokenizer.tokenize(route_str)
 
-    #     # Assert
-    #     decoded_clean = decoded.replace(" ", "")
-    #     route_str_clean = route_str.replace(" ", "")
-    #     assert decoded_clean == route_str_clean
+        # Assert
+        assert "<sos>" in tokens
+        assert "<eos>" in tokens
+        assert tokens.count("<sos>") == 1
+        assert tokens.count("<eos>") == 1
+        assert tokens[0] == "<sos>"
+        assert tokens[-1] == "<eos>"
+
+    def test_encode_decode_roundtrip_with_special_tokens_in_input(self, sexpr_tokenizer):
+        # Arrange
+        route_str = "<sos> (leaf (mol CCO)) <eos>"
+
+        # Act
+        encoded = sexpr_tokenizer.encode(route_str, add_special_tokens=False)
+        decoded = sexpr_tokenizer.decode(encoded, strip_special_tokens=False)
+
+        # Assert
+        assert "<sos>" in decoded
+        assert "<eos>" in decoded
+
+    def test_tokenize_preserves_all_special_tokens(self, sexpr_tokenizer):
+        # Arrange
+        route_str_with_sos_eos = "<sos> (leaf (mol C=O)) <eos>"
+        route_str_with_pad = "(leaf (mol C=O)) <pad>"
+
+        # Act
+        tokens1 = sexpr_tokenizer.tokenize(route_str_with_sos_eos)
+        tokens2 = sexpr_tokenizer.tokenize(route_str_with_pad)
+
+        # Assert
+        assert "<sos>" in tokens1
+        assert "<eos>" in tokens1
+        assert "<pad>" in tokens2
+        assert all(
+            token
+            in [
+                "<sos>",
+                "<eos>",
+                "<pad>",
+                "(",
+                ")",
+                "leaf",
+                "mol",
+                "C",
+                "=",
+                "O",
+            ]
+            for token in tokens1
+        )
+
+    def test_tokenize_special_tokens_not_character_split(self, sexpr_tokenizer):
+        # Arrange
+        route_str = "<sos> (leaf (mol C)) <eos> <pad>"
+
+        # Act
+        tokens = sexpr_tokenizer.tokenize(route_str)
+
+        # Assert
+        assert "<" not in [t for t in tokens if t in ["<", ">", "s", "o", "e", "p", "a", "d"]]
+        assert ">" not in [t for t in tokens if t in ["<", ">", "s", "o", "e", "p", "a", "d"]]

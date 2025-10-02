@@ -43,6 +43,12 @@ class TokenizationError(DataError):
     pass
 
 
+class VocabularyError(DataError):
+    """raised for errors during vocabulary creation or validation."""
+
+    pass
+
+
 class FileIOError(DataError):
     """raised for file I/O operations (read/write/not found)."""
 
