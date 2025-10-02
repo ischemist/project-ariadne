@@ -1,0 +1,21 @@
+Shape suffixes convention inspired by Noam Shazeer.
+
+**Core dimensions**
+B: batch size
+S: source/input sequence length (input_max_length)
+T: target/output sequence length (output_max_length)
+D: model dimension (d_model or embedding_dim)
+V: vocabulary size
+
+**Attention dimensions**
+H: number of attention heads
+K: size of each attention key or value (d_kv)
+M: memory length (length of sequence being attended to)
+G: number of KV groups (for grouped-query attention)
+
+**Architecture-specific dimensions**
+F: feed-forward hidden size
+E: number of experts (for MoE)
+N: top-k experts selected per token
+P: position dimension (for positional encodings like RoPE)
+W: window size (for sliding window attention)
