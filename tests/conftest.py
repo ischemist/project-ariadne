@@ -13,6 +13,12 @@ simple_routes = json.loads((data_dir / "simple_routes.json").read_text())
 paroutes_ex = json.loads((data_dir / "paroutes_ex.json").read_text())
 
 
+@pytest.fixture(scope="session")  # session scope bc this path never changes
+def testing_data_path() -> Path:
+    """provides the path to the directory containing test data files."""
+    return Path(__file__).resolve().parent / "testing_data"
+
+
 @pytest.fixture
 def route_1step_aspirin() -> RouteDict:
     return all_routes["aspirin"]

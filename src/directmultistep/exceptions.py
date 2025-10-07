@@ -19,6 +19,12 @@ class ConfigurationError(DMSException):
     pass
 
 
+class ModelConfigurationError(ConfigurationError):
+    """raised for errors in model architecture configuration like invalid dimensions."""
+
+    pass
+
+
 class DataError(DMSException):
     """base exception for data-related errors."""
 
@@ -63,5 +69,11 @@ class FileFormatError(DataError):
 
 class InferenceError(DMSException):
     """raised for errors during model inference, like beam search failures."""
+
+    pass
+
+
+class ModelRuntimeError(DMSException):
+    """raised for internal model execution errors and invalid runtime state."""
 
     pass

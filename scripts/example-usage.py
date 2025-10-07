@@ -104,6 +104,8 @@ def demonstrate_generation_parsing(training_seq: str) -> SynthesisResult:
     print("\nSimulating model output (using training sequence as example):")
     print(f"  {training_seq[:150]}...")
 
+    print(f"\n\nTraining seq: \n{training_seq}")
+
     result = parse_synthesis_generation(training_seq)
 
     print("\nParsed result:")
