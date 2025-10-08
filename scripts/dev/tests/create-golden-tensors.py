@@ -8,10 +8,12 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
+from directmultistep.model import create_model
 from directmultistep.model.components.attention import MultiHeadAttentionLayer
 from directmultistep.model.components.decoder import Decoder
 from directmultistep.model.components.moe import SparseMoE
 from directmultistep.model.components.rope import RotaryEmbedding
+from directmultistep.model.config import ModelConfig
 
 base_dir = Path(__name__).resolve().parent
 output_dir = base_dir / "tests" / "testing_data" / "golden-tensors"
@@ -172,9 +174,42 @@ def generate_golden_decoder_tensors() -> None:
     print(f"  -> saved moe decoder logits to {output_path / 'moe_decoder_logits.pt'}")
 
 
+def generate_golden_dms_tensors() -> None:
+    torch.manual_seed(42)
+
+    config = ModelConfig(
+        vocab_dim=512,
+        hid_dim=64,
+        n_layers=3,
+        n_heads=4,
+        ff_mult=2,
+        ff_activation="gelu",
+        dropout=0.5,
+    )
+
+    model = create_model(config)
+    model.eval()
+    batch_size = 2
+    seq_len = 32
+
+    torch.manual_seed(42)
+    input_tensor = torch.randint(0, config.vocab_dim, (batch_size, seq_len), dtype=torch.long)
+
+    with torch.no_grad():
+        output_tensor = model(input_tensor)
+
+    state_dict = model.state_dict()
+    prefix = "dms_v2"
+    torch.save(input_tensor, output_dir / f"{prefix}_input.pt")
+    torch.save(output_tensor, output_dir / f"{prefix}_output.pt")
+    torch.save(state_dict, output_dir / f"{prefix}_weights.pt")
+    print("  -> saved DMS golden tensors")
+
+
 if __name__ == "__main__":
     # generate_golden_rope_tensors()
     # generate_golden_attention_tensors()
     # generate_golden_moe_tensors()
-    generate_golden_decoder_tensors()
+    # generate_golden_decoder_tensors()
+    generate_golden_dms_tensors()
     print("...done.")
