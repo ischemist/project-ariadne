@@ -1,0 +1,174 @@
+from typing import cast
+
+import torch
+import torch.nn as nn
+
+from directmultistep.model.components.attention import MultiHeadAttentionLayer
+from directmultistep.model.components.moe import FFN, SparseMoE
+
+type Tensor = torch.Tensor
+
+activation_dict = {
+    "relu": nn.ReLU(),
+    "gelu": nn.GELU(),
+    # if you add swiglu, it would go here, but FFN would need to support it
+}
+
+
+class TransformerBlock(nn.Module):
+    """A single, pre-layernorm transformer block."""
+
+    def __init__(
+        self,
+        hid_dim: int,
+        n_heads: int,
+        ff_mult: int,
+        ff_activation: nn.Module,
+        dropout: float,
+        attn_bias: bool,
+        ff_bias: bool = True,
+    ):
+        super().__init__()
+        self.ln_1 = nn.LayerNorm(hid_dim)
+        self.ln_2 = nn.LayerNorm(hid_dim)
+        self.attention = MultiHeadAttentionLayer(
+            hid_dim=hid_dim,
+            n_heads=n_heads,
+            dropout=dropout,
+            attn_bias=attn_bias,
+            use_rope=True,
+        )
+
+        self.mlp: nn.Module = FFN(
+            hid_dim=hid_dim, ff_mult=ff_mult, ff_activation=ff_activation, dropout=dropout, bias=ff_bias
+        )
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x_BLD: Tensor, attn_mask_B1LL: Tensor) -> Tensor:
+        normed_x_BLD = self.ln_1(x_BLD)
+        attn_output_BLD = self.attention(normed_x_BLD, normed_x_BLD, normed_x_BLD, attn_mask_B1LL)
+        x_BLD = x_BLD + self.dropout(attn_output_BLD)
+
+        normed_x_BLD = self.ln_2(x_BLD)
+        ff_output_BLD = self.mlp(normed_x_BLD)
+        x_BLD = x_BLD + self.dropout(ff_output_BLD)
+        return x_BLD
+
+
+class MoETransformerBlock(TransformerBlock):
+    """A pre-ln transformer block that uses a Sparse Mixture-of-Experts layer."""
+
+    def __init__(
+        self,
+        hid_dim: int,
+        n_heads: int,
+        ff_mult: int,
+        ff_activation: nn.Module,
+        dropout: float,
+        attn_bias: bool,
+        n_experts: int,
+        top_k: int,
+        capacity_factor: float,
+    ):
+        super().__init__(
+            hid_dim=hid_dim,
+            n_heads=n_heads,
+            ff_mult=ff_mult,
+            ff_activation=ff_activation,
+            dropout=dropout,
+            attn_bias=attn_bias,
+        )
+        # override the mlp with the moe version
+        self.mlp = SparseMoE(
+            hid_dim=hid_dim,
+            n_experts=n_experts,
+            top_k=top_k,
+            ff_mult=ff_mult,
+            ff_activation=ff_activation,
+            dropout=dropout,
+            capacity_factor=capacity_factor,
+        )
+
+
+class Decoder(nn.Module):
+    """The full decoder-only transformer model (Pre-LN, RoPE only)."""
+
+    def __init__(
+        self,
+        vocab_dim: int,
+        hid_dim: int,
+        n_layers: int,
+        n_heads: int,
+        ff_mult: int,
+        ff_activation: str,
+        dropout: float,
+        attn_bias: bool,
+        n_experts: int = 0,
+        top_k: int = 0,
+        capacity_factor: float = 1.25,
+    ):
+        super().__init__()
+        self.tok_embedding = nn.Embedding(vocab_dim, hid_dim)
+        self.dropout = nn.Dropout(dropout)
+        self.scale = torch.sqrt(torch.FloatTensor([hid_dim]))
+
+        # look up the activation module from the string
+        activation_module = activation_dict[ff_activation]
+
+        layers: list[nn.Module] = []
+        for _ in range(n_layers):
+            if n_experts > 0:
+                layers.append(
+                    MoETransformerBlock(
+                        hid_dim=hid_dim,
+                        n_heads=n_heads,
+                        ff_mult=ff_mult,
+                        ff_activation=activation_module,
+                        dropout=dropout,
+                        attn_bias=attn_bias,
+                        n_experts=n_experts,
+                        top_k=top_k,
+                        capacity_factor=capacity_factor,
+                    )
+                )
+            else:
+                layers.append(
+                    TransformerBlock(
+                        hid_dim=hid_dim,
+                        n_heads=n_heads,
+                        ff_mult=ff_mult,
+                        ff_activation=activation_module,
+                        dropout=dropout,
+                        attn_bias=attn_bias,
+                    )
+                )
+        self.layers = nn.ModuleList(layers)
+
+        self.final_ln = nn.LayerNorm(hid_dim)
+        self.lm_head = nn.Linear(hid_dim, vocab_dim, bias=False)
+
+    def forward(self, input_ids_BL: Tensor, padding_mask_BL: Tensor | None = None) -> Tensor:
+        B, L = input_ids_BL.shape
+        device = input_ids_BL.device
+
+        # create combined causal and padding mask
+        causal_mask_LL = torch.tril(torch.ones(L, L, device=device, dtype=torch.bool))
+
+        if padding_mask_BL is None:
+            # if no padding mask provided, assume all tokens are valid
+            padding_mask_BL = torch.ones(B, L, device=device, dtype=torch.bool)
+
+        # B L L = B 1 L & 1 L L
+        combined_mask_BLL = padding_mask_BL.unsqueeze(1) & causal_mask_LL.unsqueeze(0)
+        attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
+
+        tok_emb_BLD = self.tok_embedding(input_ids_BL) * self.scale.to(device)
+        x_BLD = self.dropout(tok_emb_BLD)
+
+        for layer in self.layers:
+            x_BLD = layer(x_BLD, attn_mask_B1LL)
+
+        x_BLD = self.final_ln(x_BLD)
+        logits_BLV = self.lm_head(x_BLD)
+
+        return cast(Tensor, logits_BLV)

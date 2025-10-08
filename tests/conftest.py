@@ -2,11 +2,13 @@ import json
 from pathlib import Path
 
 import pytest
+import torch
 
 from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer, Tokenizer
 from directmultistep.types import RouteDict
 
+type Tensor = torch.Tensor
 data_dir = Path(__file__).resolve().parent / "testing_data"
 all_routes = json.loads((data_dir / "pharma_routes.json").read_text())
 simple_routes = json.loads((data_dir / "simple_routes.json").read_text())
@@ -78,3 +80,47 @@ def paroutes_route_2() -> dict:
 def paroutes_routes() -> list[dict]:
     """All paroutes example routes."""
     return paroutes_ex
+
+
+@pytest.fixture(scope="session")
+def decoder_config() -> dict:
+    """a small, fast config for a vanilla transformer decoder."""
+    return {
+        "vocab_dim": 32,
+        "hid_dim": 16,
+        "n_layers": 2,
+        "n_heads": 2,
+        "ff_mult": 4,
+        "ff_activation": "gelu",
+        "dropout": 0.0,
+        "attn_bias": False,
+    }
+
+
+@pytest.fixture(scope="session")
+def moe_decoder_config(decoder_config: dict) -> dict:
+    """a small, fast config for an moe transformer decoder."""
+    config = decoder_config.copy()
+    config.update(
+        {
+            "n_experts": 4,
+            "top_k": 2,
+        }
+    )
+    return config
+
+
+@pytest.fixture(scope="session")
+def dummy_input() -> tuple[Tensor, Tensor]:
+    """provides a fixed, small input_ids tensor and a corresponding padding mask."""
+    torch.manual_seed(42)
+
+    # arrange
+    B, L = 2, 7
+    input_ids_BL = torch.randint(0, 32, (B, L), dtype=torch.long)
+
+    # create a padding mask where the last two tokens of the first sample are masked
+    padding_mask_BL = torch.ones_like(input_ids_BL, dtype=torch.bool)
+    padding_mask_BL[0, -2:] = 0
+
+    return input_ids_BL, padding_mask_BL

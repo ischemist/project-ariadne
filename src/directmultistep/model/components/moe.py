@@ -11,13 +11,7 @@ class FFN(nn.Module):
     Applies a two-layer feedforward network to the input.
     """
 
-    def __init__(
-        self,
-        hid_dim: int,
-        ff_mult: int,
-        ff_activation: nn.Module,
-        dropout: float,
-    ):
+    def __init__(self, hid_dim: int, ff_mult: int, ff_activation: nn.Module, dropout: float, bias: bool = True):
         """Initializes the PositionwiseFeedforwardLayer.
 
         Args:
@@ -28,9 +22,9 @@ class FFN(nn.Module):
         """
         super().__init__()
 
-        self.fc_1 = nn.Linear(hid_dim, ff_mult * hid_dim)
+        self.fc_1 = nn.Linear(hid_dim, ff_mult * hid_dim, bias=bias)
         self.activ = ff_activation
-        self.fc_2 = nn.Linear(hid_dim * ff_mult, hid_dim)
+        self.fc_2 = nn.Linear(hid_dim * ff_mult, hid_dim, bias=bias)
 
         self.dropout = nn.Dropout(dropout)
 

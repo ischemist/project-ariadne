@@ -9,6 +9,7 @@ import torch
 import torch.nn as nn
 
 from directmultistep.model.components.attention import MultiHeadAttentionLayer
+from directmultistep.model.components.decoder import Decoder
 from directmultistep.model.components.moe import SparseMoE
 from directmultistep.model.components.rope import RotaryEmbedding
 
@@ -76,7 +77,7 @@ def generate_golden_attention_tensors() -> None:
     print(f"  -> saved mha+rope tensors to {rope_path}")
 
 
-def generate_moe_golden_tensors() -> None:
+def generate_golden_moe_tensors() -> None:
     print("generating golden tensors for SparseMoE...")
 
     # ensure complete determinism
@@ -111,8 +112,69 @@ def generate_moe_golden_tensors() -> None:
     print(f"  -> saved golden output to {output_path}")
 
 
+def generate_golden_decoder_tensors() -> None:
+    """
+    instantiates models with a fixed seed and saves their output on a
+    fixed input tensor. this establishes a regression baseline.
+    """
+    # 0. setup
+    output_path = Path(output_dir)
+    output_path.mkdir(exist_ok=True)
+
+    torch.manual_seed(42)
+
+    # get the exact same configs and inputs the tests will use
+    vanilla_config = {
+        "vocab_dim": 32,
+        "hid_dim": 16,
+        "n_layers": 2,
+        "n_heads": 2,
+        "ff_mult": 4,
+        "ff_activation": "gelu",
+        "dropout": 0.0,
+        "attn_bias": False,
+    }
+    moe_config = vanilla_config.copy()
+    moe_config.update(
+        {
+            "n_experts": 4,
+            "top_k": 2,
+        }
+    )
+    # arrange
+    B, L = 2, 7
+    input_ids_BL = torch.randint(0, 32, (B, L), dtype=torch.long)
+
+    # create a padding mask where the last two tokens of the first sample are masked
+    padding_mask_BL = torch.ones_like(input_ids_BL, dtype=torch.bool)
+    padding_mask_BL[0, -2:] = 0
+
+    # --- 1. generate vanilla decoder tensor ---
+    torch.manual_seed(42)
+    vanilla_model = Decoder(**vanilla_config)  # type: ignore
+    vanilla_model.eval()  # use eval mode for consistency
+    with torch.no_grad():
+        logits_BLV = vanilla_model(input_ids_BL, padding_mask_BL)
+
+    torch.save(logits_BLV, output_path / "decoder_logits.pt")
+    print(f"  -> saved vanilla decoder logits to {output_path / 'decoder_logits.pt'}")
+
+    # --- 2. generate moe decoder tensor ---
+    # re-seed to ensure model initialization is identical to test run
+    torch.manual_seed(42)
+    print("generating moe decoder tensor...")
+    moe_model = Decoder(**moe_config)  # type: ignore
+    moe_model.eval()
+    with torch.no_grad():
+        moe_logits_BLV = moe_model(input_ids_BL, padding_mask_BL)
+
+    torch.save(moe_logits_BLV, output_path / "moe_decoder_logits.pt")
+    print(f"  -> saved moe decoder logits to {output_path / 'moe_decoder_logits.pt'}")
+
+
 if __name__ == "__main__":
-    generate_golden_rope_tensors()
-    generate_golden_attention_tensors()
-    generate_moe_golden_tensors()
+    # generate_golden_rope_tensors()
+    # generate_golden_attention_tensors()
+    # generate_golden_moe_tensors()
+    generate_golden_decoder_tensors()
     print("...done.")

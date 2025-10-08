@@ -221,7 +221,7 @@ the model must generate a route where all SMILES strings in the `(required_sms .
 
 **example training sequence with available sms:**
 ```
-<sos> (target CCl) (required_sms (mol CC) (mol ClCl) (mol O)) (reaction (mol CCl) (children ...)) <eos>
+<sos> (target CC(=O)OC1=CC=CC=C1C(=O)O) (route_length 1) (required_sms (mol OC1=CC=CC=C1C(=O)O) (mol CC(=O)Cl)) (reaction (mol CC(=O)OC1=CC=CC=C1C(=O)O) (children (leaf (mol OC1=CC=CC=C1C(=O)O)) (leaf (mol CC(=O)Cl)))) <eos>
 ```
 *note: all molecules in the `required_sms` list MUST appear as leaves. The route may also use additional starting materials not in this list.*
 
