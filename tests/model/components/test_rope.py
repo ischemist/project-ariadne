@@ -55,15 +55,15 @@ def test_inv_freq_calculation_matches_expected_values():
 def test_forward_preserves_query_shape():
     # 1. Arrange: Create RoPE and sample tensors
     rope = RotaryEmbedding(head_dim=4)
-    B, H, T, K = 2, 3, 5, 4
-    q_BHTK = torch.randn(B, H, T, K)
-    k_BHMK = torch.randn(B, H, T, K)  # Same seq length for simplicity
+    B, H, L, K = 2, 3, 5, 4
+    q_BHLK = torch.randn(B, H, L, K)
+    k_BHMK = torch.randn(B, H, L, K)  # Same seq length for simplicity
 
     # 2. Act: Forward pass
-    q_rot, k_rot = rope(q_BHTK, k_BHMK)
+    q_rot, k_rot = rope(q_BHLK, k_BHMK)
 
     # 3. Assert: Shapes preserved
-    assert q_rot.shape == q_BHTK.shape
+    assert q_rot.shape == q_BHLK.shape
     assert k_rot.shape == k_BHMK.shape
 
 
@@ -72,15 +72,15 @@ def test_forward_handles_different_sequence_lengths():
     # 1. Arrange: Different seq lengths for q and k
     rope = RotaryEmbedding(head_dim=4)
     B, H, K = 2, 3, 4
-    T, M = 5, 7  # Different lengths
-    q_BHTK = torch.randn(B, H, T, K)
+    L, M = 5, 7  # Different lengths
+    q_BHLK = torch.randn(B, H, L, K)
     k_BHMK = torch.randn(B, H, M, K)
 
     # 2. Act: Forward pass
-    q_rot, k_rot = rope(q_BHTK, k_BHMK)
+    q_rot, k_rot = rope(q_BHLK, k_BHMK)
 
     # 3. Assert: Shapes preserved with original lengths
-    assert q_rot.shape == (B, H, T, K)
+    assert q_rot.shape == (B, H, L, K)
     assert k_rot.shape == (B, H, M, K)
 
 
@@ -88,38 +88,38 @@ def test_forward_handles_different_sequence_lengths():
 def test_forward_handles_batch_and_head_dimensions():
     # 1. Arrange: Various batch and head sizes
     rope = RotaryEmbedding(head_dim=4)
-    B, H, T, K = 1, 1, 3, 4  # Minimal
-    q_BHTK = torch.randn(B, H, T, K)
-    k_BHMK = torch.randn(B, H, T, K)
+    B, H, L, K = 1, 1, 3, 4  # Minimal
+    q_BHLK = torch.randn(B, H, L, K)
+    k_BHMK = torch.randn(B, H, L, K)
 
     # 2. Act: Forward pass
-    q_rot, k_rot = rope(q_BHTK, k_BHMK)
+    q_rot, k_rot = rope(q_BHLK, k_BHMK)
 
     # 3. Assert: Shapes correct
-    assert q_rot.shape == (B, H, T, K)
-    assert k_rot.shape == (B, H, T, K)
+    assert q_rot.shape == (B, H, L, K)
+    assert k_rot.shape == (B, H, L, K)
 
     # Test larger dimensions
     B, H = 4, 8
-    q_BHTK = torch.randn(B, H, T, K)
-    k_BHMK = torch.randn(B, H, T, K)
-    q_rot, k_rot = rope(q_BHTK, k_BHMK)
-    assert q_rot.shape == (B, H, T, K)
-    assert k_rot.shape == (B, H, T, K)
+    q_BHLK = torch.randn(B, H, L, K)
+    k_BHMK = torch.randn(B, H, L, K)
+    q_rot, k_rot = rope(q_BHLK, k_BHMK)
+    assert q_rot.shape == (B, H, L, K)
+    assert k_rot.shape == (B, H, L, K)
 
 
 @pytest.mark.contract
 def test_forward_preserves_dtype():
     # 1. Arrange: Test different dtypes
     rope = RotaryEmbedding(head_dim=4)
-    B, H, T, K = 1, 1, 3, 4
+    B, H, L, K = 1, 1, 3, 4
 
     for dtype in [torch.float32, torch.float64]:
-        q_BHTK = torch.randn(B, H, T, K, dtype=dtype)
-        k_BHMK = torch.randn(B, H, T, K, dtype=dtype)
+        q_BHLK = torch.randn(B, H, L, K, dtype=dtype)
+        k_BHMK = torch.randn(B, H, L, K, dtype=dtype)
 
         # 2. Act: Forward pass
-        q_rot, k_rot = rope(q_BHTK, k_BHMK)
+        q_rot, k_rot = rope(q_BHLK, k_BHMK)
 
         # 3. Assert: Dtype preserved
         assert q_rot.dtype == dtype
@@ -130,15 +130,15 @@ def test_forward_preserves_dtype():
 def test_forward_preserves_device():
     # 1. Arrange: CPU tensors (keep fast for contract tests)
     rope = RotaryEmbedding(head_dim=4)
-    B, H, T, K = 1, 1, 3, 4
-    q_BHTK = torch.randn(B, H, T, K)
-    k_BHMK = torch.randn(B, H, T, K)
+    B, H, L, K = 1, 1, 3, 4
+    q_BHLK = torch.randn(B, H, L, K)
+    k_BHMK = torch.randn(B, H, L, K)
 
     # 2. Act: Forward pass
-    q_rot, k_rot = rope(q_BHTK, k_BHMK)
+    q_rot, k_rot = rope(q_BHLK, k_BHMK)
 
     # 3. Assert: Device preserved
-    assert q_rot.device == q_BHTK.device
+    assert q_rot.device == q_BHLK.device
     assert k_rot.device == k_BHMK.device
 
 
@@ -188,19 +188,16 @@ def test_cache_reuses_for_shorter_sequences():
 
 
 @pytest.mark.regression
-def test_rope_rotation_matches_reference_implementation():
+def test_rope_rotation_matches_reference_implementation(golden_tensors_path):
     # 1. Arrange: Load golden tensors and recreate same conditions
-    import os
-
-    golden_path = os.path.join(os.path.dirname(__file__), "..", "..", "testing_data", "rope_golden.pt")
-    golden = torch.load(golden_path, weights_only=True)
+    golden = torch.load(golden_tensors_path / "rope_golden.pt", weights_only=True)
 
     rope = RotaryEmbedding(head_dim=64, base=10000)
-    q_BHTK = golden["q_input"]
+    q_BHLK = golden["q_input"]
     k_BHMK = golden["k_input"]
 
     # 2. Act: Get rotated outputs
-    q_rot, k_rot = rope(q_BHTK, k_BHMK)
+    q_rot, k_rot = rope(q_BHLK, k_BHMK)
 
     # 3. Assert: Compare against golden outputs
     torch.testing.assert_close(q_rot, golden["q_rotated"])
@@ -274,13 +271,13 @@ def test_zero_length_sequence_handling():
     # 1. Arrange: Zero length sequences
     rope = RotaryEmbedding(head_dim=4)
     B, H, K = 1, 1, 4
-    q_BHTK = torch.randn(B, H, 0, K)  # T=0
+    q_BHLK = torch.randn(B, H, 0, K)  # L=0
     k_BHMK = torch.randn(B, H, 0, K)  # M=0
 
     # 2. Act & Assert: Should handle gracefully or raise clear error
     # Currently, this might fail due to tensor operations - let's see what happens
     try:
-        q_rot, k_rot = rope(q_BHTK, k_BHMK)
+        q_rot, k_rot = rope(q_BHLK, k_BHMK)
         # If it succeeds, check shapes
         assert q_rot.shape == (B, H, 0, K)
         assert k_rot.shape == (B, H, 0, K)
@@ -297,8 +294,8 @@ def test_rope_norm_preservation():
     # 1. Arrange: A rotation must not change a vector's L2 norm.
     torch.manual_seed(42)
     rope = RotaryEmbedding(head_dim=64)
-    B, H, T, K = 2, 4, 10, 64
-    x = torch.randn(B, H, T, K)
+    B, H, L, K = 2, 4, 10, 64
+    x = torch.randn(B, H, L, K)
 
     # 2. Act: Apply RoPE
     x_rotated, _ = rope(x, x)  # only need to rotate one tensor
@@ -314,9 +311,9 @@ def test_rope_is_identity_at_position_zero():
     # 1. Arrange: RoPE at position 0 should be a no-op.
     torch.manual_seed(42)
     rope = RotaryEmbedding(head_dim=64)
-    B, H, T, K = 2, 4, 10, 64
-    q = torch.randn(B, H, T, K)
-    k = torch.randn(B, H, T, K)
+    B, H, L, K = 2, 4, 10, 64
+    q = torch.randn(B, H, L, K)
+    k = torch.randn(B, H, L, K)
 
     # 2. Act: Apply RoPE
     q_rot, k_rot = rope(q, k)
@@ -332,9 +329,9 @@ def test_rope_with_explicit_position_ids():
     # simulating a step in autoregressive generation.
     torch.manual_seed(42)
     rope = RotaryEmbedding(head_dim=64)
-    B, H, T, K = 1, 1, 1, 64
-    q_vec = torch.randn(B, H, T, K)
-    k_vec = torch.randn(B, H, T, K)  # Dummy key, needed for signature
+    B, H, L, K = 1, 1, 1, 64
+    q_vec = torch.randn(B, H, L, K)
+    k_vec = torch.randn(B, H, L, K)  # Dummy key, needed for signature
 
     # Scenario: The query is at position 100
     position_ids = torch.tensor([[100]], dtype=torch.long)

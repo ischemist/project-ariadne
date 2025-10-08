@@ -19,6 +19,12 @@ def testing_data_path() -> Path:
     return Path(__file__).resolve().parent / "testing_data"
 
 
+@pytest.fixture(scope="session")  # session scope bc this path never changes
+def golden_tensors_path() -> Path:
+    """provides the path to the directory containing test data files."""
+    return Path(__file__).resolve().parent / "testing_data" / "golden-tensors"
+
+
 @pytest.fixture
 def route_1step_aspirin() -> RouteDict:
     return all_routes["aspirin"]

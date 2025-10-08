@@ -75,7 +75,7 @@ def test_init_disables_bias_correctly():
 
 @pytest.mark.contract
 def test_forward_pass_preserves_shape_for_self_attention(attention_module):
-    """contract: (b, t, d) -> (b, t, d) for self-attention (t==m)."""
+    """contract: (B, L, D) -> (B, L, D) for self-attention (t==m)."""
     # 1. Arrange
     query = torch.randn(BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
     # for self-attention, q, k, and v are the same tensor.
@@ -90,7 +90,7 @@ def test_forward_pass_preserves_shape_for_self_attention(attention_module):
 
 @pytest.mark.contract
 def test_forward_pass_preserves_shape_for_cross_attention(attention_module):
-    """contract: (b, t, d) -> (b, t, d) for cross-attention (t!=m)."""
+    """contract: (B, L, D) -> (B, L, D) for cross-attention (t!=m)."""
     # 1. Arrange
     cross_attention_mem_len = MEM_LEN_M + 8  # make it different
     query = torch.randn(BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
@@ -198,7 +198,7 @@ def test_dropout_is_active_during_training(attention_module):
 # --- Level 3: @pytest.mark.regression ---
 # slow, but vital. prevents silent numerical changes.
 @pytest.mark.regression
-def test_numerical_output_is_stable_without_rope(attention_module, testing_data_path):
+def test_numerical_output_is_stable_without_rope(attention_module, golden_tensors_path):
     """golden tensor test to ensure mha output is numerically stable over time."""
     # 1. Arrange
     # this seed MUST match the one in the generation script for the weights to be identical.
@@ -211,7 +211,7 @@ def test_numerical_output_is_stable_without_rope(attention_module, testing_data_
     )
     module.eval()
 
-    golden_file = testing_data_path / "attention_golden.pt"
+    golden_file = golden_tensors_path / "attention_golden.pt"
     if not golden_file.exists():
         pytest.fail(f"golden file not found: {golden_file}. run the generation script.")
 
@@ -228,7 +228,7 @@ def test_numerical_output_is_stable_without_rope(attention_module, testing_data_
 
 
 @pytest.mark.regression
-def test_numerical_output_is_stable_with_rope(attention_module_with_rope, testing_data_path):
+def test_numerical_output_is_stable_with_rope(attention_module_with_rope, golden_tensors_path):
     """golden tensor test for mha with rope."""
     # 1. Arrange
     # again, seed MUST match the generation script.
@@ -237,7 +237,7 @@ def test_numerical_output_is_stable_with_rope(attention_module_with_rope, testin
     module = MultiHeadAttentionLayer(hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=True)
     module.eval()
 
-    golden_file = testing_data_path / "attention_rope_golden.pt"
+    golden_file = golden_tensors_path / "attention_rope_golden.pt"
     if not golden_file.exists():
         pytest.fail(f"golden file not found: {golden_file}. run the generation script.")
 

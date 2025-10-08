@@ -58,7 +58,10 @@ lint.select = [
     "SIM", # flake8-simplify
     "I",   # isort
 ]
-lint.ignore = ["E501"]
+lint.ignore = [
+    "E501",
+    "SIM108", # inline ternary is too complex
+]
 
 
 [tool.pytest.ini_options]

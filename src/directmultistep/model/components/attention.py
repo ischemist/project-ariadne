@@ -13,14 +13,6 @@ Tensor = torch.Tensor
 class MultiHeadAttentionLayer(nn.Module):
     """
     Standard Multi-Head Attention layer with optional RoPE.
-
-    Shape suffixes convention:
-        B: batch size
-        T: target/query sequence length
-        M: memory/context sequence length (for key/value)
-        D: model dimension
-        H: number of attention heads
-        K: size of each attention key/query/value head (d_head)
     """
 
     def __init__(
@@ -53,7 +45,7 @@ class MultiHeadAttentionLayer(nn.Module):
 
     def forward(
         self,
-        query_BTD: Tensor,
+        query_BLD: Tensor,
         key_BMD: Tensor,
         value_BMD: Tensor,
         mask_B11M: Tensor | None = None,
@@ -62,37 +54,37 @@ class MultiHeadAttentionLayer(nn.Module):
         Forward pass for MHA.
 
         Args:
-            query_BTD: Query tensor of shape (B, T, D).
+            query_BLD: Query tensor of shape (B, L, D).
             key_BMD: Key tensor of shape (B, M, D).
             value_BMD: Value tensor of shape (B, M, D).
             mask_B11M: Attention mask of shape (B, 1, 1, M) or similar broadcastable shape.
 
         Returns:
-            The output tensor of shape (B, T, D).
+            The output tensor of shape (B, L, D).
         """
-        B, T, _ = query_BTD.shape
+        B, L, _ = query_BLD.shape
         _, M, _ = key_BMD.shape
 
         # 1. project inputs
-        Q_BLD = self.query(query_BTD)
+        Q_BLD = self.query(query_BLD)
         K_BMD = self.key(key_BMD)
         V_BMD = self.value(value_BMD)
 
         # 2. reshape and permute for multi-head format
-        # (B, T, D) -> (B, T, H, K) -> (B, H, T, K)
-        Q_BHTK = Q_BLD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
+        # (B, L, D) -> (B, L, H, K) -> (B, H, L, K)
+        Q_BHLK = Q_BLD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
         K_BHMK = K_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
         V_BHMK = V_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
 
         # 3. apply rotary positional encoding
         if self.use_rope:
-            Q_BHTK, K_BHMK = self.rope(Q_BHTK, K_BHMK)
+            Q_BHLK, K_BHMK = self.rope(Q_BHLK, K_BHMK)
 
         # 4. compute attention using fused, memory-efficient implementation
         # F.sdpa handles causal masking and dropout internally.
-        is_causal = mask_B11M is None and T == M  # common case for decoder self-attention
-        attn_output_BHTK = F.scaled_dot_product_attention(
-            query=Q_BHTK,
+        is_causal = mask_B11M is None and L == M  # common case for decoder self-attention
+        attn_output_BHLK = F.scaled_dot_product_attention(
+            query=Q_BHLK,
             key=K_BHMK,
             value=V_BHMK,
             attn_mask=mask_B11M,
@@ -101,7 +93,7 @@ class MultiHeadAttentionLayer(nn.Module):
         )
 
         # 5. reshape and project back to model dimension
-        # (B, H, T, K) -> (B, T, H, K) -> (B, T, D)
-        attn_output_BTD = attn_output_BHTK.permute(0, 2, 1, 3).contiguous().view(B, T, self.hid_dim)
-        output_BTD = cast(Tensor, self.projection(attn_output_BTD))
-        return output_BTD
+        # (B, H, L, K) -> (B, L, H, K) -> (B, L, D)
+        attn_output_BLD = attn_output_BHLK.permute(0, 2, 1, 3).contiguous().view(B, L, self.hid_dim)
+        output_BLD = cast(Tensor, self.projection(attn_output_BLD))
+        return output_BLD

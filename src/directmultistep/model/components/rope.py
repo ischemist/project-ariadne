@@ -57,7 +57,7 @@ class RotaryEmbedding(nn.Module):
 
     def forward(
         self,
-        q_BHTK: Tensor,
+        q_BHLK: Tensor,
         k_BHMK: Tensor,
         position_ids_q: Tensor | None = None,
         position_ids_k: Tensor | None = None,
@@ -66,11 +66,11 @@ class RotaryEmbedding(nn.Module):
         Apply RoPE to query and key tensors.
 
         Args:
-            q_BHTK: Query tensor of shape (B, H, T, K).
+            q_BHLK: Query tensor of shape (B, H, L, K).
             k_BHMK: Key tensor of shape (B, H, M, K).
-            position_ids_q: Optional tensor of shape (B, T) specifying the absolute
+            position_ids_q: Optional tensor of shape (B, L) specifying the absolute
                 positions of each query token. If None, positions are assumed to be
-                the sequential range [0, 1, ..., T-1]. This is crucial for
+                the sequential range [0, 1, ..., L-1]. This is crucial for
                 correctly handling KV caches in generation.
             position_ids_k: Optional tensor of shape (B, M) specifying the absolute
                 positions of each key token. If None, positions are assumed to be
@@ -79,11 +79,11 @@ class RotaryEmbedding(nn.Module):
         Returns:
             Tuple of rotated query and key tensors.
         """
-        T = q_BHTK.shape[2]
+        L = q_BHLK.shape[2]
         M = k_BHMK.shape[2]
 
         # 1. Start with the actual sequence lengths
-        max_len_needed = max(T, M)
+        max_len_needed = max(L, M)
 
         # 2. If position_ids are provided, they might require an even larger cache
         if position_ids_q is not None:
@@ -96,7 +96,7 @@ class RotaryEmbedding(nn.Module):
             max_len_needed = max(max_len_needed, max_pos_k + 1)
 
         # Now, update the cache with the correctly determined required length
-        self._update_cos_sin_cache(max_len_needed, q_BHTK.device, q_BHTK.dtype)
+        self._update_cos_sin_cache(max_len_needed, q_BHLK.device, q_BHLK.dtype)
 
         if self._cos_cached is None or self._sin_cached is None:
             # this should never happen bc of the update call above
@@ -104,20 +104,20 @@ class RotaryEmbedding(nn.Module):
 
         # If position_ids are not provided, create them for the full sequence length
         if position_ids_q is None:
-            position_ids_q = torch.arange(T, device=q_BHTK.device).unsqueeze(0)
+            position_ids_q = torch.arange(L, device=q_BHLK.device).unsqueeze(0)
         if position_ids_k is None:
             position_ids_k = torch.arange(M, device=k_BHMK.device).unsqueeze(0)
 
         # Gather the correct sin/cos values based on position IDs
-        cos_q = self._cos_cached[position_ids_q].unsqueeze(1)  # (B, 1, T, K)
-        sin_q = self._sin_cached[position_ids_q].unsqueeze(1)  # (B, 1, T, K)
+        cos_q = self._cos_cached[position_ids_q].unsqueeze(1)  # (B, 1, L, K)
+        sin_q = self._sin_cached[position_ids_q].unsqueeze(1)  # (B, 1, L, K)
         cos_k = self._cos_cached[position_ids_k].unsqueeze(1)  # (B, 1, M, K)
         sin_k = self._sin_cached[position_ids_k].unsqueeze(1)  # (B, 1, M, K)
 
         # apply rotation to q and k using their respective sequence lengths
-        q_rotated_BHTK = self._apply_rotary(q_BHTK, cos_q, sin_q)
+        q_rotated_BHLK = self._apply_rotary(q_BHLK, cos_q, sin_q)
         k_rotated_BHMK = self._apply_rotary(k_BHMK, cos_k, sin_k)
-        return q_rotated_BHTK, k_rotated_BHMK
+        return q_rotated_BHLK, k_rotated_BHMK
 
     @staticmethod
     def _apply_rotary(x_BHSK: Tensor, cos_B1SK: Tensor, sin_B1SK: Tensor) -> Tensor:
