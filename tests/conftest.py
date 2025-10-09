@@ -5,6 +5,7 @@ import pytest
 import torch
 
 from directmultistep.data.io import load_vocab_config
+from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer, Tokenizer
 from directmultistep.types import RouteDict
 
@@ -124,3 +125,17 @@ def dummy_input() -> tuple[Tensor, Tensor]:
     padding_mask_BL[0, -2:] = 0
 
     return input_ids_BL, padding_mask_BL
+
+
+@pytest.fixture
+def root_only_permutable_route() -> RouteNode:
+    """a route with 3 children at the root, ideal for testing ROOT_ONLY strategy."""
+    s_expr = "(reaction (mol root) (children (leaf (mol a)) (leaf (mol b)) (leaf (mol c))))"
+    return RouteNode.from_s_expr(s_expr)
+
+
+@pytest.fixture
+def deep_permutable_route() -> RouteNode:
+    """an unbalanced route with shuffle points at the root and at depth=1."""
+    s_expr = "(reaction (mol root) (children (reaction (mol L1A) (children (leaf (mol L2A)) (leaf (mol L2B)))) (leaf (mol L1B))))"
+    return RouteNode.from_s_expr(s_expr)

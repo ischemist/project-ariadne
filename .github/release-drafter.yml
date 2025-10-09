@@ -1,5 +1,7 @@
 name-template: "v$RESOLVED_VERSION ⛰️"
 tag-template: "v$RESOLVED_VERSION"
+include-pre-releases: true
+prerelease: true
 categories:
   - title: "🚨 Breaking changes"
     labels:

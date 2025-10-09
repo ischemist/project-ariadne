@@ -5,6 +5,7 @@ internal data representation for a synthesis route.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum, auto
 from typing import Any
 
 from directmultistep.chem import canonicalize_smiles
@@ -12,6 +13,14 @@ from directmultistep.data.sexpr import Atom, List, SExpr
 from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.exceptions import RouteParsingError
 from directmultistep.types import LegacyRouteDict, RouteDict
+
+
+class PermutationStrategy(Enum):
+    """defines different ways to permute a route tree."""
+
+    FULL = auto()  # shuffle nodes at every level (original implementation)
+    ROOT_ONLY = auto()  # shuffle only the immediate children of the root
+    DEEPEST_ONLY = auto()  # find the deepest node with >1 children and shuffle only them
 
 
 @dataclass(frozen=True)
@@ -98,17 +107,33 @@ class RouteNode:
         return 1 + max(child.route_length for child in self.children)
 
     def get_deepest_leaf(self) -> str:
-        """Return SMILES of one of the deepest leaf nodes (starting materials)."""
+        """
+        return smiles of one of the deepest leaf nodes (starting materials).
+
+        this is the public api that wraps the more efficient recursive helper.
+        """
+        _, smiles = self._find_deepest_leaf_recursive()
+        return smiles
+
+    def _find_deepest_leaf_recursive(self) -> tuple[int, str]:
+        """
+        performs a single traversal to find the deepest leaf and its depth.
+
+        returns:
+            a tuple of (depth_from_this_node, smiles_of_deepest_leaf).
+        """
+        # base case: a leaf node has depth 0 from itself.
         if not self.children:
-            return self.smiles
+            return 0, self.smiles
 
-        # Find the maximum depth among children
-        max_depth = max(child.route_length for child in self.children)
-        # Get all children at maximum depth
-        deepest_children = [child for child in self.children if child.route_length == max_depth]
+        # recursive step: get the deepest leaf from all children subtrees.
+        child_results = [child._find_deepest_leaf_recursive() for child in self.children]
 
-        # Return SMILES of the first deepest child (could be randomized if needed)
-        return deepest_children[0].get_deepest_leaf()
+        # find the child with the overall deepest leaf.
+        max_child_depth, deepest_smiles = max(child_results, key=lambda item: item[0])
+
+        # the depth from the current node is 1 + the max depth of its children.
+        return 1 + max_child_depth, deepest_smiles
 
     def canonicalize(self) -> RouteNode:
         """Return a new RouteNode with all SMILES canonicalized."""
@@ -239,6 +264,78 @@ class RouteNode:
             children.append(cls.from_s_expr_tree(child_tree))
 
         return children
+
+    def get_single_permutation(self, strategy: PermutationStrategy) -> RouteNode:
+        """
+        generates a single, deterministically permuted version of the route.
+
+        uses a circular shift on children lists to ensure the permutation is different
+        from the original if possible.
+        """
+        if strategy == PermutationStrategy.ROOT_ONLY:
+            return self._permute_root_only()
+        elif strategy == PermutationStrategy.FULL:
+            return self._permute_full_recursive()
+        elif strategy == PermutationStrategy.DEEPEST_ONLY:
+            return self._permute_deepest_only()
+        else:
+            raise ValueError(f"unknown permutation strategy: {strategy}")  # pragma: no cover
+
+    def _permute_root_only(self) -> RouteNode:
+        """applies circular shift only to the immediate children of this node."""
+        if len(self.children) <= 1:
+            return self
+
+        permuted_children = self.children[-1:] + self.children[:-1]
+        return RouteNode(smiles=self.smiles, children=permuted_children)
+
+    def _permute_full_recursive(self) -> RouteNode:
+        """recursively applies circular shift to children at all levels."""
+        if len(self.children) == 0:
+            return self
+
+        # 1. recursively permute all children
+        recursively_permuted_children = [child._permute_full_recursive() for child in self.children]
+
+        # 2. permute the list of children at the current level
+        if len(recursively_permuted_children) > 1:
+            permuted_children = tuple(recursively_permuted_children[-1:] + recursively_permuted_children[:-1])
+        else:
+            permuted_children = tuple(recursively_permuted_children)
+
+        return RouteNode(smiles=self.smiles, children=permuted_children)
+
+    def _permute_deepest_only(self) -> RouteNode:
+        """finds the deepest level with >1 children and applies shift only there."""
+        deepest_shuffle_depth = self._find_deepest_shuffle_depth()
+        if deepest_shuffle_depth == -1:
+            return self  # no nodes with > 1 child found
+
+        return self._apply_permutation_at_depth(target_depth=deepest_shuffle_depth)
+
+    def _find_deepest_shuffle_depth(self, current_depth: int = 0) -> int:
+        """helper to find the maximum depth of a node with more than one child."""
+        max_depth = -1
+        if len(self.children) > 1:
+            max_depth = current_depth
+
+        for child in self.children:
+            max_depth = max(max_depth, child._find_deepest_shuffle_depth(current_depth + 1))
+
+        return max_depth
+
+    def _apply_permutation_at_depth(self, target_depth: int, current_depth: int = 0) -> RouteNode:
+        """recursively rebuilds the tree, applying permutation only at the target depth."""
+        # recurse first, as the permutation is applied to the list of new children
+        new_children = tuple(
+            child._apply_permutation_at_depth(target_depth, current_depth + 1) for child in self.children
+        )
+
+        if current_depth == target_depth and len(self.children) > 1:
+            permuted_children = new_children[-1:] + new_children[:-1]
+            return RouteNode(smiles=self.smiles, children=permuted_children)
+        else:
+            return RouteNode(smiles=self.smiles, children=new_children)
 
 
 if __name__ == "__main__":
