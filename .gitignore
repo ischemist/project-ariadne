@@ -27,6 +27,7 @@ _backups/
 _prompts/
 
 clone.sh
+qual.sh
 
 # Testing
 .coverage*

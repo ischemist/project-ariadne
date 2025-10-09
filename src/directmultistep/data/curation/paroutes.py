@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 from tqdm import tqdm
 
+from directmultistep.data.io import stream_routes_from_sexpr
 from directmultistep.data.prompt import SynthesisSpec, build_training_sequence
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
@@ -83,51 +84,6 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path) -> No
         raise DMSException(f"Unexpected error processing {input_path}: {e}") from e
 
 
-def load_processed_paroutes(file_path: str | Path) -> list[RouteNode]:
-    """
-    Load processed paroutes from S-expression file.
-
-    Args:
-        file_path: Path to processed S-expression file
-
-    Returns:
-        List of RouteNode objects
-
-    Raises:
-        FileIOError: If file cannot be read
-        DMSException: If parsing fails
-    """
-    file_path = Path(file_path)
-
-    try:
-        # Read S-expressions (one per line)
-        sexprs = []
-        if file_path.suffix == ".gz":
-            with gzip.open(file_path, "rt", encoding="utf-8") as f:
-                sexprs = [line.strip() for line in f if line.strip()]
-        else:
-            with open(file_path, encoding="utf-8") as f:
-                sexprs = [line.strip() for line in f if line.strip()]
-
-        # Parse each S-expression into RouteNode
-        routes = []
-        for i, sexpr in enumerate(sexprs):
-            try:
-                route = RouteNode.from_s_expr(sexpr)
-                routes.append(route)
-            except Exception as e:
-                raise DMSException(f"Failed to parse route {i}: {e}") from e
-
-        return routes
-
-    except FileNotFoundError as e:
-        raise FileIOError(f"File not found: {file_path}") from e
-    except FileIOError:
-        raise
-    except Exception as e:
-        raise DMSException(f"Unexpected error loading {file_path}: {e}") from e
-
-
 def create_vocabulary_from_paroutes(
     *,
     input_files: list[str | Path],
@@ -152,7 +108,7 @@ def create_vocabulary_from_paroutes(
     max_lengths = {"target_only": 0, "target_sm": 0, "target_length": 0, "target_length_sm": 0}
 
     for file_path in input_files:
-        routes = load_processed_paroutes(file_path)
+        routes = stream_routes_from_sexpr(file_path)
 
         for route in tqdm(routes, desc=f"Processing {Path(file_path).name}", unit="route", dynamic_ncols=True):
             # Create different conditioning scenarios

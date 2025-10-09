@@ -1,10 +1,13 @@
+import gzip
+from pathlib import Path
 from unittest.mock import mock_open, patch
 
 import pytest
 
 from directmultistep.configs import VocabConfig
-from directmultistep.data.io import load_vocab_config
-from directmultistep.exceptions import ConfigurationError
+from directmultistep.data.io import load_routes_from_sexpr, load_vocab_config, stream_routes_from_sexpr
+from directmultistep.data.representation import RouteNode
+from directmultistep.exceptions import ConfigurationError, DMSException, FileIOError
 
 
 @pytest.mark.unit
@@ -84,3 +87,102 @@ vocab:
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
         with pytest.raises(ConfigurationError, match="vocab config 'v1_dms_vocab.yaml' is invalid"):
             load_vocab_config("v1_dms")
+
+
+# a simple mock fixture for a valid s-expression
+@pytest.fixture
+def valid_sexpr():
+    return "(reaction (mol C) (children (leaf (mol O)) (leaf (mol N))))"
+
+
+# mock a RouteNode class for isolated testing
+@pytest.fixture()
+def mock_routenode(mocker, valid_sexpr):
+    mock = mocker.patch("directmultistep.data.io.RouteNode")
+
+    # mock the class method `from_s_expr`
+    mock.from_s_expr.return_value = mocker.MagicMock(spec=RouteNode)
+    mock.from_s_expr.side_effect = lambda x: (
+        mocker.MagicMock(spec=RouteNode, sexpr=x)
+        if x == valid_sexpr
+        else mocker.MagicMock(side_effect=ValueError("bad sexpr"))
+    )
+    return mock
+
+
+@pytest.mark.unit
+class TestStreamRoutesFromSexpr:
+    def test_streams_from_gzipped_file(self, tmp_path: Path, valid_sexpr):
+        # 1. arrange
+        p = tmp_path / "test.sexpr.gz"
+        with gzip.open(p, "wt") as f:
+            f.write(valid_sexpr + "\n")
+            f.write(valid_sexpr + "\n")
+
+        # 2. act
+        routes = list(stream_routes_from_sexpr(p))
+
+        # 3. assert
+        assert len(routes) == 2
+        assert all(isinstance(r, RouteNode) for r in routes)
+
+    def test_streams_from_uncompressed_file(self, tmp_path: Path, valid_sexpr):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        p.write_text(valid_sexpr + "\n" + valid_sexpr)
+
+        # 2. act
+        routes = list(stream_routes_from_sexpr(p))
+
+        # 3. assert
+        assert len(routes) == 2
+
+    def test_handles_empty_file(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "empty.sexpr.gz"
+        p.touch()
+
+        # 2. act
+        routes = list(stream_routes_from_sexpr(p))
+
+        # 3. assert
+        assert len(routes) == 0
+
+    def test_raises_on_missing_file(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "nonexistent.sexpr.gz"
+
+        # 2. act & 3. assert
+        with pytest.raises(FileIOError, match="File not found"):
+            list(stream_routes_from_sexpr(p))
+
+    def test_raises_on_bad_sexpr(self, tmp_path: Path, valid_sexpr):
+        # 1. arrange
+        p = tmp_path / "bad.sexpr.gz"
+        with gzip.open(p, "wt") as f:
+            f.write(valid_sexpr + "\n")
+            f.write("this is not valid\n")
+
+        # 2. act & 3. assert
+        stream = stream_routes_from_sexpr(p)
+        assert isinstance(next(stream), RouteNode)  # first one is good
+        with pytest.raises(DMSException, match="Failed to parse route on line 1"):
+            next(stream)
+
+
+@pytest.mark.unit
+class TestLoadRoutesFromSexpr:
+    def test_loads_all_routes_at_once(self, tmp_path: Path, valid_sexpr):
+        # 1. arrange
+        p = tmp_path / "test.sexpr.gz"
+        with gzip.open(p, "wt") as f:
+            f.write(valid_sexpr + "\n")
+            f.write(valid_sexpr + "\n")
+            f.write(valid_sexpr + "\n")
+
+        # 2. act
+        routes = load_routes_from_sexpr(p)
+
+        # 3. assert
+        assert isinstance(routes, list)
+        assert len(routes) == 3

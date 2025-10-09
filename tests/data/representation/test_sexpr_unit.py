@@ -173,7 +173,7 @@ class TestFromSExpr:
         s_expr = "(leaf CCO)"
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="expected 'mol' keyword"):
+        with pytest.raises(RouteParsingError, match=r"leaf node missing \(mol \.\.\.\)"):
             RouteNode.from_s_expr(s_expr)
 
     @pytest.mark.unit
@@ -182,7 +182,7 @@ class TestFromSExpr:
         s_expr = "(reaction (mol CCO))"
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="reaction node must have exactly 3 elements"):
+        with pytest.raises(RouteParsingError, match=r"reaction node missing \(children \.\.\.\)"):
             RouteNode.from_s_expr(s_expr)
 
     @pytest.mark.unit
@@ -290,7 +290,7 @@ class TestFromSExpr:
         s_expr = "(reaction (mol CCO) (children (leaf (mol CC)) extra))"
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="expected List for node, got: Atom"):
+        with pytest.raises(RouteParsingError, match="expected non-empty List for node, got: Atom"):
             RouteNode.from_s_expr(s_expr)
 
     @pytest.mark.unit
@@ -308,7 +308,7 @@ class TestFromSExpr:
         s_expr = "(reaction (mol CCO) ( extra ))"
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="expected 'children' keyword"):
+        with pytest.raises(RouteParsingError, match=r"reaction node missing \(children \.\.\.\)"):
             RouteNode.from_s_expr(s_expr)
 
     @pytest.mark.unit
@@ -338,6 +338,40 @@ class TestFromSExpr:
         with pytest.raises(RouteParsingError, match="unexpected tokens after complete S-expression"):
             RouteNode.from_s_expr(s_expr)
 
+    @pytest.mark.unit
+    @pytest.mark.parametrize(
+        ("s_expr", "description"),
+        [
+            (
+                "(reaction (children (leaf (mol CC)) (leaf (mol O))) (mol CCO))",
+                "children before mol",
+            ),
+            (
+                "(reaction (mol CCO) (note 'test_note') (children (leaf (mol CC)) (leaf (mol O))))",
+                "metadata between mol and children",
+            ),
+            (
+                "(reaction (delta_e -10.5) (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))",
+                "metadata before mol",
+            ),
+        ],
+    )
+    def test_from_s_expr_is_robust_to_ordering_and_metadata(self, s_expr: str, description: str):
+        # 1. Arrange
+        expected = RouteNode(
+            smiles="CCO",
+            children=(
+                RouteNode(smiles="CC", children=()),
+                RouteNode(smiles="O", children=()),
+            ),
+        )
+
+        # 2. Act
+        result = RouteNode.from_s_expr(s_expr)
+
+        # 3. Assert
+        assert result == expected
+
 
 class TestFromSExprTree:
     @pytest.mark.unit
@@ -346,7 +380,7 @@ class TestFromSExprTree:
         tree = Atom("invalid")
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="expected List for node, got: Atom"):
+        with pytest.raises(RouteParsingError, match="expected non-empty List for node, got: Atom"):
             RouteNode.from_s_expr_tree(tree)
 
     @pytest.mark.unit
@@ -355,7 +389,7 @@ class TestFromSExprTree:
         tree = List(elements=())
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="empty node list"):
+        with pytest.raises(RouteParsingError, match="expected non-empty List for node, got: List"):
             RouteNode.from_s_expr_tree(tree)
 
     @pytest.mark.unit
@@ -382,7 +416,7 @@ class TestFromSExprTree:
         tree = List(elements=(Atom("leaf"),))  # Only 1 element
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="leaf node must have exactly 2 elements, got 1"):
+        with pytest.raises(RouteParsingError, match=r"leaf node missing \(mol \.\.\.\)"):
             RouteNode._parse_leaf_tree(tree)
 
     @pytest.mark.unit
@@ -391,7 +425,7 @@ class TestFromSExprTree:
         tree = List(elements=(Atom("leaf"), Atom("mol"), Atom("CCO"), Atom("extra")))  # 4 elements
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="leaf node must have exactly 2 elements, got 4"):
+        with pytest.raises(RouteParsingError, match=r"leaf node missing \(mol \.\.\.\)"):
             RouteNode._parse_leaf_tree(tree)
 
     @pytest.mark.unit
@@ -447,6 +481,16 @@ class TestFromSExprTree:
         # 2. Act & 3. Assert
         with pytest.raises(RouteParsingError, match="expected 'mol' keyword, got: Atom"):
             RouteNode._parse_molecule_tree(tree)
+
+    @pytest.mark.unit
+    def test_parse_molecule_tree_invalid_not_list(self):
+        # 1. Arrange: call the method with an Atom instead of a List
+        tree = Atom("this_is_not_a_list")
+
+        # 2. Act & 3. Assert
+        with pytest.raises(RouteParsingError, match="expected \\(mol ...\\) list for molecule"):
+            # a type ignore is fine here bc we're explicitly testing bad input
+            RouteNode._parse_molecule_tree(tree)  # type: ignore
 
 
 class TestSExprRoundTrip:

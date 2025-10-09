@@ -408,3 +408,155 @@ class TestPermutations:
 
         # 3. Assert
         assert permuted_deepest == expected_root_only
+
+
+class TestEquality:
+    @pytest.mark.unit
+    def test_routenode_equality_with_identical_structure(self):
+        """tests that two nodes created from the exact same structure are equal."""
+        # 1. arrange
+        s_expr = "(reaction (mol R) (children (leaf (mol A)) (leaf (mol B))))"
+        node1 = RouteNode.from_s_expr(s_expr)
+        node2 = RouteNode.from_s_expr(s_expr)
+
+        # 2. act & 3. assert
+        assert node1 == node2
+        assert hash(node1) == hash(node2)
+
+    @pytest.mark.unit
+    def test_routenode_equality_is_order_agnostic_for_children(self):
+        """
+        tests the core requirement: equality holds if children are permuted.
+        this is the primary purpose of the custom __eq__ method.
+        """
+        # 1. arrange
+        s_expr_1 = "(reaction (mol R) (children (leaf (mol A)) (leaf (mol B)) (leaf (mol C))))"
+        s_expr_2_permuted = "(reaction (mol R) (children (leaf (mol C)) (leaf (mol A)) (leaf (mol B))))"
+        node1 = RouteNode.from_s_expr(s_expr_1)
+        node2 = RouteNode.from_s_expr(s_expr_2_permuted)
+
+        # 2. act & 3. assert
+        assert node1 == node2
+        assert hash(node1) == hash(node2)
+
+    @pytest.mark.unit
+    def test_routenode_equality_is_order_agnostic_recursively(self):
+        """tests that order-agnostic comparison works on nested children."""
+        # 1. arrange
+        s_expr_1 = "(reaction (mol R) (children (reaction (mol L1A) (children (leaf (mol L2A)) (leaf (mol L2B)))) (leaf (mol L1B))))"
+        # permute both the root children and the nested children of L1A
+        s_expr_2_permuted = "(reaction (mol R) (children (leaf (mol L1B)) (reaction (mol L1A) (children (leaf (mol L2B)) (leaf (mol L2A))))))"
+        node1 = RouteNode.from_s_expr(s_expr_1)
+        node2 = RouteNode.from_s_expr(s_expr_2_permuted)
+
+        # 2. act & 3. assert
+        assert node1 == node2
+        assert hash(node1) == hash(node2)
+
+    @pytest.mark.unit
+    def test_routenode_inequality_with_different_root_smiles(self):
+        """tests that nodes with different root smiles are not equal."""
+        # 1. arrange
+        node1 = RouteNode.from_s_expr("(reaction (mol ROOT_A) (children (leaf (mol A))))")
+        node2 = RouteNode.from_s_expr("(reaction (mol ROOT_B) (children (leaf (mol A))))")
+
+        # 2. act & 3. assert
+        assert node1 != node2
+
+    @pytest.mark.unit
+    def test_routenode_inequality_with_different_number_of_children(self):
+        """tests that nodes with a different number of children are not equal."""
+        # 1. arrange
+        node1 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol B))))")
+        node2 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A))))")
+
+        # 2. act & 3. assert
+        assert node1 != node2
+
+    @pytest.mark.unit
+    def test_routenode_inequality_with_different_children(self):
+        """tests that nodes with different children (but same count) are not equal."""
+        # 1. arrange
+        node1 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol B))))")
+        node2 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol C))))")
+
+        # 2. act & 3. assert
+        assert node1 != node2
+        # hashes *should* be different. a collision is astronomically unlikely.
+        assert hash(node1) != hash(node2)
+
+    @pytest.mark.unit
+    def test_routenode_equality_handles_duplicate_children_correctly(self):
+        """
+        tests that multiset comparison works. a node with (A, A, B) is not
+        equal to a node with (A, B, B). a naive set comparison would fail this test.
+        """
+        # 1. arrange
+        node1 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol A)) (leaf (mol B))))")
+        node2 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol B)) (leaf (mol B))))")
+        node3 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol B)) (leaf (mol A)) (leaf (mol A))))")
+
+        # 2. act & 3. assert
+        assert node1 != node2
+        assert node1 == node3
+        assert hash(node1) == hash(node3)
+
+    @pytest.mark.unit
+    def test_routenode_works_as_member_of_set_and_dict_key(self):
+        """
+        verifies that __eq__ and __hash__ are implemented correctly for use in
+        hash-based collections like sets and dictionaries.
+        """
+        # 1. arrange
+        # create three routes, where two are semantically identical but textually permuted
+        route_a = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol B))))")
+        route_b_permuted = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol B)) (leaf (mol A))))")
+        route_c_different = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol C))))")
+
+        # 2. act
+        route_set = {route_a, route_b_permuted, route_c_different}
+        route_dict = {route_a: "val_a", route_b_permuted: "val_b", route_c_different: "val_c"}
+
+        # 3. assert
+        # the set should only contain two unique routes
+        assert len(route_set) == 2
+        assert route_a in route_set
+        assert route_b_permuted in route_set
+        assert route_c_different in route_set
+
+        # the dict should have overwritten the key for the identical route
+        assert len(route_dict) == 2
+        assert route_dict[route_a] == "val_b"  # b overwrites a because they are "the same key"
+        assert route_dict[route_c_different] == "val_c"
+
+    @pytest.mark.unit
+    def test_routenode_equality_requires_canonical_smiles_as_designed(self):
+        """
+        documents the chosen behavior: equality checks do NOT perform
+        on-the-fly canonicalization. callers must ensure nodes are canonical.
+        """
+        # 1. arrange
+        # CCO and OCC are chemically identical but textually different
+        node_canonical = RouteNode(smiles="CCO", children=())
+        node_non_canonical = RouteNode(smiles="OCC", children=())
+
+        # 2. act & 3. assert
+        assert node_canonical != node_non_canonical
+        assert node_canonical.canonicalize() == node_non_canonical.canonicalize()
+
+    @pytest.mark.unit
+    def test_routenode_inequality_with_other_types(self):
+        """
+        tests that a routenode is not equal to an object of a different type.
+        this specifically covers the `isinstance` check and NotImplemented return.
+        """
+        # 1. arrange
+        node = RouteNode.from_s_expr("(leaf (mol CCO))")
+        not_a_node = "this is a string"
+
+        # 2. act & 3. assert
+        # this invokes node.__eq__(not_a_node), which returns NotImplemented.
+        # python then tries not_a_node.__eq__(node), which also fails.
+        # the final result of the `==` expression is False.
+        assert (node == not_a_node) is False
+        assert (not_a_node == node) is False

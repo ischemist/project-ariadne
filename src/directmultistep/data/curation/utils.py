@@ -1,0 +1,284 @@
+import gzip
+import hashlib
+import json
+import random
+from collections.abc import Iterable
+from contextlib import ExitStack
+from datetime import UTC, datetime
+from pathlib import Path
+
+from tqdm import tqdm
+
+from directmultistep.data.io import stream_routes_from_sexpr
+from directmultistep.data.prompt import SynthesisSpec, build_training_sequence
+from directmultistep.data.representation import PermutationStrategy, RouteNode
+from directmultistep.exceptions import ConfigurationError, FileIOError
+from directmultistep.logging import logger
+
+
+def _calculate_file_sha256(file_path: Path) -> str:
+    """calculates the sha256 hash of a file, reading in chunks."""
+    sha256 = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        while chunk := f.read(8192):
+            sha256.update(chunk)
+    return sha256.hexdigest()
+
+
+def exclude_routes(
+    *,
+    main_routes_path: Path,
+    exclusion_paths: list[Path],
+    output_path: Path,
+    enforce_uniqueness: bool = True,
+) -> None:
+    """
+    streams routes from main_routes_path and writes them to output_path,
+    skipping any route present in the exclusion_paths files.
+
+    Args:
+        main_routes_path: path to the primary routes file to be filtered.
+        exclusion_paths: list of paths to files containing routes to exclude.
+        output_path: path to write the filtered, unique routes.
+        enforce_uniqueness: if true, de-duplicates routes from the main file.
+                            set to false for very large files where memory for
+                            tracking seen routes could be an issue.
+
+    Raises:
+        ConfigurationError: if any file in exclusion_paths cannot be found/read.
+    """
+    # 1. build the exclusion set from all exclusion files.
+    routes_to_exclude: set[RouteNode] = set()
+    logger.info(f"building exclusion set from {len(exclusion_paths)} file(s)...")
+    for path in exclusion_paths:
+        try:
+            routes_to_exclude.update(stream_routes_from_sexpr(path))
+        except FileIOError as e:
+            raise ConfigurationError(
+                f"Exclusion file specified but could not be read: {path}. All paths in exclusion_paths must be valid."
+            ) from e
+    logger.info(f"found {len(routes_to_exclude)} unique routes to exclude.")
+
+    # 2. stream the main file, filter, and write.
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    seen_routes: set[RouteNode] = set()
+    excluded_count = 0
+    duplicate_count = 0
+    written_count = 0
+
+    with gzip.open(output_path, "wt", encoding="utf-8") as f_out:
+        stream = stream_routes_from_sexpr(main_routes_path)
+
+        with tqdm(desc=f"filtering {main_routes_path.name}", unit=" routes", dynamic_ncols=True) as pbar:
+            for route in stream:
+                pbar.update(1)
+
+                # check 1: is it in the hard exclusion list?
+                if route in routes_to_exclude:
+                    excluded_count += 1
+                    continue
+
+                # check 2: if enforcing uniqueness, have we already written it?
+                if enforce_uniqueness:
+                    if route in seen_routes:
+                        duplicate_count += 1
+                        continue
+                    seen_routes.add(route)
+
+                f_out.write(route.to_s_expr() + "\n")
+                written_count += 1
+                pbar.set_postfix(excluded=excluded_count, duplicates=duplicate_count, written=written_count)
+
+    logger.info(f"filtering complete for {main_routes_path.name}.")
+    logger.info(f"  routes written: {written_count}")
+    logger.info(f"  routes excluded: {excluded_count}")
+    if enforce_uniqueness:
+        logger.info(f"  duplicate routes ignored: {duplicate_count}")
+
+
+def create_train_val_split(
+    *,
+    input_path: Path,
+    splits_root_dir: Path,
+    train_frac: float = 0.9,
+    seed: int = 42,
+) -> Path:
+    """
+    splits routes into train/validation sets within a versioned directory.
+
+    creates a new timestamped subdirectory in `splits_root_dir`. inside this
+    directory, it writes `train.sexpr.gz`, `val.sexpr.gz`, and a `manifest.json`
+    file containing full provenance for the split.
+
+    args:
+        input_path: path to the input s-expression file.
+        splits_root_dir: the parent directory where versioned split folders will be created.
+        train_frac: fraction of data to use for training.
+        seed: random seed for reproducibility.
+
+    returns:
+        the path to the newly created versioned split directory.
+    """
+    if not (0 < train_frac < 1):
+        raise ValueError("train_frac must be between 0 and 1")
+
+    # 1. prepare data and versioned output directory
+    routes = list(stream_routes_from_sexpr(input_path))
+    rng = random.Random(seed)
+    rng.shuffle(routes)
+
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%d-%H-%M")
+    output_dir = splits_root_dir / f"split_{timestamp}_seed{seed}"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # 2. split data
+    split_idx = int(len(routes) * train_frac)
+    logger.info(f"Will create {split_idx} training routes and {len(routes) - split_idx} validation routes.")
+    train_routes = routes[:split_idx]
+    val_routes = routes[split_idx:]
+
+    train_path = output_dir / "train.sexpr.gz"
+    val_path = output_dir / "val.sexpr.gz"
+
+    # 3. write data files
+    with gzip.open(train_path, "wt", encoding="utf-8") as f:
+        for route in train_routes:
+            f.write(route.to_s_expr() + "\n")
+
+    with gzip.open(val_path, "wt") as f:
+        for route in val_routes:
+            f.write(route.to_s_expr() + "\n")
+
+    # 4. write manifest for provenance
+    manifest = {
+        "creation_timestamp_utc": timestamp,
+        "parameters": {
+            "input_file": str(input_path.relative_to(input_path.parents[2])),  # relative path
+            "input_file_sha256": _calculate_file_sha256(input_path),
+            "train_fraction": train_frac,
+            "seed": seed,
+        },
+        "counts": {
+            "total": len(routes),
+            "train": len(train_routes),
+            "validation": len(val_routes),
+        },
+        "outputs": {
+            "train_file": str(train_path.name),
+            "validation_file": str(val_path.name),
+        },
+    }
+
+    manifest_path = output_dir / "manifest.json"
+    with open(manifest_path, "w") as f:
+        json.dump(manifest, f, indent=2)
+
+    return output_dir
+
+
+def create_spec_variations(route: RouteNode) -> list[SynthesisSpec]:
+    """creates multiple conditioning specs for a single route."""
+    target = route.smiles
+    sm_smiles = route.get_deepest_leaf()
+    length = route.route_length
+    return [
+        SynthesisSpec(target=target),
+        SynthesisSpec(target=target, route_length=length),
+        SynthesisSpec(target=target, required_sms=[sm_smiles]),
+        SynthesisSpec(target=target, route_length=length, required_sms=[sm_smiles]),
+    ]
+
+
+def pre_generate_training_sequences(routes: Iterable[RouteNode], output_path: Path) -> None:
+    """
+    processes routes and writes all training sequence variations to a gzipped file.
+    also creates a .manifest.json file with metadata about the generated sequences.
+    """
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    strategies = [PermutationStrategy.FULL, PermutationStrategy.ROOT_ONLY, PermutationStrategy.DEEPEST_ONLY]
+
+    route_count, sequence_count = 0, 0
+
+    with gzip.open(output_path, "wt", encoding="utf-8") as f:
+        for route in tqdm(routes, desc=f"writing sequences to {output_path.name}"):
+            # permutations of the original route + the original route itself
+            augmented_routes = [route.get_single_permutation(s) for s in strategies] + [route]
+            route_count += 1
+            for aug_route in augmented_routes:
+                specs = create_spec_variations(aug_route)
+                for spec in specs:
+                    sequence = build_training_sequence(aug_route, spec)
+                    f.write(sequence + "\n")
+                    sequence_count += 1
+
+    # create the manifest file
+    manifest_path_str = str(output_path).replace(".sexpr.gz", ".manifest.json")
+    manifest_path = Path(manifest_path_str)
+
+    manifest = {
+        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
+        "source_route_count": route_count,
+        "total_sequences": sequence_count,
+        "augmentation_details": {
+            "permutation_strategies": [s.name for s in strategies] + ["none"],
+            "spec_variations_per_route": 4,  # from create_spec_variations
+        },
+        "sequence_file": output_path.name,
+    }
+
+    with open(manifest_path, "w") as f:
+        json.dump(manifest, f, indent=2)
+
+    logger.info(f"wrote {sequence_count} sequences to {output_path}")
+    logger.info(f"wrote manifest to {manifest_path}")
+
+
+def pre_generate_evaluation_sequences(
+    *,
+    input_routes_path: Path,
+    output_dir: Path,
+    output_prefix: str,
+) -> None:
+    """
+    generates non-augmented evaluation sequences into separate files per spec.
+    also creates a single manifest file describing all generated files.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    routes = stream_routes_from_sexpr(input_routes_path)
+
+    output_filenames = (
+        f"{output_prefix}-target-only.sexpr.gz",
+        f"{output_prefix}-target-length.sexpr.gz",
+        f"{output_prefix}-target-sm.sexpr.gz",
+        f"{output_prefix}-target-length-sm.sexpr.gz",
+    )
+    n_routes = 0
+
+    with ExitStack() as stack:
+        output_files = [
+            stack.enter_context(gzip.open(output_dir / fname, "wt", encoding="utf-8")) for fname in output_filenames
+        ]
+
+        for route in tqdm(routes, desc=f"generating sequences for '{output_prefix}'", dynamic_ncols=True):
+            specs = create_spec_variations(route)
+            n_routes += 1
+            for i, spec in enumerate(specs):
+                sequence = build_training_sequence(route, spec)
+                output_files[i].write(sequence + "\n")
+
+    # create the manifest file for this set of evaluation files
+    manifest_path = output_dir / f"{output_prefix}.manifest.json"
+
+    manifest = {
+        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
+        "source_file": str(input_routes_path),
+        "source_route_count": n_routes,
+        "files": [{"filename": fname, "sequence_count": n_routes} for fname in output_filenames],
+    }
+
+    with open(manifest_path, "w") as f:
+        json.dump(manifest, f, indent=2)
+
+    logger.info(f"generated {len(output_files)} evaluation files in {output_dir}")
+    logger.info(f"wrote manifest to {manifest_path}")

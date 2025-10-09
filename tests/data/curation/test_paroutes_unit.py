@@ -10,9 +10,9 @@ import yaml
 
 from directmultistep.data.curation.paroutes import (
     create_vocabulary_from_paroutes,
-    load_processed_paroutes,
     process_paroutes_file,
 )
+from directmultistep.data.io import load_routes_from_sexpr
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import DMSException, FileFormatError, FileIOError, VocabularyError
@@ -40,7 +40,7 @@ class TestProcessParoutesFile:
             assert expected_output.exists()
 
             # Load and verify processed data
-            routes = load_processed_paroutes(expected_output)
+            routes = load_routes_from_sexpr(expected_output)
             assert len(routes) == 1
 
             route = routes[0]
@@ -64,7 +64,7 @@ class TestProcessParoutesFile:
 
             # Check output
             expected_output = output_file.with_suffix(output_file.suffix + ".gz")
-            routes = load_processed_paroutes(expected_output)
+            routes = load_routes_from_sexpr(expected_output)
             assert len(routes) == 2  # Two routes in test data
 
     def test_process_compressed_input(self, paroutes_route_1):
@@ -82,7 +82,7 @@ class TestProcessParoutesFile:
 
             # Check output
             expected_output = output_file.with_suffix(output_file.suffix + ".gz")
-            routes = load_processed_paroutes(expected_output)
+            routes = load_routes_from_sexpr(expected_output)
             assert len(routes) == 1
 
     def test_invalid_json_input(self):
@@ -140,13 +140,13 @@ class TestProcessParoutesFile:
             # Output file should exist but be empty (no valid routes)
             expected_output = output_file.with_suffix(output_file.suffix + ".gz")
             assert expected_output.exists()
-            routes = load_processed_paroutes(expected_output)
+            routes = load_routes_from_sexpr(expected_output)
             assert len(routes) == 0
 
 
 @pytest.mark.unit
 class TestLoadProcessedParoutes:
-    """Test load_processed_paroutes function."""
+    """Test load_routes_from_sexpr function."""
 
     def test_load_compressed_file(self, paroutes_route_1):
         """Test loading from compressed S-expression file."""
@@ -162,7 +162,7 @@ class TestLoadProcessedParoutes:
                 f.write(sexpr + "\n")
 
             # Load it back
-            routes = load_processed_paroutes(output_file)
+            routes = load_routes_from_sexpr(output_file)
             assert len(routes) == 1
 
             loaded_route = routes[0]
@@ -183,7 +183,7 @@ class TestLoadProcessedParoutes:
                 f.write(sexpr + "\n")
 
             # Load it back
-            routes = load_processed_paroutes(output_file)
+            routes = load_routes_from_sexpr(output_file)
             assert len(routes) == 1
 
     def test_load_multiple_routes(self, paroutes_routes):
@@ -202,7 +202,7 @@ class TestLoadProcessedParoutes:
                     f.write(sexpr + "\n")
 
             # Load them back
-            routes = load_processed_paroutes(output_file)
+            routes = load_routes_from_sexpr(output_file)
             assert len(routes) == 2
 
     def test_load_empty_file(self):
@@ -214,7 +214,7 @@ class TestLoadProcessedParoutes:
             with gzip.open(output_file, "wt"):
                 pass
 
-            routes = load_processed_paroutes(output_file)
+            routes = load_routes_from_sexpr(output_file)
             assert len(routes) == 0
 
     def test_load_missing_file(self):
@@ -223,7 +223,7 @@ class TestLoadProcessedParoutes:
             missing_file = Path(tmpdir) / "missing.gz"
 
             with pytest.raises(FileIOError, match="File not found"):
-                load_processed_paroutes(missing_file)
+                load_routes_from_sexpr(missing_file)
 
     def test_load_invalid_sexpr(self):
         """Test error handling for invalid S-expression."""
@@ -234,8 +234,8 @@ class TestLoadProcessedParoutes:
             with gzip.open(output_file, "wt") as f:
                 f.write("invalid sexpr\n")
 
-            with pytest.raises(DMSException, match="Failed to parse route 0"):
-                load_processed_paroutes(output_file)
+            with pytest.raises(DMSException, match="Failed to parse route on line 0"):
+                load_routes_from_sexpr(output_file)
 
 
 @pytest.mark.unit

@@ -4,9 +4,10 @@ internal data representation for a synthesis route.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import Any
+from typing import Any, ClassVar
 
 from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.sexpr import Atom, List, SExpr
@@ -29,6 +30,53 @@ class RouteNode:
 
     smiles: str
     children: tuple[RouteNode, ...] = field(default_factory=tuple)
+
+    _EQ_ASSUMES_CANONICAL: ClassVar[bool] = True
+
+    def __hash__(self) -> int:
+        """
+        computes an order-agnostic hash for the route tree.
+
+        warning: this method assumes all smiles strings are already canonicalized.
+        if they are not, hash collisions or inequality can occur for chemically
+        identical routes. call `.canonicalize()` before hashing.
+        """
+        # frozenset provides an order-independent hash of the children's hashes.
+        child_hashes = frozenset(hash(child) for child in self.children)
+        return hash((self.smiles, child_hashes))
+
+    def __eq__(self, other: object) -> bool:
+        """
+        checks for semantic equality between two route trees.
+
+        equality is defined as:
+        1. having the same smiles string at the root.
+        2. having a multiset of children that are semantically equal.
+
+        warning: this method assumes all smiles strings are already canonicalized.
+        if they are not, it will return false for chemically identical routes
+        (e.g., RouteNode("cco") != RouteNode("occ")). for a safe comparison,
+        always use `route1.canonicalize() == route2.canonicalize()`.
+        """
+        if not isinstance(other, RouteNode):
+            return NotImplemented
+
+        # quick exit if lengths differ
+        if len(self.children) != len(other.children):
+            return False
+
+        # compare smiles directly (assumes canonical)
+        if self.smiles != other.smiles:
+            return False
+
+        # if both are leaves and smiles match, they are equal
+        if not self.children:
+            return True
+
+        # the core logic: compare children as multisets.
+        # Counter is O(N) and correctly handles duplicate children.
+        # this relies on the recursive call to child.__eq__ and child.__hash__.
+        return Counter(self.children) == Counter(other.children)
 
     @classmethod
     def from_dict(cls, data: RouteDict | dict[str, Any]) -> RouteNode:
@@ -176,11 +224,8 @@ class RouteNode:
 
         This method interprets the semantic meaning of the tree structure.
         """
-        if not isinstance(tree, List):
-            raise RouteParsingError(f"expected List for node, got: {type(tree).__name__}")
-
-        if len(tree.elements) == 0:
-            raise RouteParsingError("empty node list")
+        if not isinstance(tree, List) or not tree.elements:
+            raise RouteParsingError(f"expected non-empty List for node, got: {type(tree).__name__}")
 
         node_type = tree.elements[0]
         if not isinstance(node_type, Atom):
@@ -194,22 +239,41 @@ class RouteNode:
             raise RouteParsingError(f"unknown node type: {node_type.value}")
 
     @classmethod
-    def _parse_leaf_tree(cls, tree: List) -> RouteNode:
-        """Parse a leaf node from S-expression tree: (leaf (mol SMILES))"""
-        if len(tree.elements) != 2:
-            raise RouteParsingError(f"leaf node must have exactly 2 elements, got {len(tree.elements)}")
+    def _find_node_by_keyword(cls, nodes: tuple[SExpr, ...], keyword: str) -> List | None:
+        """Finds the first List node within a tuple of nodes that starts with the given keyword Atom."""
+        for node in nodes:
+            if (
+                isinstance(node, List)
+                and node.elements
+                and isinstance(node.elements[0], Atom)
+                and node.elements[0].value == keyword
+            ):
+                return node
+        return None
 
-        smiles = cls._parse_molecule_tree(tree.elements[1])
+    @classmethod
+    def _parse_leaf_tree(cls, tree: List) -> RouteNode:
+        """Parse a leaf node: (leaf (mol SMILES) [optional_other_nodes])"""
+        mol_node = cls._find_node_by_keyword(tree.elements, "mol")
+        if not mol_node:
+            raise RouteParsingError("leaf node missing (mol ...)")
+
+        smiles = cls._parse_molecule_tree(mol_node)
         return cls(smiles=smiles, children=())
 
     @classmethod
     def _parse_reaction_tree(cls, tree: List) -> RouteNode:
-        """Parse a reaction node from S-expression tree: (reaction (mol SMILES) (children ...))"""
-        if len(tree.elements) != 3:
-            raise RouteParsingError(f"reaction node must have exactly 3 elements, got {len(tree.elements)}")
+        """Parse a reaction node: (reaction (mol SMILES) (children ...) [optional_other_nodes])"""
+        mol_node = cls._find_node_by_keyword(tree.elements, "mol")
+        if not mol_node:
+            raise RouteParsingError("reaction node missing (mol ...)")
 
-        smiles = cls._parse_molecule_tree(tree.elements[1])
-        children = cls._parse_children_tree(tree.elements[2])
+        children_node = cls._find_node_by_keyword(tree.elements, "children")
+        if not children_node:
+            raise RouteParsingError("reaction node missing (children ...)")
+
+        smiles = cls._parse_molecule_tree(mol_node)
+        children = cls._parse_children_tree(children_node)
         return cls(smiles=smiles, children=tuple(children))
 
     @classmethod

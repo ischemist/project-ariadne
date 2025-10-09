@@ -1,10 +1,14 @@
+import gzip
+from collections.abc import Generator
 from importlib import resources
+from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
 
 from directmultistep.configs import VocabConfig
-from directmultistep.exceptions import ConfigurationError
+from directmultistep.data.representation import RouteNode
+from directmultistep.exceptions import ConfigurationError, DMSException, FileIOError
 
 
 def load_vocab_config(version: str) -> VocabConfig:
@@ -23,6 +27,35 @@ def load_vocab_config(version: str) -> VocabConfig:
     except ValidationError as e:
         # pydantic raises a ValidationError with beautiful, human-readable error messages
         raise ConfigurationError(f"vocab config '{resource_path}' is invalid:\n{e}") from e
+
+
+def load_routes_from_sexpr(file_path: str | Path) -> list[RouteNode]:
+    """loads a list of RouteNode objects from a line-delimited s-expression file."""
+    return list(stream_routes_from_sexpr(file_path))
+
+
+def stream_routes_from_sexpr(file_path: str | Path) -> Generator[RouteNode]:
+    """streams RouteNode objects from a line-delimited s-expression file."""
+    file_path = Path(file_path)
+    _open = gzip.open if file_path.suffix == ".gz" else open
+
+    try:
+        with _open(file_path, "rt", encoding="utf-8") as f:
+            for i, line in enumerate(f):
+                sexpr = line.strip()
+                if not sexpr:
+                    continue
+                try:
+                    yield RouteNode.from_s_expr(sexpr)
+                except Exception as e:
+                    # raising here is better bc the caller can decide to log/skip
+                    raise DMSException(f"Failed to parse route on line {i}: {sexpr}") from e
+    except FileNotFoundError as e:
+        raise FileIOError(f"File not found: {file_path}") from e
+    except DMSException:
+        raise
+    except Exception as e:
+        raise DMSException(f"Unexpected error streaming from {file_path}") from e
 
 
 if __name__ == "__main__":

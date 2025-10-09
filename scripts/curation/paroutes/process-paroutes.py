@@ -4,7 +4,7 @@ Script to process paroutes data files.
 Usage:
     uv run scripts/curation/paroutes/process-paroutes.py <input_files> [--output-dir <output_dir>]
 
-    uv run scripts/curation/paroutes/process-paroutes.py all_routes.json.gz
+    uv run scripts/curation/paroutes/process-paroutes.py all-routes.json.gz
 
 """
 
@@ -12,6 +12,7 @@ import argparse
 from pathlib import Path
 
 from directmultistep.data.curation.paroutes import process_paroutes_file
+from directmultistep.logging import logger
 
 base_dir = Path(__file__).resolve().parents[3]
 
@@ -36,17 +37,17 @@ def main() -> None:
         input_path = base_dir / "data" / "datasets" / "paroutes" / input_file
 
         if not input_path.exists():
-            print(f"Error: Input file '{input_path}' does not exist")
+            logger.error(f"Input file '{input_path}' does not exist")
             continue
 
-        output_path = args.output_dir / (input_path.stem + ".txt")
+        output_path = args.output_dir / (input_path.with_suffix("").stem + "-canon.sexpr.gz")
 
-        print(f"Processing {input_path} -> {output_path}")
+        logger.info(f"Processing {input_path} -> {output_path}")
         try:
             process_paroutes_file(input_path, output_path)
-            print(f"Successfully processed {input_path}")
+            logger.info(f"Successfully processed {input_path}")
         except Exception as e:
-            print(f"Error processing {input_path}: {e}")
+            logger.error(f"Error processing {input_path}: {e}")
 
 
 if __name__ == "__main__":
