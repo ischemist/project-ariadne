@@ -1,0 +1,49 @@
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from directmultistep.model.config import ModelConfig
+
+
+class DataConfig(BaseModel):
+    train_path: str
+    val_path: str
+    vocab_name: str
+    batch_size: int = 32
+    num_workers: int = 4
+
+
+class OptimizerConfig(BaseModel):
+    lr: float = 3e-4
+    warmup_steps: int = 2000
+    decay_steps: int = 100000
+    decay_factor: float = 0.1
+    weight_decay: float = 0.01
+    grad_clip: float = 1.0
+
+
+class CheckpointConfig(BaseModel):
+    save_dir: Path = Path("runs")
+    save_every_n_steps: int | None = 5000  # save every N steps
+    save_every_n_epochs: int | None = None  # or every N epochs
+    keep_last_n: int = 3  # keep only the last 3 checkpoints
+
+
+class TrainConfig(BaseModel):
+    run_name: str
+    seed: int = 42
+    max_epochs: int = 10
+    log_every_n_steps: int = 100
+
+    data: DataConfig
+    model: ModelConfig
+    optimizer: OptimizerConfig
+    checkpoint: CheckpointConfig
+
+    @property
+    def checkpoint_dir(self) -> Path:
+        return self.checkpoint.save_dir / self.run_name / "checkpoints"
+
+    @property
+    def metrics_dir(self) -> Path:
+        return self.checkpoint.save_dir / self.run_name / "metrics"

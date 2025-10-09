@@ -48,12 +48,11 @@ jobs:
           echo "$PWD/.venv/bin" >> $GITHUB_PATH
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --extra train
 
       - name: run tests and generate coverage report
         id: coverage
         run: |
-          # IMPORTANT: change 'my_package' to the actual name of your source directory/package
           report=$(pytest --cov=directmultistep --cov-report=term-missing)
 
           # this is some bash magic to make the multiline report available to next steps

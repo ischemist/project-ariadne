@@ -1,0 +1,38 @@
+from pathlib import Path
+
+import pytest
+
+from directmultistep.model.config import ModelConfig
+from directmultistep.training.config import (
+    CheckpointConfig,
+    DataConfig,
+    OptimizerConfig,
+    TrainConfig,
+)
+
+
+@pytest.mark.unit
+def test_train_config_derives_correct_paths():
+    """
+    verifies that the checkpoint_dir and metrics_dir properties
+    construct the correct paths from the base configuration.
+    """
+    # 1. Arrange: construct a minimal but valid config object.
+    # afaict the nested configs don't need real values for this test.
+    config = TrainConfig(
+        run_name="test-run-123",
+        data=DataConfig(train_path="", val_path="", vocab_name=""),
+        model=ModelConfig(vocab_dim=53, hid_dim=128, n_layers=2, n_heads=4, ff_mult=4),
+        optimizer=OptimizerConfig(),
+        checkpoint=CheckpointConfig(save_dir=Path("/tmp/runs")),
+    )
+    expected_checkpoint_dir = Path("/tmp/runs/test-run-123/checkpoints")
+    expected_metrics_dir = Path("/tmp/runs/test-run-123/metrics")
+
+    # 2. Act: access the properties being tested.
+    checkpoint_dir = config.checkpoint_dir
+    metrics_dir = config.metrics_dir
+
+    # 3. Assert: check that the derived paths match expectations.
+    assert checkpoint_dir == expected_checkpoint_dir
+    assert metrics_dir == expected_metrics_dir

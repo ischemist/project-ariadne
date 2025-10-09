@@ -7,10 +7,11 @@ routes for training language models.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import gzip
+from collections.abc import Callable, Iterator
 
 import torch
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, IterableDataset
 
 from directmultistep.data.prompt import (
     SynthesisSpec,
@@ -118,6 +119,36 @@ class SynthesisRouteDataset(Dataset[dict[str, Tensor]]):
         input_ids_T = torch.tensor(token_ids, dtype=torch.long)
 
         return {"input_ids": input_ids_T}
+
+
+class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):
+    """
+    a highly efficient pytorch dataset for pre-generated training sequences.
+
+    this dataset streams data line-by-line from a gzipped text file where
+    each line is a complete, ready-to-be-tokenized training sequence. this
+    offloads all parsing, augmentation, and conditioning to an offline step,
+    ensuring the dataloader is never a bottleneck.
+    """
+
+    def __init__(self, data_path: str, tokenizer: Tokenizer) -> None:
+        """
+        args:
+            data_path: path to the gzipped file of pre-generated sequences.
+            tokenizer: the tokenizer to convert strings to token ids.
+        """
+        super().__init__()
+        self.data_path = data_path
+        self.tokenizer = tokenizer
+
+    def __iter__(self) -> Iterator[dict[str, Tensor]]:
+        """yields tokenized sequences one by one."""
+        with gzip.open(self.data_path, "rt", encoding="utf-8") as f:
+            for line in f:
+                sequence_str = line.strip()
+                if sequence_str:
+                    token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
+                    yield {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
 
 
 if __name__ == "__main__":

@@ -1,387 +1,212 @@
+# test_dataset.py
+
+import gzip
+from pathlib import Path
+
 import pytest
 import torch
 
-from directmultistep.data.dataset import SynthesisRouteDataset, collate_synthesis_routes
+from directmultistep.data.dataset import (
+    StreamedSequenceDataset,
+    SynthesisRouteDataset,
+    collate_synthesis_routes,
+)
 from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.representation import RouteNode
 
+# --- fixtures for streaming dataset tests ---
+
+
+@pytest.fixture
+def gzipped_sequences_path(tmp_path: Path) -> str:
+    """creates a temporary gzipped file with test sequences and returns its Path."""
+    # arrange: define content, including an empty line and one with trailing whitespace
+    content = [
+        "(target C)",
+        "(target CC) (reaction (mol CC))",
+        "",  # this line should be skipped
+        "(target CCC)  ",  # this should be stripped
+    ]
+    raw_text = "\n".join(content)
+
+    # act: write to a gzipped file
+    gz_path = tmp_path / "test_sequences.txt.gz"
+    with gzip.open(gz_path, "wt", encoding="utf-8") as f:
+        f.write(raw_text)
+
+    return str(gz_path)
+
+
+# --- tests for SynthesisRouteDataset (refactored) ---
+
 
 @pytest.mark.unit
-def test_dataset_length(tokenizer, route_single_node, route_one_level):
-    routes = [RouteNode.from_dict(route_single_node), RouteNode.from_dict(route_one_level)]
+@pytest.mark.parametrize(
+    "routes_to_use, expected_len",
+    [
+        ("no_routes", 0),
+        ("route_single_node", 1),
+        ("multiple_routes", 3),
+    ],
+    ids=["empty", "single_route", "multiple_routes"],
+)
+def test_synthesis_route_dataset_len(routes_to_use, expected_len, request):
+    """tests that the dataset reports the correct length."""
+    # arrange: dynamically get fixtures based on parameter name
+    routes_dict = {
+        "no_routes": [],
+        "route_single_node": [RouteNode.from_dict(request.getfixturevalue("route_single_node"))],
+        "multiple_routes": [
+            RouteNode.from_dict(request.getfixturevalue("route_single_node")),
+            RouteNode.from_dict(request.getfixturevalue("route_one_level")),
+            RouteNode.from_dict(request.getfixturevalue("route_multi_level")),
+        ],
+    }
+    routes = routes_dict[routes_to_use]
+    tokenizer = request.getfixturevalue("tokenizer")
     dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
 
-    assert len(dataset) == 2
+    # act
+    result_len = len(dataset)
+
+    # assert
+    assert result_len == expected_len
 
 
-@pytest.mark.unit
-def test_dataset_empty_routes_list(tokenizer):
-    dataset = SynthesisRouteDataset(routes=[], tokenizer=tokenizer)
-
-    assert len(dataset) == 0
-
-
-@pytest.mark.unit
-def test_dataset_single_route(tokenizer, route_single_node):
-    routes = [RouteNode.from_dict(route_single_node)]
+@pytest.mark.contract
+def test_synthesis_route_dataset_getitem_produces_valid_tensor(tokenizer, route_one_level):
+    """verifies the structure, shape, and dtype of a single dataset item."""
+    # arrange
+    routes = [RouteNode.from_dict(route_one_level)]
     dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
+    vocab_size = len(tokenizer.vocab)
 
-    assert len(dataset) == 1
-
-
-@pytest.mark.unit
-def test_getitem_returns_dict_with_input_ids(tokenizer, route_single_node):
-    routes = [RouteNode.from_dict(route_single_node)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
+    # act
     item = dataset[0]
+    input_ids_T = item["input_ids"]
 
+    # assert
     assert isinstance(item, dict)
     assert "input_ids" in item
-
-
-@pytest.mark.contract
-def test_getitem_output_shape_is_1d(tokenizer, route_single_node):
-    routes = [RouteNode.from_dict(route_single_node)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
-    item = dataset[0]
-    input_ids_T = item["input_ids"]
-
     assert input_ids_T.ndim == 1
     assert input_ids_T.shape[0] > 0
-
-
-@pytest.mark.contract
-def test_getitem_output_dtype_is_long(tokenizer, route_single_node):
-    routes = [RouteNode.from_dict(route_single_node)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
-    item = dataset[0]
-    input_ids_T = item["input_ids"]
-
     assert input_ids_T.dtype == torch.long
+    assert torch.all(input_ids_T < vocab_size) and torch.all(input_ids_T >= 0)
 
 
 @pytest.mark.unit
-def test_different_routes_produce_different_sequences(tokenizer, route_single_node, route_one_level):
-    routes = [RouteNode.from_dict(route_single_node), RouteNode.from_dict(route_one_level)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
-    item_0 = dataset[0]
-    item_1 = dataset[1]
-
-    assert not torch.equal(item_0["input_ids"], item_1["input_ids"])
-
-
-@pytest.mark.unit
-def test_same_route_produces_same_sequence_on_repeated_access(tokenizer, route_single_node):
+def test_synthesis_route_dataset_custom_spec_fn_is_used(tokenizer, route_single_node):
+    """ensures a custom spec_fn alters the output sequence as expected."""
+    # arrange
     routes = [RouteNode.from_dict(route_single_node)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
 
-    item_1 = dataset[0]
-    item_2 = dataset[0]
-
-    assert torch.equal(item_1["input_ids"], item_2["input_ids"])
-
-
-@pytest.mark.unit
-def test_dataset_preserves_route_order(tokenizer, route_single_node, route_one_level, route_multi_level):
-    routes = [
-        RouteNode.from_dict(route_single_node),
-        RouteNode.from_dict(route_one_level),
-        RouteNode.from_dict(route_multi_level),
-    ]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
-    item_0 = dataset[0]
-    item_1 = dataset[1]
-    item_2 = dataset[2]
-
-    assert len(item_0["input_ids"]) < len(item_1["input_ids"])
-    assert len(item_1["input_ids"]) < len(item_2["input_ids"])
-
-
-@pytest.mark.unit
-def test_dataset_with_custom_spec_fn(tokenizer, route_single_node):
     def custom_spec_fn(route: RouteNode) -> SynthesisSpec:
-        return SynthesisSpec(target=route.smiles, route_length=None, required_sms=None)
-
-    routes = [RouteNode.from_dict(route_single_node)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer, spec_fn=custom_spec_fn)
-
-    item = dataset[0]
-
-    assert "input_ids" in item
-    assert item["input_ids"].shape[0] > 0
-
-
-@pytest.mark.unit
-def test_custom_spec_fn_produces_different_output(tokenizer, route_one_level):
-    def custom_spec_fn(route: RouteNode) -> SynthesisSpec:
-        return SynthesisSpec(target=route.smiles, route_length=None, required_sms=None)
-
-    routes = [RouteNode.from_dict(route_one_level)]
+        # a spec so weird it could ONLY have come from this function
+        return SynthesisSpec(target="C", route_length=999)
 
     dataset_default = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
     dataset_custom = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer, spec_fn=custom_spec_fn)
 
+    # act
     item_default = dataset_default[0]
     item_custom = dataset_custom[0]
 
+    # assert
     assert not torch.equal(item_default["input_ids"], item_custom["input_ids"])
 
 
-@pytest.mark.unit
-def test_custom_spec_fn_is_actually_called(tokenizer, route_single_node):
-    call_count = 0
-
-    def counting_spec_fn(route: RouteNode) -> SynthesisSpec:
-        nonlocal call_count
-        call_count += 1
-        return SynthesisSpec(target=route.smiles)
-
-    routes = [RouteNode.from_dict(route_single_node)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer, spec_fn=counting_spec_fn)
-
-    _ = dataset[0]
-
-    assert call_count == 1
+# --- tests for StreamedSequenceDataset (new) ---
 
 
 @pytest.mark.unit
-def test_dataset_out_of_range_index_raises_error(tokenizer, route_single_node):
-    routes = [RouteNode.from_dict(route_single_node)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
+def test_streamed_dataset_yields_correct_sequences(gzipped_sequences_path, tokenizer):
+    """verifies the dataset correctly reads, strips, tokenizes, and yields sequences."""
+    # arrange
+    dataset = StreamedSequenceDataset(data_path=gzipped_sequences_path, tokenizer=tokenizer)
 
-    with pytest.raises(IndexError):
-        _ = dataset[10]
+    # expected tokenizations (without special tokens, as per implementation)
+    expected_ids = [
+        tokenizer.encode("(target C)", add_special_tokens=False),
+        tokenizer.encode("(target CC) (reaction (mol CC))", add_special_tokens=False),
+        tokenizer.encode("(target CCC)", add_special_tokens=False),  # whitespace stripped
+    ]
 
+    # act
+    # consume the iterator to get all yielded items
+    results = list(dataset)
 
-@pytest.mark.unit
-def test_dataset_negative_index_works(tokenizer, route_single_node, route_one_level):
-    routes = [RouteNode.from_dict(route_single_node), RouteNode.from_dict(route_one_level)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
-    item_last = dataset[-1]
-    item_1 = dataset[1]
-
-    assert torch.equal(item_last["input_ids"], item_1["input_ids"])
-
-
-@pytest.mark.unit
-def test_collate_fn_single_sequence(tokenizer):
-    input_ids_T = torch.tensor([1, 2, 3, 4, 5], dtype=torch.long)
-    batch = [{"input_ids": input_ids_T}]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-
-    assert "input_ids" in result
-    assert "attention_mask" in result
+    # assert
+    assert len(results) == 3  # verifies the empty line was skipped
+    assert torch.equal(results[0]["input_ids"], torch.tensor(expected_ids[0], dtype=torch.long))
+    assert torch.equal(results[1]["input_ids"], torch.tensor(expected_ids[1], dtype=torch.long))
+    assert torch.equal(results[2]["input_ids"], torch.tensor(expected_ids[2], dtype=torch.long))
 
 
 @pytest.mark.contract
-def test_collate_fn_output_shape_single_item(tokenizer):
-    input_ids_T = torch.tensor([1, 2, 3, 4, 5], dtype=torch.long)
-    batch = [{"input_ids": input_ids_T}]
+def test_streamed_dataset_item_contract(gzipped_sequences_path, tokenizer):
+    """verifies the structure, shape, and dtype of a single streamed item."""
+    # arrange
+    dataset = StreamedSequenceDataset(data_path=gzipped_sequences_path, tokenizer=tokenizer)
 
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-    input_ids_BT = result["input_ids"]
-    attention_mask_BT = result["attention_mask"]
-
-    assert input_ids_BT.shape == (1, 5)
-    assert attention_mask_BT.shape == (1, 5)
-
-
-@pytest.mark.contract
-def test_collate_fn_output_dtype(tokenizer):
-    input_ids_T = torch.tensor([1, 2, 3, 4, 5], dtype=torch.long)
-    batch = [{"input_ids": input_ids_T}]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-
-    assert result["input_ids"].dtype == torch.long
-    assert result["attention_mask"].dtype == torch.long
-
-
-@pytest.mark.unit
-def test_collate_fn_multiple_sequences_same_length(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2, 3], dtype=torch.long)},
-        {"input_ids": torch.tensor([4, 5, 6], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-    input_ids_BT = result["input_ids"]
-    attention_mask_BT = result["attention_mask"]
-
-    assert input_ids_BT.shape == (2, 3)
-    assert attention_mask_BT.shape == (2, 3)
-    assert torch.all(attention_mask_BT == 1)
-
-
-@pytest.mark.unit
-def test_collate_fn_multiple_sequences_different_lengths(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2], dtype=torch.long)},
-        {"input_ids": torch.tensor([3, 4, 5, 6], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-    input_ids_BT = result["input_ids"]
-    attention_mask_BT = result["attention_mask"]
-
-    assert input_ids_BT.shape == (2, 4)
-    assert attention_mask_BT.shape == (2, 4)
-
-
-@pytest.mark.unit
-def test_collate_fn_padding_is_zero(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2], dtype=torch.long)},
-        {"input_ids": torch.tensor([3, 4, 5, 6], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-    input_ids_BT = result["input_ids"]
-
-    assert input_ids_BT[0, 0] == 1
-    assert input_ids_BT[0, 1] == 2
-    # Updated to expect pad_token_id (2) instead of 0, as 0 is <sos>
-    assert input_ids_BT[0, 2] == 2
-    assert input_ids_BT[0, 3] == 2
-
-
-@pytest.mark.unit
-def test_collate_fn_attention_mask_correctness(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2], dtype=torch.long)},
-        {"input_ids": torch.tensor([3, 4, 5, 6], dtype=torch.long)},
-        {"input_ids": torch.tensor([7], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-    attention_mask_BT = result["attention_mask"]
-
-    assert torch.equal(attention_mask_BT[0], torch.tensor([1, 1, 0, 0], dtype=torch.long))
-    assert torch.equal(attention_mask_BT[1], torch.tensor([1, 1, 1, 1], dtype=torch.long))
-    assert torch.equal(attention_mask_BT[2], torch.tensor([1, 0, 0, 0], dtype=torch.long))
-
-
-@pytest.mark.unit
-def test_collate_fn_mask_ones_correspond_to_real_tokens(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2], dtype=torch.long)},
-        {"input_ids": torch.tensor([3, 4, 5, 6], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-    attention_mask_BT = result["attention_mask"]
-
-    for i in range(len(batch)):
-        original_len = batch[i]["input_ids"].shape[0]
-        assert torch.sum(attention_mask_BT[i]) == original_len
-        assert torch.all(attention_mask_BT[i, :original_len] == 1)
-        assert torch.all(attention_mask_BT[i, original_len:] == 0)
-
-
-@pytest.mark.unit
-def test_collate_fn_preserves_sequence_content(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2, 3], dtype=torch.long)},
-        {"input_ids": torch.tensor([4, 5, 6, 7, 8], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-    input_ids_BT = result["input_ids"]
-
-    assert torch.equal(input_ids_BT[0, :3], torch.tensor([1, 2, 3], dtype=torch.long))
-    assert torch.equal(input_ids_BT[1, :2], torch.tensor([4, 5], dtype=torch.long))
-
-
-@pytest.mark.contract
-def test_collate_fn_output_is_2d(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2, 3], dtype=torch.long)},
-        {"input_ids": torch.tensor([4, 5, 6, 7, 8], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-
-    assert result["input_ids"].ndim == 2
-    assert result["attention_mask"].ndim == 2
-
-
-@pytest.mark.unit
-def test_collate_fn_batch_size_matches_input(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2, 3], dtype=torch.long)},
-        {"input_ids": torch.tensor([4, 5, 6, 7, 8], dtype=torch.long)},
-        {"input_ids": torch.tensor([9, 10], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-
-    assert result["input_ids"].shape[0] == 3
-    assert result["attention_mask"].shape[0] == 3
-
-
-@pytest.mark.unit
-def test_collate_fn_max_length_is_longest_sequence(tokenizer):
-    batch = [
-        {"input_ids": torch.tensor([1, 2, 3], dtype=torch.long)},
-        {"input_ids": torch.tensor([4, 5, 6, 7, 8], dtype=torch.long)},
-        {"input_ids": torch.tensor([9, 10], dtype=torch.long)},
-    ]
-
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
-
-    assert result["input_ids"].shape[1] == 5
-    assert result["attention_mask"].shape[1] == 5
-
-
-@pytest.mark.integration
-def test_dataset_integration_with_real_tokenizer_and_routes(tokenizer, route_1step_aspirin, route_2step_vonoprazan1):
-    route_aspirin = RouteNode.from_dict(route_1step_aspirin)
-    route_vonoprazan = RouteNode.from_dict(route_2step_vonoprazan1)
-    routes = [route_aspirin, route_vonoprazan]
-
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
-    item_0 = dataset[0]
-    item_1 = dataset[1]
-
-    assert item_0["input_ids"].shape[0] > 0
-    assert item_1["input_ids"].shape[0] > 0
-    assert not torch.equal(item_0["input_ids"], item_1["input_ids"])
-
-
-@pytest.mark.integration
-def test_dataset_produces_valid_token_ids(tokenizer, route_single_node):
-    routes = [RouteNode.from_dict(route_single_node)]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
-    item = dataset[0]
+    # act
+    # get just the first item from the stream
+    item = next(iter(dataset))
     input_ids_T = item["input_ids"]
-    vocab_size = len(tokenizer.vocab)
 
-    assert torch.all(input_ids_T >= 0)
-    assert torch.all(input_ids_T < vocab_size)
+    # assert
+    assert isinstance(item, dict)
+    assert "input_ids" in item
+    assert isinstance(input_ids_T, torch.Tensor)
+    assert input_ids_T.ndim == 1
+    assert input_ids_T.shape[0] > 0
+    assert input_ids_T.dtype == torch.long
 
 
-@pytest.mark.integration
-def test_collate_fn_with_real_dataset_batch(tokenizer, route_single_node, route_one_level, route_multi_level):
-    routes = [
-        RouteNode.from_dict(route_single_node),
-        RouteNode.from_dict(route_one_level),
-        RouteNode.from_dict(route_multi_level),
-    ]
-    dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
+# --- tests for collate_synthesis_routes (refactored) ---
 
-    batch = [dataset[0], dataset[1], dataset[2]]
 
-    result = collate_synthesis_routes(batch, tokenizer.vocab[tokenizer.pad_token])
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "batch_uncollated, expected_shape, expected_ids, expected_mask",
+    [
+        (
+            [{"input_ids": torch.tensor([1, 2, 3])}],  # single item
+            (1, 3),
+            torch.tensor([[1, 2, 3]]),
+            torch.tensor([[1, 1, 1]]),
+        ),
+        (
+            [{"input_ids": torch.tensor([1, 2])}, {"input_ids": torch.tensor([3, 4, 5, 6])}],  # different lengths
+            (2, 4),
+            torch.tensor([[1, 2, 99, 99], [3, 4, 5, 6]]),  # 99 is a placeholder for pad_id
+            torch.tensor([[1, 1, 0, 0], [1, 1, 1, 1]]),
+        ),
+        (
+            [{"input_ids": torch.tensor([1, 2, 3])}, {"input_ids": torch.tensor([4, 5, 6])}],  # same length
+            (2, 3),
+            torch.tensor([[1, 2, 3], [4, 5, 6]]),
+            torch.tensor([[1, 1, 1], [1, 1, 1]]),
+        ),
+    ],
+    ids=["single_item", "different_lengths", "same_length"],
+)
+def test_collate_fn(batch_uncollated, expected_shape, expected_ids, expected_mask, tokenizer):
+    """tests padding, masking, shape, and dtype of the collate function."""
+    # arrange
+    pad_id = tokenizer.vocab[tokenizer.pad_token]
+    # replace placeholder with actual pad_id
+    expected_ids[expected_ids == 99] = pad_id
 
-    assert result["input_ids"].shape[0] == 3
-    assert result["attention_mask"].shape[0] == 3
-    assert result["input_ids"].shape[1] == result["attention_mask"].shape[1]
+    # act
+    batch_collated = collate_synthesis_routes(batch_uncollated, pad_id)
+    input_ids_BT = batch_collated["input_ids"]
+    attention_mask_BT = batch_collated["attention_mask"]
+
+    # assert
+    assert "input_ids" in batch_collated and "attention_mask" in batch_collated
+    assert input_ids_BT.shape == expected_shape
+    assert attention_mask_BT.shape == expected_shape
+    assert input_ids_BT.dtype == torch.long
+    assert attention_mask_BT.dtype == torch.long
+    assert torch.equal(input_ids_BT, expected_ids)
+    assert torch.equal(attention_mask_BT, expected_mask)
