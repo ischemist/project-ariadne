@@ -11,7 +11,7 @@ from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.model import create_model
 from directmultistep.training.config import TrainConfig
-from directmultistep.training.engine import train
+from directmultistep.training.engine import TrainingStateTracker, train
 from directmultistep.training.logging import CSVLogger
 from directmultistep.training.utils import find_latest_checkpoint, warmup_and_cosine_decay
 
@@ -24,6 +24,9 @@ def launch_training(config: TrainConfig) -> None:
     # 1. setup accelerator and seed
     accelerator = Accelerator()
     torch.manual_seed(config.seed)
+
+    training_state = TrainingStateTracker()
+    accelerator.register_for_checkpointing(training_state)
 
     # 2. setup logging and checkpointing dirs
     if accelerator.is_main_process:
@@ -39,8 +42,8 @@ def launch_training(config: TrainConfig) -> None:
     assert tokenizer.vocab is not None
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
 
-    train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer)
-    val_dataset = StreamedSequenceDataset(config.data.val_path, tokenizer)
+    train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer, manifest_path=config.data.train_manifest)
+    val_dataset = StreamedSequenceDataset(config.data.val_path, tokenizer, manifest_path=config.data.val_manifest)
 
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
 
@@ -82,7 +85,9 @@ def launch_training(config: TrainConfig) -> None:
     latest_checkpoint = find_latest_checkpoint(config.checkpoint_dir)
     if latest_checkpoint:
         accelerator.print(f"resuming training from checkpoint: {latest_checkpoint}")
-        accelerator.load_state(latest_checkpoint)
+        accelerator.load_state(str(latest_checkpoint))
+        accelerator.print(f"resumed. global_step is now {training_state.global_step}")
+        config.checkpoint.resume_from = str(latest_checkpoint)
 
     # 7. launch training engine
     train(
@@ -95,4 +100,5 @@ def launch_training(config: TrainConfig) -> None:
         val_loader=val_loader,
         pad_token_id=pad_token_id,
         logger=logger,
+        training_state=training_state,
     )

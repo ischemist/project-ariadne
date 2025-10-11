@@ -1,3 +1,8 @@
+"""
+Usage:
+    uv run scripts/training/run-train.py --run-folder 6x3-0x0-256
+"""
+
 import argparse
 from pathlib import Path
 
@@ -6,30 +11,22 @@ import yaml
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.runner import launch_training
 
+base_dir = Path(__file__).resolve().parents[2]
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="run a training session from a yaml config.")
     parser.add_argument(
-        "--config_path",
+        "--run-folder",
         type=Path,
         required=True,
-        help="path to the training configuration yaml file.",
-    )
-    parser.add_argument(
-        "--run_name",
-        type=str,
-        default=None,
-        help="optional override for the run name specified in the config.",
+        help="path to the run folder.",
     )
     args = parser.parse_args()
 
     # load config from yaml
-    with open(args.config_path) as f:
+    with open(base_dir / "data" / "logbooks" / "training" / args.run_folder / "config.yaml") as f:
         config_dict = yaml.safe_load(f)
-
-    # override run_name if provided via cli
-    if args.run_name:
-        config_dict["run_name"] = args.run_name
 
     # validate and build the config object
     config = TrainConfig.model_validate(config_dict)

@@ -13,6 +13,23 @@ from directmultistep.training.logging import CSVLogger
 type Tensor = torch.Tensor
 
 
+class TrainingStateTracker:
+    """a simple class to track and checkpoint training state like global_step."""
+
+    def __init__(self) -> None:
+        self.global_step = 0
+        self.tokens_processed = 0
+
+    def state_dict(self) -> dict[str, int]:
+        """returns the state as a dictionary."""
+        return {"global_step": self.global_step, "tokens_processed": self.tokens_processed}
+
+    def load_state_dict(self, state_dict: dict[str, int]) -> None:
+        """loads the state from a dictionary."""
+        self.global_step = state_dict.get("global_step", 0)
+        self.tokens_processed = state_dict.get("tokens_processed", 0)
+
+
 def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) -> Tensor:
     """performs a single forward and loss calculation."""
     input_ids_BL = batch["input_ids"]
@@ -54,17 +71,35 @@ def train(
     val_loader: DataLoader[dict[str, Tensor]],
     pad_token_id: int,
     logger: CSVLogger,
+    training_state: TrainingStateTracker,
+    max_steps: int | None = None,
 ) -> None:
     """the main training engine."""
-    global_step = 0
-    tokens_processed = 0
+    steps_per_epoch = len(train_loader)
+    starting_epoch = training_state.global_step // steps_per_epoch
+    resume_step_in_epoch = training_state.global_step % steps_per_epoch
 
-    for epoch in range(config.max_epochs):
+    for epoch in range(starting_epoch, config.max_epochs):
         model.train()
+
+        # create a dataloader iterator FOR THIS EPOCH
+        epoch_train_loader = train_loader
+
+        # if it's the very first epoch of a resumed run, skip batches
+        if epoch == starting_epoch and resume_step_in_epoch > 0:
+            accelerator.print(f"resuming epoch {epoch + 1} from step {resume_step_in_epoch}...")
+            epoch_train_loader = accelerator.skip_first_batches(train_loader, num_batches=resume_step_in_epoch)
+
         progress_bar = tqdm(
-            train_loader, disable=not accelerator.is_local_main_process, desc=f"epoch {epoch + 1}", dynamic_ncols=True
+            epoch_train_loader,
+            total=len(train_loader),
+            initial=resume_step_in_epoch if epoch == starting_epoch else 0,
+            disable=not accelerator.is_local_main_process,
+            desc=f"epoch {epoch + 1}",
+            dynamic_ncols=True,
         )
 
+        terminated_by_max_steps = False
         for batch in progress_bar:
             with accelerator.accumulate(model):
                 loss = train_step(model, batch, pad_token_id)
@@ -79,33 +114,46 @@ def train(
 
             if accelerator.is_main_process:
                 tokens_in_batch = batch["attention_mask"].sum().item()
-                tokens_processed += tokens_in_batch
+                training_state.tokens_processed += tokens_in_batch
 
-                if global_step % config.log_every_n_steps == 0:
+                if training_state.global_step % config.log_every_n_steps == 0:
                     logs = {
                         "epoch": epoch + 1,
-                        "step": global_step,
+                        "step": training_state.global_step,
                         "train_loss": loss.item(),
                         "lr": scheduler.get_last_lr()[0],
-                        "tokens_processed": tokens_processed,
+                        "tokens_processed": training_state.tokens_processed,
                     }
                     logger.log(logs)
                     progress_bar.set_postfix({"loss": loss.item()})
 
-            global_step += 1
+            training_state.global_step += 1
 
-            # checkpointing based on steps
-            if config.checkpoint.save_every_n_steps and global_step % config.checkpoint.save_every_n_steps == 0:
-                accelerator.save_state(config.checkpoint_dir / f"step_{global_step}")
+            # checkpointing and termination logic are now clean
+            if (
+                config.checkpoint.save_every_n_steps
+                and training_state.global_step % config.checkpoint.save_every_n_steps == 0
+            ):
+                accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
 
-        # --- end of epoch ---
-        accelerator.print(f"end of epoch {epoch + 1}. running validation...")
-        val_loss = evaluate(model, val_loader, pad_token_id, accelerator)
-        accelerator.print(f"validation loss: {val_loss:.4f}")
+            if max_steps is not None and training_state.global_step >= max_steps:
+                terminated_by_max_steps = True
+                break  # break from the inner (batch) loop
 
-        if accelerator.is_main_process:
-            logger.log({"epoch": epoch + 1, "step": global_step, "val_loss": val_loss})
+        # --- end of batch loop ---
 
-        # checkpointing based on epochs
-        if config.checkpoint.save_every_n_epochs and (epoch + 1) % config.checkpoint.save_every_n_epochs == 0:
-            accelerator.save_state(config.checkpoint_dir / f"epoch_{epoch + 1}")
+        # only run end-of-epoch logic if the epoch finished naturally
+        if not terminated_by_max_steps:
+            accelerator.print(f"end of epoch {epoch + 1}. running validation...")
+            val_loss = evaluate(model, val_loader, pad_token_id, accelerator)
+            accelerator.print(f"validation loss: {val_loss:.4f}")
+
+            if accelerator.is_main_process:
+                logger.log({"epoch": epoch + 1, "step": training_state.global_step, "val_loss": val_loss})
+
+            if config.checkpoint.save_every_n_epochs and (epoch + 1) % config.checkpoint.save_every_n_epochs == 0:
+                accelerator.save_state(str(config.checkpoint_dir / f"epoch_{epoch + 1}"))
+
+        # if we were terminated by max_steps, we must also break the outer loop
+        if terminated_by_max_steps:
+            break

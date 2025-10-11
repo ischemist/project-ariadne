@@ -112,7 +112,7 @@ def test_warmup_and_cosine_decay_linear_warmup_phase():
 
     # 2. act & 3. assert
     assert scheduler(0) == pytest.approx(0.0)
-    assert scheduler(warmup_steps / 2) == pytest.approx(0.5)
+    assert scheduler(warmup_steps // 2) == pytest.approx(0.5)
     assert scheduler(warmup_steps) == pytest.approx(1.0)
 
 
@@ -124,7 +124,7 @@ def test_smooth_warmup_and_cosine_decay_sine_warmup_phase():
     # 2. act & 3. assert
     assert scheduler(0) == pytest.approx(0.0)
     # sin(0.5 * pi * progress) where progress = 0.5
-    assert scheduler(warmup_steps / 2) == pytest.approx(np.sin(np.pi / 4))
+    assert scheduler(warmup_steps // 2) == pytest.approx(np.sin(np.pi / 4))
     assert scheduler(warmup_steps) == pytest.approx(1.0)
 
 

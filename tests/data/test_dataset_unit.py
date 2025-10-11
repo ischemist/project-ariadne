@@ -1,6 +1,5 @@
-# test_dataset.py
-
 import gzip
+import json
 from pathlib import Path
 
 import pytest
@@ -35,6 +34,24 @@ def gzipped_sequences_path(tmp_path: Path) -> str:
         f.write(raw_text)
 
     return str(gz_path)
+
+
+@pytest.fixture
+def valid_manifest_path(tmp_path: Path) -> Path:
+    """creates a temporary manifest file with the expected key."""
+    manifest_path = tmp_path / "manifest.json"
+    with open(manifest_path, "w") as f:
+        json.dump({"total_sequences": 1234}, f)
+    return manifest_path
+
+
+@pytest.fixture
+def malformed_manifest_path(tmp_path: Path) -> Path:
+    """creates a temporary manifest file that is missing the expected key."""
+    manifest_path = tmp_path / "manifest_malformed.json"
+    with open(manifest_path, "w") as f:
+        json.dump({"some_other_key": 5678}, f)
+    return manifest_path
 
 
 # --- tests for SynthesisRouteDataset (refactored) ---
@@ -207,6 +224,62 @@ def test_collate_fn(batch_uncollated, expected_shape, expected_ids, expected_mas
     assert input_ids_BT.shape == expected_shape
     assert attention_mask_BT.shape == expected_shape
     assert input_ids_BT.dtype == torch.long
-    assert attention_mask_BT.dtype == torch.long
+    assert attention_mask_BT.dtype == torch.bool
     assert torch.equal(input_ids_BT, expected_ids)
     assert torch.equal(attention_mask_BT, expected_mask)
+
+
+@pytest.mark.unit
+def test_streamed_dataset_len_from_valid_manifest(gzipped_sequences_path, tokenizer, valid_manifest_path):
+    """verifies __len__ returns the correct number from a valid manifest."""
+    # arrange
+    dataset = StreamedSequenceDataset(
+        data_path=gzipped_sequences_path, tokenizer=tokenizer, manifest_path=valid_manifest_path
+    )
+    expected_len = 1234
+
+    # act
+    result_len = len(dataset)
+
+    # assert
+    assert result_len == expected_len
+
+
+@pytest.mark.unit
+def test_streamed_dataset_len_raises_type_error_without_manifest(gzipped_sequences_path, tokenizer):
+    """verifies calling len() raises TypeError when no manifest is provided."""
+    # arrange
+    dataset = StreamedSequenceDataset(data_path=gzipped_sequences_path, tokenizer=tokenizer)
+
+    # act & assert
+    with pytest.raises(TypeError, match="this streamed dataset has no length"):
+        len(dataset)
+
+
+@pytest.mark.unit
+def test_streamed_dataset_len_raises_type_error_with_malformed_manifest(
+    gzipped_sequences_path, tokenizer, malformed_manifest_path
+):
+    """verifies calling len() raises TypeError when the manifest is invalid."""
+    # arrange
+    dataset = StreamedSequenceDataset(
+        data_path=gzipped_sequences_path, tokenizer=tokenizer, manifest_path=malformed_manifest_path
+    )
+
+    # act & assert
+    with pytest.raises(TypeError):
+        len(dataset)
+
+
+@pytest.mark.unit
+def test_streamed_dataset_len_raises_type_error_with_nonexistent_manifest(gzipped_sequences_path, tokenizer):
+    """verifies calling len() raises TypeError when the manifest path does not exist."""
+    # arrange
+    nonexistent_path = Path("/this/path/definitely/does/not/exist.json")
+    dataset = StreamedSequenceDataset(
+        data_path=gzipped_sequences_path, tokenizer=tokenizer, manifest_path=nonexistent_path
+    )
+
+    # act & assert
+    with pytest.raises(TypeError):
+        len(dataset)

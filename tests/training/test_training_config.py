@@ -12,6 +12,27 @@ from directmultistep.training.config import (
 
 
 @pytest.mark.unit
+def test_data_config_derives_correct_paths():
+    config = DataConfig(
+        dataset_folder="/tmp/dataset", train_file="train.sexpr.gz", val_file="val.sexpr.gz", vocab_name="v1"
+    )
+    expected_train_path = Path("/tmp/dataset/train.sexpr.gz")
+    expected_val_path = Path("/tmp/dataset/val.sexpr.gz")
+    expected_train_manifest = Path("/tmp/dataset/train-augmented.manifest.json")
+    expected_val_manifest = Path("/tmp/dataset/val.manifest.json")
+
+    train_path = config.train_path
+    val_path = config.val_path
+    train_manifest = config.train_manifest
+    val_manifest = config.val_manifest
+
+    assert train_path == expected_train_path
+    assert val_path == expected_val_path
+    assert train_manifest == expected_train_manifest
+    assert val_manifest == expected_val_manifest
+
+
+@pytest.mark.unit
 def test_train_config_derives_correct_paths():
     """
     verifies that the checkpoint_dir and metrics_dir properties
@@ -21,7 +42,9 @@ def test_train_config_derives_correct_paths():
     # afaict the nested configs don't need real values for this test.
     config = TrainConfig(
         run_name="test-run-123",
-        data=DataConfig(train_path="", val_path="", vocab_name=""),
+        data=DataConfig(
+            dataset_folder="/tmp/folder", train_file="train.sexpr.gz", val_file="val.sexpr.gz", vocab_name=""
+        ),
         model=ModelConfig(vocab_dim=53, hid_dim=128, n_layers=2, n_heads=4, ff_mult=4),
         optimizer=OptimizerConfig(),
         checkpoint=CheckpointConfig(save_dir=Path("/tmp/runs")),

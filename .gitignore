@@ -40,3 +40,6 @@ internal/
 .zed
 collectors/
 *.bak
+
+data/logbooks/**/metrics/
+data/logbooks/**/checkpoints/

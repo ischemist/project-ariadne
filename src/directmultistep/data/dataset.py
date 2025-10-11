@@ -8,7 +8,9 @@ routes for training language models.
 from __future__ import annotations
 
 import gzip
+import json
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import torch
 from torch.utils.data import Dataset, IterableDataset
@@ -52,7 +54,7 @@ def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) 
         padded_ids_T = torch.nn.functional.pad(input_ids_T, (0, pad_len), value=pad_token_id)
         padded_ids_list.append(padded_ids_T)
 
-        mask_T = torch.ones(seq_len, dtype=torch.long)
+        mask_T = torch.ones(seq_len, dtype=torch.bool)
         # Attention mask padded with 0 (standard for indicating padding)
         mask_padded_T = torch.nn.functional.pad(mask_T, (0, pad_len), value=0)
         attention_masks_list.append(mask_padded_T)
@@ -131,15 +133,35 @@ class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):
     ensuring the dataloader is never a bottleneck.
     """
 
-    def __init__(self, data_path: str, tokenizer: Tokenizer) -> None:
+    def __init__(self, data_path: Path, tokenizer: Tokenizer, manifest_path: Path | None = None) -> None:
         """
         args:
-            data_path: path to the gzipped file of pre-generated sequences.
-            tokenizer: the tokenizer to convert strings to token ids.
+            data_path: path to the gzipped file of sequences.
+            tokenizer: tokenizer to convert strings to token ids.
+            manifest_path: optional path to a manifest json file containing
+                           a 'total_sequences' key. if provided, enables `len()`.
         """
         super().__init__()
         self.data_path = data_path
         self.tokenizer = tokenizer
+
+        self.num_sequences: int | None = None
+
+        if manifest_path:
+            try:
+                with open(manifest_path) as f:
+                    manifest = json.load(f)
+                self.num_sequences = int(manifest["total_sequences"])
+            except (FileNotFoundError, KeyError, TypeError, json.JSONDecodeError):
+                # if manifest is missing, malformed, or lacks the key,
+                # we just can't provide a length. fail silently.
+                self.num_sequences = None
+
+    def __len__(self) -> int:
+        """returns the number of sequences if a valid manifest was provided."""
+        if self.num_sequences is None:
+            raise TypeError("this streamed dataset has no length. please provide a valid manifest.")
+        return self.num_sequences
 
     def __iter__(self) -> Iterator[dict[str, Tensor]]:
         """yields tokenized sequences one by one."""
