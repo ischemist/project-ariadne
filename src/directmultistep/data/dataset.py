@@ -10,7 +10,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -18,12 +18,6 @@ import torch
 from torch.utils.data import Dataset, IterableDataset, Sampler
 from tqdm import tqdm
 
-from directmultistep.data.prompt import (
-    SynthesisSpec,
-    build_training_sequence,
-    infer_spec_from_route,
-)
-from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import Tokenizer
 from directmultistep.types import Tensor
 
@@ -71,61 +65,6 @@ def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) 
     }
 
 
-class SynthesisRouteDataset(Dataset[dict[str, Tensor]]):
-    """
-    pytorch dataset for synthesis route sequences.
-
-    loads RouteNode objects and converts them into tokenized sequences
-    suitable for language model training.
-    """
-
-    def __init__(
-        self,
-        *,
-        routes: list[RouteNode],
-        tokenizer: Tokenizer,
-        spec_fn: Callable[[RouteNode], SynthesisSpec] | None = None,
-    ) -> None:
-        """
-        initialize dataset.
-
-        args:
-            routes: list of synthesis routes
-            tokenizer: tokenizer for converting sequences to token IDs
-            spec_fn: optional function to generate SynthesisSpec from RouteNode.
-                     if None, infers spec from route (target, length, SMs)
-        """
-        self.routes = routes
-        self.tokenizer = tokenizer
-
-        def default_spec_fn(route: RouteNode) -> SynthesisSpec:
-            return infer_spec_from_route(route)
-
-        self.spec_fn: Callable[[RouteNode], SynthesisSpec] = spec_fn if spec_fn is not None else default_spec_fn
-
-    def __len__(self) -> int:
-        return len(self.routes)
-
-    def __getitem__(self, idx: int) -> dict[str, Tensor]:
-        """
-        get a single training example.
-
-        returns:
-            dict with "input_ids" tensor of shape (T,)
-        """
-        route = self.routes[idx]
-
-        spec = self.spec_fn(route)
-
-        sequence_str = build_training_sequence(route, spec)
-
-        token_ids = self.tokenizer.encode(sequence_str)
-
-        input_ids_T = torch.tensor(token_ids, dtype=torch.long)
-
-        return {"input_ids": input_ids_T}
-
-
 class BucketSampler(Sampler[list[int]]):
     """
     a sampler that groups samples of similar length into batches.
@@ -152,7 +91,8 @@ class BucketSampler(Sampler[list[int]]):
 
         for bucket_boundary in self.boundaries:
             indices = self.buckets[bucket_boundary]
-            torch.randperm(len(indices)).tolist()  # shuffle indices within bucket
+            shuffled_order = torch.randperm(len(indices))
+            indices = [indices[i] for i in shuffled_order]
 
             for i in range(0, len(indices), self.batch_size):
                 self.batches.append(indices[i : i + self.batch_size])

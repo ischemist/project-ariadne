@@ -10,11 +10,8 @@ import torch
 from directmultistep.data.dataset import (
     IndexedSequenceDataset,
     StreamedSequenceDataset,
-    SynthesisRouteDataset,
     collate_synthesis_routes,
 )
-from directmultistep.data.prompt import SynthesisSpec
-from directmultistep.data.representation import RouteNode
 
 # --- fixtures for streaming dataset tests ---
 
@@ -74,83 +71,6 @@ def uncompressed_sequences_path(tmp_path: Path) -> Path:
     txt_path.write_text(raw_text, encoding="utf-8")
 
     return txt_path
-
-
-# --- tests for SynthesisRouteDataset (refactored) ---
-
-
-class TestSynthesisRouteDataset:
-    @pytest.mark.unit
-    @pytest.mark.parametrize(
-        "routes_to_use, expected_len",
-        [
-            ("no_routes", 0),
-            ("route_single_node", 1),
-            ("multiple_routes", 3),
-        ],
-        ids=["empty", "single_route", "multiple_routes"],
-    )
-    def test_synthesis_route_dataset_len(self, routes_to_use, expected_len, request):
-        """tests that the dataset reports the correct length."""
-        # arrange: dynamically get fixtures based on parameter name
-        routes_dict = {
-            "no_routes": [],
-            "route_single_node": [RouteNode.from_dict(request.getfixturevalue("route_single_node"))],
-            "multiple_routes": [
-                RouteNode.from_dict(request.getfixturevalue("route_single_node")),
-                RouteNode.from_dict(request.getfixturevalue("route_one_level")),
-                RouteNode.from_dict(request.getfixturevalue("route_multi_level")),
-            ],
-        }
-        routes = routes_dict[routes_to_use]
-        tokenizer = request.getfixturevalue("tokenizer")
-        dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-
-        # act
-        result_len = len(dataset)
-
-        # assert
-        assert result_len == expected_len
-
-    @pytest.mark.contract
-    def test_synthesis_route_dataset_getitem_produces_valid_tensor(self, tokenizer, route_one_level):
-        """verifies the structure, shape, and dtype of a single dataset item."""
-        # arrange
-        routes = [RouteNode.from_dict(route_one_level)]
-        dataset = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-        vocab_size = len(tokenizer.vocab)
-
-        # act
-        item = dataset[0]
-        input_ids_T = item["input_ids"]
-
-        # assert
-        assert isinstance(item, dict)
-        assert "input_ids" in item
-        assert input_ids_T.ndim == 1
-        assert input_ids_T.shape[0] > 0
-        assert input_ids_T.dtype == torch.long
-        assert torch.all(input_ids_T < vocab_size) and torch.all(input_ids_T >= 0)
-
-    @pytest.mark.unit
-    def test_synthesis_route_dataset_custom_spec_fn_is_used(self, tokenizer, route_single_node):
-        """ensures a custom spec_fn alters the output sequence as expected."""
-        # arrange
-        routes = [RouteNode.from_dict(route_single_node)]
-
-        def custom_spec_fn(route: RouteNode) -> SynthesisSpec:
-            # a spec so weird it could ONLY have come from this function
-            return SynthesisSpec(target="C", route_length=999)
-
-        dataset_default = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer)
-        dataset_custom = SynthesisRouteDataset(routes=routes, tokenizer=tokenizer, spec_fn=custom_spec_fn)
-
-        # act
-        item_default = dataset_default[0]
-        item_custom = dataset_custom[0]
-
-        # assert
-        assert not torch.equal(item_default["input_ids"], item_custom["input_ids"])
 
 
 class TestStreamedSequenceDataset:
