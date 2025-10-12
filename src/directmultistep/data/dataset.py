@@ -13,8 +13,10 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import numpy as np
 import torch
 from torch.utils.data import Dataset, IterableDataset, Sampler
+from tqdm import tqdm
 
 from directmultistep.data.prompt import (
     SynthesisSpec,
@@ -213,6 +215,84 @@ class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):
                 if sequence_str:
                     token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
                     yield {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
+
+
+class IndexedSequenceDataset(Dataset[dict[str, Tensor]]):
+    """
+    a map-style pytorch dataset for large text files of pre-generated sequences.
+
+    this dataset enables fast, random access to lines in a large text file
+    by building and using an index of byte offsets. this avoids loading the
+    entire file into memory while still providing the `__getitem__` and `__len__`
+    methods required by standard samplers like `BucketSampler`.
+
+    note: this dataset requires an *uncompressed* text file.
+    """
+
+    def __init__(self, data_path: Path, tokenizer: Tokenizer) -> None:
+        """
+        args:
+            data_path: path to the *uncompressed* text file of sequences.
+            tokenizer: tokenizer to convert strings to token ids.
+        """
+        super().__init__()
+        self.data_path = data_path
+        self.tokenizer = tokenizer
+
+        if self.data_path.suffix == ".gz":
+            raise ValueError(f"IndexedSequenceDataset requires an uncompressed text file, but got {data_path}")
+
+        self.index_path = self.data_path.with_suffix(".idx.npy")
+
+        if not self.index_path.exists():
+            print(f"index file not found at {self.index_path}. building index...")
+            self._build_index()
+
+        self.index: np.ndarray = np.load(self.index_path)
+
+    def _build_index(self) -> None:
+        """scans the data file once to create an index of (offset, length) pairs."""
+        index_data = []
+        with open(self.data_path, "rb") as f:
+            # get total file size for tqdm progress bar
+            total_size = f.seek(0, 2)
+            f.seek(0)
+
+            pbar = tqdm(total=total_size, unit="B", unit_scale=True, desc=f"indexing {self.data_path.name}")
+            while True:
+                offset = f.tell()
+                line = f.readline()
+                if not line:
+                    break
+                length = len(line)
+                index_data.append((offset, length))
+                pbar.update(length)
+            pbar.close()
+
+        # use uint64 for offsets to support very large files
+        self.index = np.array(index_data, dtype=np.uint64)
+        np.save(self.index_path, self.index)
+        print(f"indexing complete. saved to {self.index_path}")
+
+    def __len__(self) -> int:
+        return len(self.index)
+
+    def __getitem__(self, idx: int) -> dict[str, Tensor]:
+        """
+        retrieves a single tokenized sequence by index.
+
+        this method opens its own file handle, making it safe for
+        multi-worker data loading.
+        """
+        offset, length = self.index[idx]
+        with open(self.data_path, "rb") as f:
+            f.seek(offset)
+            line_bytes = f.read(length)
+
+        sequence_str = line_bytes.decode("utf-8").strip()
+        # assuming sequences in file do not have bos/eos tokens, as is common
+        token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
+        return {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
 
 
 if __name__ == "__main__":

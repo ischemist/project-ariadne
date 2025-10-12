@@ -4,7 +4,7 @@ set -euo pipefail
 # --- configuration ---
 # change these to match your setup
 REMOTE_USER="ubuntu"
-REMOTE_HOST="150.136.39.41"
+REMOTE_HOST="129.213.129.94"
 REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
 
 # path to the specific training data folder you want to upload

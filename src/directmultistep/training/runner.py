@@ -6,7 +6,12 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 
-from directmultistep.data.dataset import BucketSampler, StreamedSequenceDataset, collate_synthesis_routes
+from directmultistep.data.dataset import (
+    BucketSampler,
+    IndexedSequenceDataset,
+    StreamedSequenceDataset,
+    collate_synthesis_routes,
+)
 from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.model import create_model
@@ -42,8 +47,8 @@ def launch_training(config: TrainConfig) -> None:
     assert tokenizer.vocab is not None
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
 
-    train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer, manifest_path=config.data.train_manifest)
-    val_dataset = StreamedSequenceDataset(config.data.val_path, tokenizer, manifest_path=config.data.val_manifest)
+    train_dataset = IndexedSequenceDataset(config.data.train_path, tokenizer)
+    val_dataset = IndexedSequenceDataset(config.data.val_path, tokenizer)
 
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
     train_lengths = torch.load(config.data.train_path.with_suffix(".lengths"))
