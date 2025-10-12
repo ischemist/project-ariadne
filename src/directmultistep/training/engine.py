@@ -22,15 +22,21 @@ class TrainingStateTracker:
     def __init__(self) -> None:
         self.global_step = 0
         self.tokens_processed = 0
+        self.routes_processed = 0
 
     def state_dict(self) -> dict[str, int]:
         """returns the state as a dictionary."""
-        return {"global_step": self.global_step, "tokens_processed": self.tokens_processed}
+        return {
+            "global_step": self.global_step,
+            "tokens_processed": self.tokens_processed,
+            "routes_processed": self.routes_processed,
+        }
 
     def load_state_dict(self, state_dict: dict[str, int]) -> None:
         """loads the state from a dictionary."""
         self.global_step = state_dict.get("global_step", 0)
         self.tokens_processed = state_dict.get("tokens_processed", 0)
+        self.routes_processed = state_dict.get("routes_processed", 0)
 
 
 def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) -> Tensor:
@@ -116,6 +122,9 @@ def train(
                 optimizer.zero_grad()
 
             if accelerator.is_main_process:
+                routes_in_batch = len(batch["input_ids"])
+                training_state.routes_processed += routes_in_batch
+
                 tokens_in_batch = batch["attention_mask"].sum().item()
                 training_state.tokens_processed += tokens_in_batch
 
@@ -126,6 +135,7 @@ def train(
                         "train_loss": loss.item(),
                         "lr": scheduler.get_last_lr()[0],
                         "tokens_processed": training_state.tokens_processed,
+                        "routes_processed": training_state.routes_processed,
                     }
                     logger.log(logs)
                     progress_bar.set_postfix({"loss": loss.item()})
