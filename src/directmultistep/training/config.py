@@ -12,7 +12,6 @@ class DataConfig(BaseModel):
     vocab_name: str
     batch_size: int = 32
     num_workers: int = 4
-    max_length: int = 2048
 
     @property
     def train_path(self) -> Path:

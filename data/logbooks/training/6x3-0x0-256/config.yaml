@@ -10,7 +10,6 @@ data:
   vocab_name: "v2_sexp_dms"
   batch_size: 32
   num_workers: 4
-  max_length: 2048
 
 model:
   vocab_dim: 56

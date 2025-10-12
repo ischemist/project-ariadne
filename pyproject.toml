@@ -88,7 +88,7 @@ markers = [
 
 [tool.coverage.run]
 omit = [
-    "*/visualize/*.py",
+    "*/analysis/*.py",
     "*/constants/*",
     "*/__init__.py",
     "*/directmultistep/types.py",

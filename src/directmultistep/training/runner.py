@@ -45,7 +45,7 @@ def launch_training(config: TrainConfig) -> None:
     train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer, manifest_path=config.data.train_manifest)
     val_dataset = StreamedSequenceDataset(config.data.val_path, tokenizer, manifest_path=config.data.val_manifest)
 
-    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, max_length=config.data.max_length)
+    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
 
     train_loader = DataLoader(
         train_dataset,
