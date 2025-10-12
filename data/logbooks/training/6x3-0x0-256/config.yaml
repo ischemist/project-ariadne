@@ -10,6 +10,8 @@ data:
   vocab_name: "v2_sexp_dms"
   batch_size: 32
   num_workers: 4
+  bucket_boundaries:
+    [184, 216, 248, 272, 296, 328, 376, 472, 496, 528, 584, 1200]
 
 model:
   vocab_dim: 56

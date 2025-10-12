@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import gzip
 import json
+from collections import defaultdict
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import torch
-from torch.utils.data import Dataset, IterableDataset
+from torch.utils.data import Dataset, IterableDataset, Sampler
 
 from directmultistep.data.prompt import (
     SynthesisSpec,
@@ -121,6 +122,47 @@ class SynthesisRouteDataset(Dataset[dict[str, Tensor]]):
         input_ids_T = torch.tensor(token_ids, dtype=torch.long)
 
         return {"input_ids": input_ids_T}
+
+
+class BucketSampler(Sampler[list[int]]):
+    """
+    a sampler that groups samples of similar length into batches.
+    this is crucial for minimizing padding and maximizing throughput,
+    especially for compiled models and transformers.
+    """
+
+    def __init__(self, lengths: list[int] | torch.Tensor, bucket_boundaries: list[int], batch_size: int) -> None:
+        self.batch_size = batch_size
+        self.boundaries = sorted(bucket_boundaries)
+        self.buckets: dict[int, list[int]] = defaultdict(list)
+
+        for i, length in enumerate(lengths):
+            for boundary in self.boundaries:
+                if length <= boundary:
+                    self.buckets[boundary].append(i)
+                    break
+            else:
+                # if length is greater than all boundaries, put it in the largest bucket
+                self.buckets[self.boundaries[-1]].append(i)
+
+        self.num_batches = 0
+        self.batches = []
+
+        for bucket_boundary in self.boundaries:
+            indices = self.buckets[bucket_boundary]
+            torch.randperm(len(indices)).tolist()  # shuffle indices within bucket
+
+            for i in range(0, len(indices), self.batch_size):
+                self.batches.append(indices[i : i + self.batch_size])
+
+        # shuffle the order of the batches themselves
+        self.batches = [self.batches[i] for i in torch.randperm(len(self.batches)).tolist()]
+
+    def __iter__(self) -> Iterator[list[int]]:
+        return iter(self.batches)
+
+    def __len__(self) -> int:
+        return len(self.batches)
 
 
 class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):

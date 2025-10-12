@@ -6,7 +6,7 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 
-from directmultistep.data.dataset import StreamedSequenceDataset, collate_synthesis_routes
+from directmultistep.data.dataset import BucketSampler, StreamedSequenceDataset, collate_synthesis_routes
 from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.model import create_model
@@ -46,16 +46,21 @@ def launch_training(config: TrainConfig) -> None:
     val_dataset = StreamedSequenceDataset(config.data.val_path, tokenizer, manifest_path=config.data.val_manifest)
 
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+    train_lengths = torch.load(config.data.train_path.with_suffix(".lengths"))
+    val_lengths = torch.load(config.data.val_path.with_suffix(".lengths"))
+
+    train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size)
+    val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
 
     train_loader = DataLoader(
         train_dataset,
-        batch_size=config.data.batch_size,
+        batch_sampler=train_sampler,
         num_workers=config.data.num_workers,
         collate_fn=collate_fn,
     )
     val_loader = DataLoader(
         val_dataset,
-        batch_size=config.data.batch_size,
+        batch_sampler=val_sampler,
         num_workers=config.data.num_workers,
         collate_fn=collate_fn,
     )
@@ -125,6 +130,7 @@ def launch_lr_finder(config: TrainConfig) -> None:
 
     train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer, manifest_path=config.data.train_manifest)
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+
     train_loader = DataLoader(
         train_dataset,
         batch_size=config.data.batch_size,

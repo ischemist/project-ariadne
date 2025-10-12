@@ -1,0 +1,65 @@
+version: 2.0
+description: Vocabulary for paroutes dataset
+special_tokens:
+- <sos>
+- <eos>
+- <pad>
+vocab:
+  <sos>: 0
+  <eos>: 1
+  <pad>: 2
+  (: 3
+  ): 4
+  children: 5
+  leaf: 6
+  mol: 7
+  reaction: 8
+  required_sms: 9
+  route_length: 10
+  target: 11
+  '#': 12
+  +: 13
+  '-': 14
+  /: 15
+  '0': 16
+  '1': 17
+  '2': 18
+  '3': 19
+  '4': 20
+  '5': 21
+  '6': 22
+  '7': 23
+  '8': 24
+  '9': 25
+  '=': 26
+  '@': 27
+  B: 28
+  C: 29
+  F: 30
+  H: 31
+  I: 32
+  K: 33
+  L: 34
+  M: 35
+  N: 36
+  O: 37
+  P: 38
+  S: 39
+  Z: 40
+  '[': 41
+  \: 42
+  ']': 43
+  a: 44
+  c: 45
+  e: 46
+  g: 47
+  i: 48
+  l: 49
+  n: 50
+  o: 51
+  p: 52
+  r: 53
+  s: 54
+  u: 55
+metadata:
+  max_sequence_length: 1197

@@ -7,12 +7,15 @@ from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 
+import torch
+import yaml
 from tqdm import tqdm
 
-from directmultistep.data.io import stream_routes_from_sexpr
+from directmultistep.data.io import stream_routes_from_sexpr, stream_sequence_from_sexpr
 from directmultistep.data.prompt import SynthesisSpec, build_training_sequence
 from directmultistep.data.representation import PermutationStrategy, RouteNode
-from directmultistep.exceptions import ConfigurationError, FileIOError
+from directmultistep.data.tokenizer import SExpressionTokenizer
+from directmultistep.exceptions import ConfigurationError, FileIOError, VocabularyError
 from directmultistep.logging import logger
 
 
@@ -282,3 +285,113 @@ def pre_generate_evaluation_sequences(
 
     logger.info(f"generated {len(output_files)} evaluation files in {output_dir}")
     logger.info(f"wrote manifest to {manifest_path}")
+
+
+def create_vocabulary_from_sequences(
+    *,
+    train_seq_folder: Path,
+    test_seq_folder: Path,
+    output_path: str | Path,
+    version: float,
+    description: str,
+) -> None:
+    """
+    Load processed paroutes, generate training sequences with different conditioning,
+    tokenize all sequences, and create vocabulary with metadata.
+
+    Args:
+        input_files: Paths to processed paroutes files
+        output_path: Path to save vocabulary YAML file
+        version: Vocabulary version number
+        description: Description of the vocabulary
+    """
+    unique_tokens: set[str] = set()
+
+    tokenizer = SExpressionTokenizer()
+    all_seq_lens: list[int] = []
+    train_seq_lens: list[int] = []
+
+    train_files = train_seq_folder.glob("*.sexpr.gz")
+    n1_files = (test_seq_folder / "n1").glob("*.sexpr.gz")
+    n5_files = (test_seq_folder / "n5").glob("*.sexpr.gz")
+    test_files = list(n1_files) + list(n5_files)
+
+    for file_path in train_files:
+        routes = stream_sequence_from_sexpr(file_path)
+        file_lens: list[int] = []
+        for train_sexp in tqdm(routes, desc=f"Processing {Path(file_path).name}", unit="route", dynamic_ncols=True):
+            tokens = tokenizer.tokenize(train_sexp)
+            unique_tokens.update(tokens)
+            all_seq_lens.append(len(tokens))
+            train_seq_lens.append(len(tokens))
+            file_lens.append(len(tokens))
+
+        torch.save(torch.tensor(file_lens, dtype=torch.int32), file_path.with_suffix(".lengths"))
+
+    for file_path in test_files:
+        routes = stream_sequence_from_sexpr(file_path)
+        file_lens = []
+        for test_sexp in tqdm(routes, desc=f"Processing {Path(file_path).name}", unit="route", dynamic_ncols=True):
+            tokens = tokenizer.tokenize(test_sexp)
+            unique_tokens.update(tokens)
+            all_seq_lens.append(len(tokens))
+            file_lens.append(len(tokens))
+        torch.save(torch.tensor(file_lens, dtype=torch.int32), file_path.with_suffix(".lengths"))
+
+    unique_tokens.add(tokenizer.pad_token)  # training sequences are unpadded
+
+    special_tokens = [tokenizer.sos_token, tokenizer.eos_token, tokenizer.pad_token]
+
+    # Defensive check: ensure all special tokens are present
+    missing_special = [token for token in special_tokens if token not in unique_tokens]
+    if missing_special:
+        raise VocabularyError(
+            f"Special tokens missing from training sequences: {missing_special}. "
+            f"This indicates that training data does not include these required tokens."
+        )
+
+    # Defensive check: ensure all keywords are present
+    missing_keywords = [kw for kw in SExpressionTokenizer.KEYWORDS if kw not in unique_tokens]
+    if missing_keywords:
+        raise VocabularyError(
+            f"Keywords missing from training sequences: {missing_keywords}. "
+            f"This indicates that training data does not include these required tokens."
+        )
+    vocab_dict = {}
+    idx = 0
+
+    for special_token in special_tokens:
+        vocab_dict[special_token] = idx
+        idx += 1
+
+    for keyword in sorted(SExpressionTokenizer.KEYWORDS):
+        vocab_dict[keyword] = idx
+        idx += 1
+
+    for token in sorted(unique_tokens):
+        if token not in vocab_dict:
+            vocab_dict[token] = idx
+            idx += 1
+
+    max_seq_len = max(all_seq_lens)
+    vocab_config = {
+        "version": version,
+        "description": description,
+        "special_tokens": special_tokens,
+        "vocab": vocab_dict,
+        "metadata": {
+            "max_sequence_length": max_seq_len,
+        },
+    }
+
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(output_path, "w") as f:
+        yaml.dump(vocab_config, f, default_flow_style=False, sort_keys=False)
+
+    logger.info(f"Created vocabulary with {len(vocab_dict)} tokens at {output_path}")
+    logger.info(f"Max sequence length: {max_seq_len}")
+
+    torch.save(torch.tensor(train_seq_lens, dtype=torch.int32), train_seq_folder / "train-seq-lens.pt")
+    torch.save(torch.tensor(all_seq_lens, dtype=torch.int32), train_seq_folder / "all-seq-lens.pt")

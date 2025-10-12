@@ -58,5 +58,25 @@ def stream_routes_from_sexpr(file_path: str | Path) -> Generator[RouteNode]:
         raise DMSException(f"Unexpected error streaming from {file_path}") from e
 
 
+def stream_sequence_from_sexpr(file_path: str | Path) -> Generator[str]:
+    """streams RouteNode objects from a line-delimited s-expression file."""
+    file_path = Path(file_path)
+    _open = gzip.open if file_path.suffix == ".gz" else open
+
+    try:
+        with _open(file_path, "rt", encoding="utf-8") as f:
+            for line in f:
+                sexpr = line.strip()
+                if not sexpr:
+                    continue
+                yield sexpr
+    except FileNotFoundError as e:
+        raise FileIOError(f"File not found: {file_path}") from e
+    except DMSException:
+        raise
+    except Exception as e:
+        raise DMSException(f"Unexpected error streaming from {file_path}") from e
+
+
 if __name__ == "__main__":
     print(load_vocab_config("v1_dms"))

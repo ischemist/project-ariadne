@@ -1,0 +1,23 @@
+name: triage new issues
+
+# this workflow runs whenever an issue is created
+on:
+  issues:
+    types: [opened]
+
+# permissions required to add a label to an issue
+permissions:
+  issues: write
+
+jobs:
+  add-triage-label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: add the 'status/needs-triage' label
+        # the github cli is pre-installed on runners and pre-authenticated
+        # this is the most direct and idiomatic way to perform this action
+        run: gh issue edit ${{ github.event.issue.number }} --add-label "status/needs-triage"
+        env:
+          # the cli needs the github token and the repo context to work
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
