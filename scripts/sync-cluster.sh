@@ -71,7 +71,7 @@ fi
 # -z: compress file data during the transfer
 # --progress: show progress during transfer
 # --delete: delete extraneous files from dest dirs
-RSYNC_OPTS="-avz --progress --delete"
+RSYNC_OPTS="-avz --progress"
 
 # --- execute actions ---
 
