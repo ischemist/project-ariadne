@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import plotly.graph_objects as go
+from ischemist.style.plotly import Styler
 from scipy.signal import savgol_filter
 
 
@@ -72,5 +73,6 @@ def plot_lr_finder(csv_path: Path) -> go.Figure:
         xaxis_type="log",
         yaxis_type="log",
     )
+    Styler(dark_mode=True).apply_style(fig)
 
     return fig

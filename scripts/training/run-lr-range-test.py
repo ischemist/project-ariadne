@@ -1,6 +1,6 @@
 """
 usage:
-    uv run scripts/training/run-lr-range-test.py --run-folder 6x3-0x0-256
+    uv run --extra train scripts/training/run-lr-range-test.py --run-folder 6x3-0x0-256
 """
 
 import argparse
