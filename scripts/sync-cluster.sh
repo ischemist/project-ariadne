@@ -38,7 +38,7 @@ usage() {
     echo "  options:"
     echo "    -u    upload training data (${DATA_TO_UPLOAD})"
     echo "    -m    download metrics (from data/logbooks/training)"
-    echo "    -c    download checkpoints (from runs/)"
+    echo "    -c    download checkpoints (from data/logbooks/training/*/checkpoints/)"
     echo "    -h    show this help message"
     echo
     echo "  example: ./scripts/remote/sync.sh -m -c"
@@ -116,15 +116,15 @@ fi
 
 if [ "$DOWNLOAD_CHECKPOINTS" = true ]; then
     echo -e "${CYAN}--- downloading checkpoints ---${NC}"
-    REMOTE_CKPT_SRC="${REMOTE_PROJECT_ROOT}/runs/"
-    LOCAL_CKPT_DEST="${PROJECT_ROOT}/runs/"
+    REMOTE_CKPT_SRC="${REMOTE_PROJECT_ROOT}/data/logbooks/training/"
+    LOCAL_CKPT_DEST="${PROJECT_ROOT}/data/logbooks/training/"
 
     echo "remote source: ${REMOTE_SSH}:${REMOTE_CKPT_SRC}"
-    echo "local dest:    ./runs/"
+    echo "local dest:    ./data/logbooks/training/"
 
     mkdir -p "$LOCAL_CKPT_DEST"
 
-    rsync ${RSYNC_OPTS} "${REMOTE_SSH}:${REMOTE_CKPT_SRC}" "${LOCAL_CKPT_DEST}"
+    rsync ${RSYNC_OPTS} --include="*/" --include="checkpoints/**" --exclude="*" "${REMOTE_SSH}:${REMOTE_CKPT_SRC}" "${LOCAL_CKPT_DEST}"
     echo -e "${GREEN}checkpoints download complete.${NC}"
     echo
 fi

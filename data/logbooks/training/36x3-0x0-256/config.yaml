@@ -25,7 +25,7 @@ model:
   n_experts: 0
 
 optimizer:
-  lr: 0.0003
+  lr: 0.0002
   warmup_steps: 40000
   decay_steps: 500000
   decay_factor: 0.1
