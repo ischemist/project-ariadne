@@ -51,8 +51,10 @@ def launch_training(config: TrainConfig) -> None:
     val_dataset = IndexedSequenceDataset(config.data.val_path, tokenizer)
 
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
-    train_lengths = torch.load(config.data.train_path.with_suffix(".lengths"))
-    val_lengths = torch.load(config.data.val_path.with_suffix(".lengths"))
+    # train_lengths = torch.load(config.data.train_path.with_suffix(".sexpr.lengths"))
+    # val_lengths = torch.load(config.data.val_path.with_suffix(".sexpr.lengths"))
+    train_lengths = [len(train_dataset[i]["input_ids"]) for i in range(len(train_dataset))]
+    val_lengths = [len(val_dataset[i]["input_ids"]) for i in range(len(val_dataset))]
 
     train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size)
     val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
