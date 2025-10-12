@@ -25,7 +25,7 @@ from directmultistep.data.tokenizer import Tokenizer
 from directmultistep.types import Tensor
 
 
-def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) -> dict[str, Tensor]:
+def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int, max_length: int) -> dict[str, Tensor]:
     """
     collate function for batching variable-length sequences.
 
@@ -34,28 +34,32 @@ def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) 
     args:
         batch: list of dicts from dataset __getitem__
         pad_token_id: ID of the pad token for padding
+        max_length: the fixed length to pad/truncate all sequences to.
 
     returns:
         dict with:
         - "input_ids": tensor of shape (B, T) padded with pad_token_id
         - "attention_mask": tensor of shape (B, T) with 1s for real tokens, 0s for padding
     """
-    input_ids_list = [item["input_ids"] for item in batch]
-
-    max_len = max(ids.size(0) for ids in input_ids_list)
-
     padded_ids_list = []
     attention_masks_list = []
 
-    for input_ids_T in input_ids_list:
-        seq_len = input_ids_T.size(0)
-        pad_len = max_len - seq_len
+    for item in batch:
+        input_ids_T = item["input_ids"]
 
+        # 1. truncate if necessary
+        if input_ids_T.size(0) > max_length:
+            input_ids_T = input_ids_T[:max_length]
+
+        seq_len = input_ids_T.size(0)
+        pad_len = max_length - seq_len
+
+        # 2. pad to max_length
         padded_ids_T = torch.nn.functional.pad(input_ids_T, (0, pad_len), value=pad_token_id)
         padded_ids_list.append(padded_ids_T)
 
+        # 3. create attention mask
         mask_T = torch.ones(seq_len, dtype=torch.bool)
-        # Attention mask padded with 0 (standard for indicating padding)
         mask_padded_T = torch.nn.functional.pad(mask_T, (0, pad_len), value=0)
         attention_masks_list.append(mask_padded_T)
 
