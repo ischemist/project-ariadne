@@ -69,12 +69,14 @@ def launch_training(config: TrainConfig) -> None:
         batch_sampler=train_sampler,
         num_workers=config.data.num_workers,
         collate_fn=collate_fn,
+        pin_memory=True,
     )
     val_loader = DataLoader(
         val_dataset,
         batch_sampler=val_sampler,
         num_workers=config.data.num_workers,
         collate_fn=collate_fn,
+        pin_memory=True,
     )
 
     # 4. build model, optimizer, and scheduler

@@ -9,7 +9,9 @@ data:
   val_file: "val-target-only.sexpr"
   vocab_name: "v2_sexp_dms"
   batch_size: 32
-  num_workers: 4
+  num_workers: 22
+  bucket_boundaries:
+    [184, 216, 248, 272, 296, 328, 376, 472, 496, 528, 584, 1200]
 
 model:
   vocab_dim: 56
@@ -24,8 +26,8 @@ model:
 
 optimizer:
   lr: 0.0003
-  warmup_steps: 2000
-  decay_steps: 100000
+  warmup_steps: 40000
+  decay_steps: 500000
   decay_factor: 0.1
   weight_decay: 0.01
   grad_clip: 1.0
