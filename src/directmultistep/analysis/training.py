@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 
 import plotly.graph_objects as go
-from ischemist.style.colors import blue_4
+from ischemist.style.colors import blue_4, qualitative_light
 from ischemist.style.plotly import Styler
 
 
@@ -50,6 +50,119 @@ def plot_lr_finder(csv_path: Path) -> go.Figure:
         yaxis_type="log",
         margin=dict(l=50, r=50, t=50, b=50),
     )
+    Styler(dark_mode=True).apply_style(fig)
+
+    return fig
+
+
+def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figure:
+    """
+    finds all training runs in a metrics directory and plots their loss curves.
+    """
+    from plotly.subplots import make_subplots
+
+    fig = make_subplots(rows=2, cols=1, subplot_titles=("Loss", "Learning Rate"), vertical_spacing=0.12)
+
+    for run_name, metrics_dir in zip(run_names, metrics_dirs, strict=True):
+        # 1. Arrange: find all log files and initialize the figure
+        log_files = sorted(list(metrics_dir.glob("iter_*.csv")))
+        if not log_files:
+            raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {metrics_dir}")
+
+        # 2. Act: iterate through each run and plot its data
+        for i, log_file in enumerate(log_files):
+            train_routes: list[int] = []
+            train_losses: list[float] = []
+            val_routes: list[int] = []
+            val_losses: list[float] = []
+            lr_routes: list[int] = []
+            lrs: list[float] = []
+
+            with open(log_file, newline="") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    try:
+                        routes_processed = int(row["routes_processed"])
+                        # check for non-empty train_loss
+                        if row.get("train_loss") and row["train_loss"]:
+                            train_losses.append(float(row["train_loss"]))
+                            train_routes.append(routes_processed)
+                        # check for non-empty val_loss
+                        if row.get("val_loss") and row["val_loss"]:
+                            val_losses.append(float(row["val_loss"]))
+                            val_routes.append(routes_processed)
+                        # check for non-empty lr
+                        if row.get("lr") and row["lr"]:
+                            lrs.append(float(row["lr"]))
+                            lr_routes.append(routes_processed)
+                    except (ValueError, KeyError, TypeError):
+                        continue  # skip malformed or incomplete rows
+
+            # select a color for this run, cycling through the palette
+            color = qualitative_light[i % len(qualitative_light)].hex_code
+
+            # add training loss trace (semi-transparent) to first subplot
+            if train_routes:
+                fig.add_trace(
+                    go.Scatter(
+                        x=train_routes,
+                        y=train_losses,
+                        mode="lines",
+                        name=run_name,
+                        marker=dict(color=color, opacity=0.5, size=5),
+                        legendgroup=f"run {i}",
+                    ),
+                    row=1,
+                    col=1,
+                )
+
+            # add validation loss trace (opaque, distinct marker) to first subplot
+            if val_routes:
+                fig.add_trace(
+                    go.Scatter(
+                        x=val_routes,
+                        y=val_losses,
+                        mode="lines+markers",
+                        name=run_name,
+                        marker=dict(color=color, size=8, symbol="star"),
+                        legendgroup=f"run {i}",
+                        showlegend=False,
+                    ),
+                    row=1,
+                    col=1,
+                )
+
+            # add learning rate trace to second subplot
+            if lr_routes:
+                fig.add_trace(
+                    go.Scatter(
+                        x=lr_routes,
+                        y=lrs,
+                        mode="lines",
+                        name=run_name,
+                        marker=dict(color=color, size=5),
+                        legendgroup=f"run {i}",
+                        showlegend=False,
+                    ),
+                    row=2,
+                    col=1,
+                )
+
+    # 3. Assert (style): update layout and apply style
+    fig.update_layout(
+        margin=dict(l=50, r=50, t=50, b=50),
+    )
+
+    # Update y-axis for loss subplot (log scale)
+    fig.update_yaxes(title_text="Loss (log scale)", type="log", row=1, col=1)
+
+    # Update y-axis for learning rate subplot (linear scale)
+    fig.update_yaxes(title_text="Learning Rate", row=2, col=1)
+
+    # Update x-axis titles
+    fig.update_xaxes(title_text="Routes Processed", row=1, col=1)
+    fig.update_xaxes(title_text="Routes Processed", row=2, col=1)
+
     Styler(dark_mode=True).apply_style(fig)
 
     return fig

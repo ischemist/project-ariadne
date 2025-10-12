@@ -4,7 +4,7 @@ max_epochs: 100
 log_every_n_steps: 100
 
 data:
-  dataset_folder: "data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/"
+  dataset_folder: "/global/cfs/cdirs/m410/morgunov/project-ariadne/data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/"
   train_file: "train-augmented.sexpr"
   val_file: "val-target-only.sexpr"
   vocab_name: "v2_sexp_dms"
@@ -33,7 +33,7 @@ optimizer:
   grad_clip: 1.0
 
 checkpoint:
-  save_dir: "data/logbooks/training/"
+  save_dir: "/global/cfs/cdirs/m410/morgunov/project-ariadne/data/logbooks/training/"
   save_every_n_steps: 20000
   save_every_n_epochs: 1
   keep_last_n: -1
