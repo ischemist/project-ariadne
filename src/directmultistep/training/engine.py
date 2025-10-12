@@ -1,8 +1,11 @@
+import itertools
+import math
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from accelerate import Accelerator
-from torch.optim import Optimizer
+from torch.optim import AdamW, Optimizer
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 from tqdm import tqdm
@@ -157,3 +160,80 @@ def train(
         # if we were terminated by max_steps, we must also break the outer loop
         if terminated_by_max_steps:
             break
+
+
+def find_lr(
+    config: TrainConfig,
+    accelerator: Accelerator,
+    model: torch.nn.Module,
+    train_loader: DataLoader[dict[str, Tensor]],
+    pad_token_id: int,
+) -> None:
+    """runs a learning rate range test."""
+    assert config.lr_finder is not None, "lr_finder config must be provided"
+    lr_config = config.lr_finder
+
+    # 1. setup for the test
+    model.train()
+    optimizer = AdamW(model.parameters(), lr=lr_config.start_lr)
+
+    # exponential learning rate scheduler
+    gamma = (lr_config.end_lr / lr_config.start_lr) ** (1 / lr_config.num_steps)
+    scheduler = LambdaLR(optimizer, lr_lambda=lambda step: gamma**step)
+
+    model, optimizer, scheduler, train_loader = accelerator.prepare(model, optimizer, scheduler, train_loader)
+    logger = CSVLogger(log_dir=config.metrics_dir)
+    logger.log_file = config.metrics_dir / "lr_finder_results.csv"  # force a specific file
+
+    # 2. the loop
+    losses = []
+    smoothed_loss = 0.0
+    best_loss = float("inf")
+    step = 0
+
+    # use itertools.cycle to run for exactly num_steps, even if dataset is smaller/larger
+    data_iterator = itertools.cycle(train_loader)
+
+    progress_bar = tqdm(
+        range(lr_config.num_steps),
+        disable=not accelerator.is_local_main_process,
+        desc="finding learning rate",
+        dynamic_ncols=True,
+    )
+
+    for step in progress_bar:
+        batch = next(data_iterator)
+
+        loss = train_step(model, batch, pad_token_id)
+        accelerator.backward(loss)
+        optimizer.step()
+        scheduler.step()
+        optimizer.zero_grad()
+
+        # loss smoothing and logging
+        current_loss = loss.item()
+        if step == 0:
+            smoothed_loss = current_loss
+        else:
+            smoothed_loss = lr_config.smoothing_beta * smoothed_loss + (1 - lr_config.smoothing_beta) * current_loss
+
+        # de-bias the smoothed loss
+        corrected_loss = smoothed_loss / (1 - lr_config.smoothing_beta ** (step + 1))
+
+        if accelerator.is_main_process:
+            current_lr = scheduler.get_last_lr()[0]
+            losses.append(corrected_loss)
+
+            logs = {"step": step, "lr": current_lr, "smoothed_loss": corrected_loss}
+            logger.log(logs)
+            progress_bar.set_postfix({"lr": f"{current_lr:.2e}", "loss": f"{corrected_loss:.4f}"})
+
+            if corrected_loss < best_loss:
+                best_loss = corrected_loss
+
+            # stop if loss explodes
+            if corrected_loss > 4 * best_loss or math.isnan(corrected_loss):
+                accelerator.print(f"loss exploded at step {step}. stopping.")
+                break
+
+    accelerator.print("lr range test complete. results saved to lr_finder_results.csv")

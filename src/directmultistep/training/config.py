@@ -48,6 +48,15 @@ class CheckpointConfig(BaseModel):
     resume_from: str | None = None
 
 
+class LRFinderConfig(BaseModel):
+    """configuration for the learning rate range test."""
+
+    start_lr: float = 1e-7
+    end_lr: float = 1.0
+    num_steps: int = 100
+    smoothing_beta: float = 0.98  # for ema smoothing of the loss
+
+
 class TrainConfig(BaseModel):
     run_name: str
     seed: int = 42
@@ -58,6 +67,7 @@ class TrainConfig(BaseModel):
     model: ModelConfig
     optimizer: OptimizerConfig
     checkpoint: CheckpointConfig
+    lr_finder: LRFinderConfig | None = None
 
     @property
     def checkpoint_dir(self) -> Path:

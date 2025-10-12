@@ -42,8 +42,10 @@ dev = [
 
 [project.optional-dependencies]
 viz = [
+    "ischemist>=0.1.0",
     "kaleido>=1.1.0",
     "plotly>=6.3.1",
+    "scipy>=1.16.2",
 ]
 train = [
     "accelerate>=1.10.1",
@@ -86,7 +88,7 @@ markers = [
 
 [tool.coverage.run]
 omit = [
-    "*/visualize/*.py",
+    "*/analysis/*.py",
     "*/constants/*",
     "*/__init__.py",
     "*/directmultistep/types.py",

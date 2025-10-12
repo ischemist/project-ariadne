@@ -1,5 +1,6 @@
 """
 Usage:
+    uv run accelerate launch scripts/training/run-train.py --run-folder 6x3-0x0-256
     uv run scripts/training/run-train.py --run-folder 6x3-0x0-256
 """
 

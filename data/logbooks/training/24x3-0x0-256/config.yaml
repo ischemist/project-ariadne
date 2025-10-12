@@ -1,0 +1,43 @@
+run_name: "24x3-0x0-256"
+seed: 42
+max_epochs: 10
+log_every_n_steps: 100
+
+data:
+  dataset_folder: "data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/"
+  train_file: "train-augmented.sexpr.gz"
+  val_file: "val-target-only.sexpr.gz"
+  vocab_name: "v2_sexp_dms"
+  batch_size: 32
+  num_workers: 4
+
+model:
+  vocab_dim: 56
+  hid_dim: 256
+  n_layers: 24
+  n_heads: 8
+  ff_mult: 3
+  ff_activation: "gelu"
+  dropout: 0.1
+  attn_bias: false
+  n_experts: 0
+
+optimizer:
+  lr: 0.0003
+  warmup_steps: 2000
+  decay_steps: 100000
+  decay_factor: 0.1
+  weight_decay: 0.01
+  grad_clip: 1.0
+
+checkpoint:
+  save_dir: "data/logbooks/training/"
+  save_every_n_steps: 20
+  save_every_n_epochs: 1
+  keep_last_n: 10
+
+lr_finder:
+  start_lr: 1e-7
+  end_lr: 1e-1
+  num_steps: 1000
+  smoothing_beta: 0.98

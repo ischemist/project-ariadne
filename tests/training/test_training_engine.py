@@ -1,5 +1,6 @@
-# tests/test_training_engine.py
 import csv
+import math
+from unittest.mock import patch
 
 import pytest
 import torch
@@ -13,10 +14,11 @@ from directmultistep.model.config import ModelConfig
 from directmultistep.training.config import (
     CheckpointConfig,
     DataConfig,
+    LRFinderConfig,
     OptimizerConfig,
     TrainConfig,
 )
-from directmultistep.training.engine import TrainingStateTracker, train
+from directmultistep.training.engine import TrainingStateTracker, find_lr, train
 from directmultistep.training.logging import CSVLogger
 
 # mark all tests in this file as 'integration'
@@ -352,3 +354,96 @@ def test_train_engine_runs_evaluation_and_epoch_checkpointing(toy_training_compo
     assert last_log["val_loss"] is not None and last_log["val_loss"] != ""
     val_loss = float(last_log["val_loss"])
     assert isinstance(val_loss, float), "logged val_loss could not be cast to float"
+
+
+@pytest.mark.contract
+def test_find_lr_runs_and_logs_exponentially(toy_training_components):
+    """verifies the find_lr function runs, logs to a csv, and uses an exponential scheduler."""
+    # 1. arrange
+    components = toy_training_components
+    config = components["config"]
+    config.lr_finder = LRFinderConfig(start_lr=1e-5, end_lr=1e-2, num_steps=10)
+
+    accelerator = Accelerator(cpu=True)
+    model, train_loader = accelerator.prepare(components["model"], components["train_loader"])
+
+    # 2. act
+    find_lr(
+        config=config,
+        accelerator=accelerator,
+        model=model,
+        train_loader=train_loader,
+        pad_token_id=components["pad_token_id"],
+    )
+
+    # 3. assert
+    log_file = config.metrics_dir / "lr_finder_results.csv"
+    assert log_file.exists(), "lr finder did not create its log file"
+
+    with open(log_file) as f:
+        rows = list(csv.DictReader(f))
+
+    assert len(rows) == config.lr_finder.num_steps
+    assert set(rows[0].keys()) == {"step", "lr", "smoothed_loss"}
+
+    lrs = [float(row["lr"]) for row in rows]
+
+    # fix: the logged lr at step `i` is the rate for optimizer step `i+1`.
+    # so the series of logged rates starts after one step and ends at the target end_lr.
+    gamma = (config.lr_finder.end_lr / config.lr_finder.start_lr) ** (1 / config.lr_finder.num_steps)
+
+    # the first logged lr (at step 0 in the loop) is for the *next* optimizer step
+    assert lrs[0] == pytest.approx(config.lr_finder.start_lr * gamma)
+
+    # the final logged lr (at step num_steps-1) is start_lr * gamma**num_steps
+    assert lrs[-1] == pytest.approx(config.lr_finder.end_lr, rel=1e-5)
+
+    assert all(lrs[i] < lrs[i + 1] for i in range(len(lrs) - 1)), "lr did not increase monotonically"
+
+
+@pytest.mark.contract
+def test_find_lr_stops_when_loss_explodes(toy_training_components):
+    """verifies the find_lr function terminates early if the loss becomes nan."""
+    # 1. arrange
+    components = toy_training_components
+    config = components["config"]
+    # use a large number of steps so the test would time out if not for the early exit
+    config.lr_finder = LRFinderConfig(start_lr=1e-5, end_lr=1.0, num_steps=50)
+
+    accelerator = Accelerator(cpu=True)
+    model, train_loader = accelerator.prepare(components["model"], components["train_loader"])
+
+    # patch the training step to return NaN after a few iterations
+    original_train_step = "directmultistep.training.engine.train_step"
+    with patch(original_train_step) as mock_train_step:
+        # fix: the mocked tensors need requires_grad=True to be used in backward()
+        mock_train_step.side_effect = [
+            torch.tensor(10.0, requires_grad=True),
+            torch.tensor(9.0, requires_grad=True),
+            torch.tensor(8.0, requires_grad=True),
+            torch.tensor(float("nan"), requires_grad=True),
+        ]
+
+        # 2. act
+        find_lr(
+            config=config,
+            accelerator=accelerator,
+            model=model,
+            train_loader=train_loader,
+            pad_token_id=components["pad_token_id"],
+        )
+
+    # 3. assert
+    log_file = config.metrics_dir / "lr_finder_results.csv"
+    assert log_file.exists()
+
+    with open(log_file) as f:
+        rows = list(csv.DictReader(f))
+
+    # it should run for 4 steps (0, 1, 2, 3), log the nan loss for step 3, then break
+    assert len(rows) == 4, "did not terminate early when loss exploded"
+    assert mock_train_step.call_count == 4
+
+    # check that the last logged loss is indeed not a number
+    last_loss = float(rows[-1]["smoothed_loss"])
+    assert math.isnan(last_loss), "the exploding (nan) loss was not logged correctly"

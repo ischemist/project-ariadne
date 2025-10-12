@@ -11,7 +11,7 @@ from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.model import create_model
 from directmultistep.training.config import TrainConfig
-from directmultistep.training.engine import TrainingStateTracker, train
+from directmultistep.training.engine import TrainingStateTracker, find_lr, train
 from directmultistep.training.logging import CSVLogger
 from directmultistep.training.utils import find_latest_checkpoint, warmup_and_cosine_decay
 
@@ -101,4 +101,45 @@ def launch_training(config: TrainConfig) -> None:
         pad_token_id=pad_token_id,
         logger=logger,
         training_state=training_state,
+    )
+
+
+def launch_lr_finder(config: TrainConfig) -> None:
+    """sets up and launches the lr range test."""
+    if config.lr_finder is None:
+        raise ValueError("TrainConfig must have an 'lr_finder' section to run the lr finder.")
+
+    # 1. setup accelerator and seed
+    accelerator = Accelerator()
+    torch.manual_seed(config.seed)
+
+    # 2. setup logging dir
+    if accelerator.is_main_process:
+        config.metrics_dir.mkdir(parents=True, exist_ok=True)
+
+    # 3. load tokenizer and data
+    tokenizer = SExpressionTokenizer()
+    tokenizer.set_vocab(load_vocab_config(config.data.vocab_name))
+    assert tokenizer.vocab is not None
+    pad_token_id = tokenizer.vocab[tokenizer.pad_token]
+
+    train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer, manifest_path=config.data.train_manifest)
+    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+    train_loader = DataLoader(
+        train_dataset,
+        batch_size=config.data.batch_size,
+        num_workers=config.data.num_workers,
+        collate_fn=collate_fn,
+    )
+
+    # 4. build model
+    model = create_model(config.model)
+
+    # 5. launch lr finder engine
+    find_lr(
+        config=config,
+        accelerator=accelerator,
+        model=model,
+        train_loader=train_loader,
+        pad_token_id=pad_token_id,
     )
