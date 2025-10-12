@@ -44,3 +44,4 @@ collectors/
 data/logbooks/**/metrics/
 data/logbooks/**/checkpoints/
 data/logbooks/**/plots/
+data/analysis/plots/*.html

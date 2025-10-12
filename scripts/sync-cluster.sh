@@ -3,9 +3,14 @@ set -euo pipefail
 
 # --- configuration ---
 # change these to match your setup
-REMOTE_USER="ubuntu"
-REMOTE_HOST="129.213.129.94"
-REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
+# REMOTE_USER="ubuntu"
+# REMOTE_HOST="129.213.129.94"
+# REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
+# REMOTE_SSH="${REMOTE_USER}@${REMOTE_HOST}"
+#
+
+REMOTE_PROJECT_ROOT="/global/cfs/cdirs/m410/morgunov/project-ariadne"
+REMOTE_SSH="nersc"
 
 # path to the specific training data folder you want to upload
 # note: this is the full path from the project root.
@@ -29,7 +34,7 @@ fi
 
 cd "$PROJECT_ROOT"
 
-REMOTE_SSH="${REMOTE_USER}@${REMOTE_HOST}"
+
 
 usage() {
     echo "usage: $0 [-u] [-m] [-c]"
