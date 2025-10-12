@@ -16,27 +16,18 @@ def test_data_config_derives_correct_paths():
     # arrange: added bucket_boundaries to satisfy the model
     config = DataConfig(
         dataset_folder="/tmp/dataset",
-        train_file="train.sexpr.gz",
+        train_file="train.sexpr",
         val_file="val.sexpr.gz",
         vocab_name="v1",
         bucket_boundaries=[100, 200, 300],
     )
-    expected_train_path = Path("/tmp/dataset/train.sexpr.gz")
-    expected_val_path = Path("/tmp/dataset/val.sexpr.gz")
-    expected_train_manifest = Path("/tmp/dataset/train-augmented.manifest.json")
-    expected_val_manifest = Path("/tmp/dataset/val.manifest.json")
 
-    # act
-    train_path = config.train_path
-    val_path = config.val_path
-    train_manifest = config.train_manifest
-    val_manifest = config.val_manifest
-
-    # assert
-    assert train_path == expected_train_path
-    assert val_path == expected_val_path
-    assert train_manifest == expected_train_manifest
-    assert val_manifest == expected_val_manifest
+    # act & assert
+    assert config.train_path == Path("/tmp/dataset/train.sexpr")
+    assert config.train_file_gz == Path("/tmp/dataset/train.sexpr.gz")
+    assert config.val_path == Path("/tmp/dataset/val.sexpr.gz")
+    assert config.train_manifest == Path("/tmp/dataset/train-augmented.manifest.json")
+    assert config.val_manifest == Path("/tmp/dataset/val.manifest.json")
 
 
 @pytest.mark.unit

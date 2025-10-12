@@ -143,7 +143,9 @@ def launch_lr_finder(config: TrainConfig) -> None:
     assert tokenizer.vocab is not None
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
 
-    train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer, manifest_path=config.data.train_manifest)
+    train_dataset = StreamedSequenceDataset(
+        config.data.train_file_gz, tokenizer, manifest_path=config.data.train_manifest
+    )
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
 
     train_loader = DataLoader(
