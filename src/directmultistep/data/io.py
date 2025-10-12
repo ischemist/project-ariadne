@@ -72,8 +72,6 @@ def stream_sequence_from_sexpr(file_path: str | Path) -> Generator[str]:
                 yield sexpr
     except FileNotFoundError as e:
         raise FileIOError(f"File not found: {file_path}") from e
-    except DMSException:
-        raise
     except Exception as e:
         raise DMSException(f"Unexpected error streaming from {file_path}") from e
 

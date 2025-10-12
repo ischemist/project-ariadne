@@ -376,7 +376,7 @@ def create_vocabulary_from_sequences(
             vocab_dict[token] = idx
             idx += 1
 
-    max_seq_len = max(all_seq_lens)
+    max_seq_len = max(all_seq_lens) if all_seq_lens else 0
     vocab_config = {
         "version": version,
         "description": description,

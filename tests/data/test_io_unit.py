@@ -5,7 +5,12 @@ from unittest.mock import mock_open, patch
 import pytest
 
 from directmultistep.configs import VocabConfig
-from directmultistep.data.io import load_routes_from_sexpr, load_vocab_config, stream_routes_from_sexpr
+from directmultistep.data.io import (
+    load_routes_from_sexpr,
+    load_vocab_config,
+    stream_routes_from_sexpr,
+    stream_sequence_from_sexpr,
+)
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import ConfigurationError, DMSException, FileIOError
 
@@ -137,6 +142,18 @@ class TestStreamRoutesFromSexpr:
         # 3. assert
         assert len(routes) == 2
 
+    def test_handles_empty_and_whitespace_lines(self, tmp_path: Path, valid_sexpr):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        content = f"{valid_sexpr}\n\n   \n{valid_sexpr}\n"
+        p.write_text(content)
+
+        # 2. act
+        routes = list(stream_routes_from_sexpr(p))
+
+        # 3. assert
+        assert len(routes) == 2
+
     def test_handles_empty_file(self, tmp_path: Path):
         # 1. arrange
         p = tmp_path / "empty.sexpr.gz"
@@ -169,6 +186,18 @@ class TestStreamRoutesFromSexpr:
         with pytest.raises(DMSException, match="Failed to parse route on line 1"):
             next(stream)
 
+    def test_raises_dms_exception_on_unexpected_error(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        p.touch()
+        m = mock_open()
+        m.return_value.__iter__.side_effect = RuntimeError("something broke")
+
+        # 2. act & 3. assert
+        with patch("builtins.open", m):  # noqa: SIM117
+            with pytest.raises(DMSException, match=f"Unexpected error streaming from {p}"):
+                list(stream_routes_from_sexpr(p))
+
 
 @pytest.mark.unit
 class TestLoadRoutesFromSexpr:
@@ -186,3 +215,74 @@ class TestLoadRoutesFromSexpr:
         # 3. assert
         assert isinstance(routes, list)
         assert len(routes) == 3
+
+
+@pytest.mark.unit
+class TestStreamSequenceFromSexpr:
+    def test_streams_from_gzipped_file(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr.gz"
+        content = "line one\nline two\n"
+        with gzip.open(p, "wt") as f:
+            f.write(content)
+
+        # 2. act
+        sequences = list(stream_sequence_from_sexpr(p))
+
+        # 3. assert
+        assert sequences == ["line one", "line two"]
+
+    def test_streams_from_uncompressed_file(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        content = "line one\nline two"
+        p.write_text(content)
+
+        # 2. act
+        sequences = list(stream_sequence_from_sexpr(p))
+
+        # 3. assert
+        assert sequences == ["line one", "line two"]
+
+    def test_handles_empty_and_whitespace_lines(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        content = "line one\n\n  \nline two\n"
+        p.write_text(content)
+
+        # 2. act
+        sequences = list(stream_sequence_from_sexpr(p))
+
+        # 3. assert
+        assert sequences == ["line one", "line two"]
+
+    def test_handles_empty_file(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "empty.sexpr"
+        p.touch()
+
+        # 2. act
+        sequences = list(stream_sequence_from_sexpr(p))
+
+        # 3. assert
+        assert len(sequences) == 0
+
+    def test_raises_on_missing_file(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "nonexistent.sexpr.gz"
+
+        # 2. act & 3. assert
+        with pytest.raises(FileIOError, match="File not found"):
+            list(stream_sequence_from_sexpr(p))
+
+    def test_raises_dms_exception_on_unexpected_error(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        p.touch()
+        m = mock_open()
+        m.return_value.__iter__.side_effect = RuntimeError("something broke")
+
+        # 2. act & 3. assert
+        with patch("builtins.open", m):  # noqa: SIM117
+            with pytest.raises(DMSException, match=f"Unexpected error streaming from {p}"):
+                list(stream_sequence_from_sexpr(p))

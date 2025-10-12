@@ -2,15 +2,23 @@ import gzip
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
+import torch
+import yaml
 
 from directmultistep.data.curation.utils import (
     _calculate_file_sha256,
+    align_to_multiple,
+    choose_bucket_boundaries,
+    create_bucket_boundaries,
     create_train_val_split,
+    create_vocabulary_from_sequences,
     exclude_routes,
     pre_generate_evaluation_sequences,
     pre_generate_training_sequences,
 )
+from directmultistep.exceptions import VocabularyError
 
 
 # using a simple mock that has equality and hashing based on a single attribute
@@ -333,3 +341,232 @@ class TestPreGenerateEvaluationSequences:
         manifest_files_info = {item["filename"]: item["sequence_count"] for item in manifest["files"]}
         expected_files_info = {fname: len(input_routes) for fname in expected_filenames}
         assert manifest_files_info == expected_files_info
+
+
+@pytest.mark.unit
+class TestBucketing:
+    @pytest.mark.parametrize(
+        ("n", "m", "expected"),
+        [
+            (16, 8, 16),
+            (17, 8, 24),
+            (23, 8, 24),
+            (24, 8, 24),
+            (0, 8, 0),
+            (15, 8, 16),
+            (15, 16, 16),
+            (17, 16, 32),
+        ],
+    )
+    def test_align_to_multiple(self, n, m, expected):
+        # 1. Arrange is done by parametrize
+        # 2. Act
+        result = align_to_multiple(n, m)
+        # 3. Assert
+        assert result == expected
+
+    def test_align_to_multiple_default_m(self):
+        # 1. Arrange
+        n = 15
+        expected = 16  # default m is 8
+
+        # 2. Act
+        result = align_to_multiple(n)
+
+        # 3. Assert
+        assert result == expected
+
+    def test_choose_bucket_boundaries_basic(self):
+        # 1. Arrange
+        lengths = np.array([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], dtype=np.int32)
+        num_buckets = 4
+        # with n=10, method='higher', indices are ceil(q * (n-1))
+        # ceil(0.25*9)=3 (val 40), ceil(0.5*9)=5 (val 60), ceil(0.75*9)=7 (val 80)
+        expected_boundaries = [10, 40, 60, 80, 100]
+
+        # 2. Act
+        result = choose_bucket_boundaries(lengths, num_buckets)
+
+        # 3. Assert
+        assert result == expected_boundaries
+
+    def test_choose_bucket_boundaries_handles_duplicates_in_boundaries(self):
+        # 1. Arrange
+        # ensures `np.unique` correctly de-duplicates boundaries
+        lengths = np.array([10, 20, 30, 40, 50, 50, 50, 50, 90, 100], dtype=np.int32)
+        num_buckets = 2
+        # quantiles are [0, 0.5, 1.0].
+        # ceil(0.5 * 9) = 5. index 5 is value 50.
+        expected_boundaries = [10, 50, 100]
+
+        # 2. Act
+        result = choose_bucket_boundaries(lengths, num_buckets)
+
+        # 3. Assert
+        assert result == expected_boundaries
+
+    def test_choose_bucket_boundaries_empty_input(self):
+        # 1. Arrange
+        lengths = np.array([], dtype=np.int32)
+        num_buckets = 5
+
+        # 2. Act
+        result = choose_bucket_boundaries(lengths, num_buckets)
+
+        # 3. Assert
+        assert result == []
+
+    def test_create_bucket_boundaries_integration(self, tmp_path: Path):
+        # 1. Arrange
+        lengths_file = tmp_path / "lengths.pt"
+        lengths_np = np.arange(1, 101, dtype=np.int32)  # lengths from 1 to 100
+        torch.save(torch.from_numpy(lengths_np), lengths_file)
+
+        # calculation:
+        # tail_split_percentile=90.0 -> tail_start_length = 90
+        # head_lengths = np.arange(1, 90) -> n=89
+        # tail_lengths = np.arange(90, 101) -> n=11
+        # head_boundaries (3 buckets): quantiles at ceil(88/3)=30, ceil(176/3)=59 -> values are [1, 31, 60, 89]
+        # tail_boundaries (2 buckets): quantile at ceil(10/2)=5 -> values are [90, 95, 100]
+        # combined = [1, 31, 60, 89, 90, 95, 100]
+        # aligned = [8, 32, 64, 96, 96, 96, 104]
+        # final = [8, 32, 64, 96, 104]
+        expected_final_boundaries = [8, 32, 64, 96, 104]
+
+        # 2. Act
+        result = create_bucket_boundaries(
+            lengths_file=lengths_file,
+            tail_split_percentile=90.0,
+            num_head_buckets=3,
+            num_tail_buckets=2,
+        )
+
+        # 3. Assert
+        assert result == expected_final_boundaries
+
+
+@pytest.mark.unit
+class TestCreateVocabularyFromSequences:
+    """tests for create_vocabulary_from_sequences."""
+
+    def create_dummy_seq_file(self, path: Path, sequences: list[str]):
+        """helper to write a gzipped file with line-delimited sequences."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(path, "wt", encoding="utf-8") as f:
+            for seq in sequences:
+                f.write(seq + "\n")
+
+    def test_creates_vocabulary_and_metadata_correctly(self, tmp_path: Path, mocker):
+        # 1. Arrange
+        # --- setup mocks and paths ---
+        mock_torch_save = mocker.patch("torch.save")
+        train_dir = tmp_path / "train"
+        test_dir = tmp_path / "test"
+        output_path = tmp_path / "vocab.yaml"
+
+        # --- create dummy files with CORRECTED special tokens ---
+        self.create_dummy_seq_file(
+            train_dir / "train1.sexpr.gz",
+            [
+                "<sos> (target CO) (route_length 1) (required_sms O) (reaction (mol CO) (children (leaf C) (leaf O))) <eos>",  # 6 tokens
+                "<sos> (target O) <eos>",  # 4 tokens
+            ],
+        )
+        self.create_dummy_seq_file(test_dir / "n1" / "test_n1.sexpr.gz", ["<sos> (target N) <eos>"])  # 4 tokens
+        self.create_dummy_seq_file(test_dir / "n5" / "test_n5.sexpr.gz", ["<sos> (target S) (mol S) <eos>"])  # 6 tokens
+
+        # 2. Act
+        create_vocabulary_from_sequences(
+            train_seq_folder=train_dir,
+            test_seq_folder=test_dir,
+            output_path=output_path,
+            version=1.2,
+            description="test vocab",
+        )
+
+        # 3. Assert
+        # -- vocab file content
+        assert output_path.exists()
+        with output_path.open("r") as f:
+            vocab_data = yaml.safe_load(f)
+
+        assert vocab_data["version"] == 1.2
+        assert vocab_data["description"] == "test vocab"
+        assert vocab_data["metadata"]["max_sequence_length"] == 34
+
+        vocab = vocab_data["vocab"]
+        expected_tokens = {
+            "<sos>",
+            "<eos>",
+            "<pad>",
+            "(",
+            "children",
+            "leaf",
+            "mol",
+            "reaction",
+            "required_sms",
+            "route_length",
+            "target",
+            ")",
+            "C",
+            "O",
+            "N",
+            "S",
+            "1",
+        }
+        assert set(vocab.keys()) == expected_tokens
+        # check a few key indices based on the defined sorting order
+        assert vocab["<sos>"] == 0 and vocab["<pad>"] == 2 and vocab["children"] == 5 and vocab["C"] == 13
+
+        saved_calls = {c.args[1]: c.args[0] for c in mock_torch_save.call_args_list}
+
+        all_lens_tensor = saved_calls[train_dir / "all-seq-lens.pt"]
+        assert sorted(all_lens_tensor.tolist()) == sorted([6, 6, 10, 34])
+
+    def test_raises_error_on_missing_special_token(self, tmp_path: Path):
+        # 1. Arrange
+        train_dir = tmp_path / "train"
+        self.create_dummy_seq_file(train_dir / "train.sexpr.gz", ["(target C) <eos>"])
+
+        # 2. Act & 3. Assert
+        with pytest.raises(VocabularyError, match="Special tokens missing.*'<sos>'"):
+            create_vocabulary_from_sequences(
+                train_seq_folder=train_dir,
+                test_seq_folder=tmp_path / "test",
+                output_path=tmp_path / "vocab.yaml",
+                version=1.0,
+                description="test",
+            )
+
+    def test_raises_error_on_missing_keyword(self, tmp_path: Path):
+        # 1. Arrange
+        train_dir = tmp_path / "train"
+        self.create_dummy_seq_file(train_dir / "train.sexpr.gz", ["<sos> C O <eos>"])
+
+        # 2. Act & 3. Assert
+        with pytest.raises(VocabularyError, match="Keywords missing from training sequences"):
+            create_vocabulary_from_sequences(
+                train_seq_folder=train_dir,
+                test_seq_folder=tmp_path / "test",
+                output_path=tmp_path / "vocab.yaml",
+                version=1.0,
+                description="test",
+            )
+
+    def test_raises_error_on_empty_input(self, tmp_path: Path):
+        # 1. Arrange
+        train_dir = tmp_path / "train"
+        test_dir = tmp_path / "test"
+        self.create_dummy_seq_file(train_dir / "empty.sexpr.gz", [])
+        (test_dir / "n1").mkdir(parents=True, exist_ok=True)
+        output_path = tmp_path / "vocab.yaml"
+
+        # 2. Act & 3. Assert
+        with pytest.raises(VocabularyError, match="Special tokens missing.*'<sos>', '<eos>'"):
+            create_vocabulary_from_sequences(
+                train_seq_folder=train_dir,
+                test_seq_folder=test_dir,
+                output_path=output_path,
+                version=1.0,
+                description="empty test",
+            )
