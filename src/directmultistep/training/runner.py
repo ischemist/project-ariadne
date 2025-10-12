@@ -59,6 +59,7 @@ def launch_training(config: TrainConfig) -> None:
     # train_lengths = [len(train_dataset[i]["input_ids"]) for i in range(len(train_dataset))]
     # val_lengths = [len(val_dataset[i]["input_ids"]) for i in range(len(val_dataset))]
 
+    torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
     train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size)
     val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
 
