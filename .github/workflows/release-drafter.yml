@@ -1,4 +1,4 @@
-name: Release Drafter
+name: Label PR & Draft Release
 
 on:
   push:
@@ -7,9 +7,6 @@ on:
       - master
   pull_request:
     types: [opened, reopened, synchronize]
-    branches:
-      - main
-      - master
   workflow_dispatch:
 
 permissions:
@@ -32,30 +29,24 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           conventional-commits: |
             conventional-commits:
-              - type: 'breaking_change'
-                nouns: ['BREAKING CHANGE', 'BREAKING', 'MAJOR']
-                labels: ['breaking-change']
               - type: 'feat'
                 nouns: ['FEATURE', 'Feature', 'feature', 'FEAT', 'Feat', 'feat']
-                labels: ['new-feature']
+                labels: ['type/feature']
               - type: 'fix'
                 nouns: ['FIX', 'Fix', 'fix', 'FIXED', 'Fixed', 'fixed']
-                labels: ['bugfix']
-              - type: 'enhance'
-                nouns: ['ENHANCE', 'Enhance', 'enhance', 'IMPROVEMENT', 'improvement']
-                labels: ['enhancement']
+                labels: ['type/bug']
               - type: 'refactor'
-                nouns: ['REFACTOR', 'Refactor', 'refactor']
-                labels: ['refactor']
+                nouns: ['REFACTOR', 'Refactor', 'refactor', 'ref', 'REF']
+                labels: ['type/refactor']
               - type: 'perf'
                 nouns: ['PERF', 'Perf', 'perf', 'PERFORMANCE', 'Performance', 'performance']
-                labels: ['performance']
+                labels: ['scope/performance']
               - type: 'docs'
                 nouns: ['DOCS', 'Docs', 'docs', 'DOC', 'Doc', 'doc']
-                labels: ['documentation']
+                labels: ['type/docs']
               - type: 'tests'
                 nouns: ['TESTS', 'Tests', 'tests']
-                labels: ['tests']
+                labels: ['scope/testing']
           maintain-labels-not-matched: false
           apply-changes: true
 

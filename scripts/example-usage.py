@@ -195,3 +195,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    # route ="<sos> (target O=C(Nn1cnnc1)c1cnc(-c2ccccc2)nc1) (reaction (mol O=C(Nn1cnnc1)c1cnc(-c2ccccc2)nc1) (children (leaf (mol Nn1cnnc1)) (reaction (mol O=C(O)c1cnc(-c2ccccc2)nc1) (children (leaf (mol COC(=O)c1cnc(-c2ccccc2)nc1)))))) <eos>"
+    # obj = RouteNode.from_s_expr(route.replace("<sos>", "").replace("<eos>", ""))
+    # print(obj)

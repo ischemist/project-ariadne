@@ -3,29 +3,24 @@ tag-template: "v$RESOLVED_VERSION"
 include-pre-releases: true
 prerelease: true
 categories:
-  - title: "🚨 Breaking changes"
-    labels:
-      - "breaking-change"
   - title: "✨ New features"
     labels:
-      - "new-feature"
+      - "type/feature"
   - title: "🐛 Bug fixes"
     labels:
-      - "bugfix"
-  - title: "🚀 Enhancements"
+      - "type/bug"
+  - title: "🚀 Performance"
     labels:
-      - "enhancement"
-      - "refactor"
-      - "performance"
-  - title: "🧰 Maintenance"
+      - "scope/performance"
+  - title: "🛠️ Maintenance & Internal Improvements"
     labels:
-      - "tests"
-      - "maintenance"
-      - "ci"
-      - "update-known-checksums"
+      - "type/refactor"
+      - "type/chore"
+      - "scope/ci-cd"
+      - "scope/testing"
   - title: "📚 Documentation"
     labels:
-      - "documentation"
+      - "type/docs"
   - title: "⬆️ Dependency updates"
     labels:
       - "dependencies"
@@ -34,17 +29,13 @@ change-title-escapes: '\<*_&' # You can add # and @ to disable mentions, and add
 version-resolver:
   major:
     labels:
-      - "major"
       - "breaking-change"
   minor:
     labels:
-      - "minor"
-      - "new-feature"
-      - "enhancement"
+      - "type/feature"
   patch:
     labels:
-      - "patch"
-      - "bugfix"
+      - "type/bug"
       - "default-version-update"
   default: patch
 template: |

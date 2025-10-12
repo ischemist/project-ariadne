@@ -6,9 +6,15 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 
-from directmultistep.data.dataset import StreamedSequenceDataset, collate_synthesis_routes
+from directmultistep.data.dataset import (
+    BucketSampler,
+    IndexedSequenceDataset,
+    StreamedSequenceDataset,
+    collate_synthesis_routes,
+)
 from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
+from directmultistep.logging import logger as cli_logger
 from directmultistep.model import create_model
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.engine import TrainingStateTracker, find_lr, train
@@ -42,22 +48,35 @@ def launch_training(config: TrainConfig) -> None:
     assert tokenizer.vocab is not None
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
 
-    train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer, manifest_path=config.data.train_manifest)
-    val_dataset = StreamedSequenceDataset(config.data.val_path, tokenizer, manifest_path=config.data.val_manifest)
+    cli_logger.info("Finished setting up utils")
+
+    train_dataset = IndexedSequenceDataset(config.data.train_path, tokenizer)
+    val_dataset = IndexedSequenceDataset(config.data.val_path, tokenizer)
 
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+    train_lengths = torch.load(config.data.train_path.with_suffix(".sexpr.lengths"))
+    val_lengths = torch.load(config.data.val_path.with_suffix(".sexpr.lengths"))
+    # train_lengths = [len(train_dataset[i]["input_ids"]) for i in range(len(train_dataset))]
+    # val_lengths = [len(val_dataset[i]["input_ids"]) for i in range(len(val_dataset))]
 
+    torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
+    train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size)
+    val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
+
+    cli_logger.info("Loaded training and validation datasets")
     train_loader = DataLoader(
         train_dataset,
-        batch_size=config.data.batch_size,
+        batch_sampler=train_sampler,
         num_workers=config.data.num_workers,
         collate_fn=collate_fn,
+        pin_memory=True,
     )
     val_loader = DataLoader(
         val_dataset,
-        batch_size=config.data.batch_size,
+        batch_sampler=val_sampler,
         num_workers=config.data.num_workers,
         collate_fn=collate_fn,
+        pin_memory=True,
     )
 
     # 4. build model, optimizer, and scheduler
@@ -80,6 +99,7 @@ def launch_training(config: TrainConfig) -> None:
     model, optimizer, scheduler, train_loader, val_loader = accelerator.prepare(
         model, optimizer, scheduler, train_loader, val_loader
     )
+    cli_logger.info("Executed accelerator preparation")
 
     # 6. load checkpoint if available
     latest_checkpoint = find_latest_checkpoint(config.checkpoint_dir)
@@ -123,8 +143,11 @@ def launch_lr_finder(config: TrainConfig) -> None:
     assert tokenizer.vocab is not None
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
 
-    train_dataset = StreamedSequenceDataset(config.data.train_path, tokenizer, manifest_path=config.data.train_manifest)
+    train_dataset = StreamedSequenceDataset(
+        config.data.train_file_gz, tokenizer, manifest_path=config.data.train_manifest
+    )
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+
     train_loader = DataLoader(
         train_dataset,
         batch_size=config.data.batch_size,

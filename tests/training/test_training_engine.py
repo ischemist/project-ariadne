@@ -1,5 +1,7 @@
+# <tests/training/test_training_engine.py>
 import csv
 import math
+from functools import partial
 from unittest.mock import patch
 
 import pytest
@@ -10,6 +12,7 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader, Dataset
 
+from directmultistep.data.dataset import BucketSampler, collate_synthesis_routes
 from directmultistep.model.config import ModelConfig
 from directmultistep.training.config import (
     CheckpointConfig,
@@ -28,18 +31,29 @@ pytestmark = pytest.mark.integration
 # ---- test components ----
 
 
-class ToyDataset(Dataset):
-    """a dataset that always returns the same sequence."""
+class RepeatingPatternToyDataset(Dataset[dict[str, torch.Tensor]]):
+    """
+    a dataset that returns sequences of a repeating, learnable pattern.
+    this is a deterministic dataset with variable lengths, perfect for testing
+    if the training loop can actually learn something.
+    """
 
-    def __init__(self, num_samples: int = 128, seq_len: int = 5):
-        self.data = torch.arange(seq_len, dtype=torch.long)
+    def __init__(self, num_samples: int = 128, max_len: int = 15, vocab_size: int = 10):
         self.num_samples = num_samples
+        self.sequences: list[dict[str, torch.Tensor]] = []
+        pattern = torch.tensor([5, 6, 7], dtype=torch.long)
+        assert vocab_size > pattern.max()
 
-    def __len__(self):
+        for i in range(num_samples):
+            seq_len = (i % max_len) + 1
+            full_pattern = pattern.repeat((seq_len + len(pattern) - 1) // len(pattern))
+            self.sequences.append({"input_ids": full_pattern[:seq_len]})
+
+    def __len__(self) -> int:
         return self.num_samples
 
-    def __getitem__(self, idx):
-        return self.data
+    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
+        return self.sequences[idx]
 
 
 class ToyModel(nn.Module):
@@ -54,12 +68,6 @@ class ToyModel(nn.Module):
         return self.head(self.embedding(input_ids_BL))
 
 
-def toy_collate_fn(batch):
-    """simple collate for the toy dataset."""
-    stacked = torch.stack(batch)
-    return {"input_ids": stacked, "attention_mask": torch.ones_like(stacked)}
-
-
 # ---- fixtures ----
 
 
@@ -71,8 +79,15 @@ def toy_config(tmp_path) -> TrainConfig:
         run_name="test_run",
         log_every_n_steps=1,
         max_epochs=100,  # set high, we control execution with max_steps
-        data=DataConfig(dataset_folder=".", train_file="", val_file="", vocab_name=""),
-        model=ModelConfig(vocab_dim=10, hid_dim=8, n_layers=1, n_heads=1, ff_mult=2),
+        data=DataConfig(
+            dataset_folder=".",
+            train_file="",
+            val_file="",
+            vocab_name="",
+            batch_size=4,
+            bucket_boundaries=[5, 10, 15],  # boundaries for toy dataset
+        ),
+        model=ModelConfig(vocab_dim=100, hid_dim=8, n_layers=1, n_heads=1, ff_mult=2),
         optimizer=OptimizerConfig(grad_clip=1.0, lr=1e-2),
         checkpoint=CheckpointConfig(save_dir=run_dir, save_every_n_steps=None),
     )
@@ -84,9 +99,17 @@ def toy_training_components(toy_config):
     torch.manual_seed(42)
 
     # data
-    dataset = ToyDataset()
-    train_loader = DataLoader(dataset, batch_size=4, collate_fn=toy_collate_fn)
-    val_loader = DataLoader(dataset, batch_size=4, collate_fn=toy_collate_fn)
+    pad_token_id = 99  # arbitrary pad token outside of vocab
+    dataset = RepeatingPatternToyDataset(vocab_size=toy_config.model.vocab_dim, max_len=15)
+
+    # create samplers and dataloaders that mirror the real training setup
+    lengths = [len(seq["input_ids"]) for seq in dataset]
+    train_sampler = BucketSampler(lengths, toy_config.data.bucket_boundaries, toy_config.data.batch_size)
+    val_sampler = BucketSampler(lengths, toy_config.data.bucket_boundaries, toy_config.data.batch_size)
+    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+
+    train_loader = DataLoader(dataset, batch_sampler=train_sampler, collate_fn=collate_fn, num_workers=0)
+    val_loader = DataLoader(dataset, batch_sampler=val_sampler, collate_fn=collate_fn, num_workers=0)
 
     # model and training objects
     model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
@@ -94,7 +117,6 @@ def toy_training_components(toy_config):
     scheduler = LambdaLR(optimizer, lr_lambda=lambda step: 1.0)  # constant lr
     logger = CSVLogger(log_dir=toy_config.metrics_dir)
     training_state = TrainingStateTracker()
-    pad_token_id = -1
 
     return {
         "config": toy_config,
@@ -127,7 +149,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
     )
 
     # 2. act
-    # run for just a few steps to see an effect
+    # with a learnable task, we should see a clear trend in fewer steps.
     train(
         config=config,
         accelerator=accelerator,
@@ -139,7 +161,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
         pad_token_id=components["pad_token_id"],
         logger=components["logger"],
         training_state=components["training_state"],
-        max_steps=10,
+        max_steps=20,  # reduced from the flaky 30
     )
 
     # 3. assert
@@ -150,10 +172,15 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
         reader = csv.DictReader(f)
         rows = [row for row in reader if row.get("train_loss")]
 
-    assert len(rows) > 5
+    assert len(rows) > 15
     initial_loss = float(rows[0]["train_loss"])
     final_loss = float(rows[-1]["train_loss"])
-    assert final_loss < initial_loss * 0.9, "loss did not decrease"
+
+    # now that the task is learnable, we can use a stronger assertion.
+    # the loss should drop significantly.
+    assert final_loss < initial_loss * 0.6, (
+        f"loss did not decrease substantially: initial={initial_loss}, final={final_loss}"
+    )
 
 
 def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):

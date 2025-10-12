@@ -9,18 +9,15 @@ from __future__ import annotations
 
 import gzip
 import json
-from collections.abc import Callable, Iterator
+from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 
+import numpy as np
 import torch
-from torch.utils.data import Dataset, IterableDataset
+from torch.utils.data import Dataset, IterableDataset, Sampler
+from tqdm import tqdm
 
-from directmultistep.data.prompt import (
-    SynthesisSpec,
-    build_training_sequence,
-    infer_spec_from_route,
-)
-from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import Tokenizer
 from directmultistep.types import Tensor
 
@@ -68,59 +65,46 @@ def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) 
     }
 
 
-class SynthesisRouteDataset(Dataset[dict[str, Tensor]]):
+class BucketSampler(Sampler[list[int]]):
     """
-    pytorch dataset for synthesis route sequences.
-
-    loads RouteNode objects and converts them into tokenized sequences
-    suitable for language model training.
+    a sampler that groups samples of similar length into batches.
+    this is crucial for minimizing padding and maximizing throughput,
+    especially for compiled models and transformers.
     """
 
-    def __init__(
-        self,
-        *,
-        routes: list[RouteNode],
-        tokenizer: Tokenizer,
-        spec_fn: Callable[[RouteNode], SynthesisSpec] | None = None,
-    ) -> None:
-        """
-        initialize dataset.
+    def __init__(self, lengths: list[int] | torch.Tensor, bucket_boundaries: list[int], batch_size: int) -> None:
+        self.batch_size = batch_size
+        self.boundaries = sorted(bucket_boundaries)
+        self.buckets: dict[int, list[int]] = defaultdict(list)
 
-        args:
-            routes: list of synthesis routes
-            tokenizer: tokenizer for converting sequences to token IDs
-            spec_fn: optional function to generate SynthesisSpec from RouteNode.
-                     if None, infers spec from route (target, length, SMs)
-        """
-        self.routes = routes
-        self.tokenizer = tokenizer
+        for i, length in enumerate(lengths):
+            for boundary in self.boundaries:
+                if length <= boundary:
+                    self.buckets[boundary].append(i)
+                    break
+            else:
+                # if length is greater than all boundaries, put it in the largest bucket
+                self.buckets[self.boundaries[-1]].append(i)
 
-        def default_spec_fn(route: RouteNode) -> SynthesisSpec:
-            return infer_spec_from_route(route)
+        self.num_batches = 0
+        self.batches = []
 
-        self.spec_fn: Callable[[RouteNode], SynthesisSpec] = spec_fn if spec_fn is not None else default_spec_fn
+        for bucket_boundary in self.boundaries:
+            indices = self.buckets[bucket_boundary]
+            shuffled_order = torch.randperm(len(indices))
+            indices = [indices[i] for i in shuffled_order]
+
+            for i in range(0, len(indices), self.batch_size):
+                self.batches.append(indices[i : i + self.batch_size])
+
+        # shuffle the order of the batches themselves
+        self.batches = [self.batches[i] for i in torch.randperm(len(self.batches)).tolist()]
+
+    def __iter__(self) -> Iterator[list[int]]:
+        return iter(self.batches)
 
     def __len__(self) -> int:
-        return len(self.routes)
-
-    def __getitem__(self, idx: int) -> dict[str, Tensor]:
-        """
-        get a single training example.
-
-        returns:
-            dict with "input_ids" tensor of shape (T,)
-        """
-        route = self.routes[idx]
-
-        spec = self.spec_fn(route)
-
-        sequence_str = build_training_sequence(route, spec)
-
-        token_ids = self.tokenizer.encode(sequence_str)
-
-        input_ids_T = torch.tensor(token_ids, dtype=torch.long)
-
-        return {"input_ids": input_ids_T}
+        return len(self.batches)
 
 
 class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):
@@ -171,6 +155,84 @@ class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):
                 if sequence_str:
                     token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
                     yield {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
+
+
+class IndexedSequenceDataset(Dataset[dict[str, Tensor]]):
+    """
+    a map-style pytorch dataset for large text files of pre-generated sequences.
+
+    this dataset enables fast, random access to lines in a large text file
+    by building and using an index of byte offsets. this avoids loading the
+    entire file into memory while still providing the `__getitem__` and `__len__`
+    methods required by standard samplers like `BucketSampler`.
+
+    note: this dataset requires an *uncompressed* text file.
+    """
+
+    def __init__(self, data_path: Path, tokenizer: Tokenizer) -> None:
+        """
+        args:
+            data_path: path to the *uncompressed* text file of sequences.
+            tokenizer: tokenizer to convert strings to token ids.
+        """
+        super().__init__()
+        self.data_path = data_path
+        self.tokenizer = tokenizer
+
+        if self.data_path.suffix == ".gz":
+            raise ValueError(f"IndexedSequenceDataset requires an uncompressed text file, but got {data_path}")
+
+        self.index_path = self.data_path.with_suffix(".idx.npy")
+
+        if not self.index_path.exists():
+            print(f"index file not found at {self.index_path}. building index...")
+            self._build_index()
+
+        self.index: np.ndarray = np.load(self.index_path)
+
+    def _build_index(self) -> None:
+        """scans the data file once to create an index of (offset, length) pairs."""
+        index_data = []
+        with open(self.data_path, "rb") as f:
+            # get total file size for tqdm progress bar
+            total_size = f.seek(0, 2)
+            f.seek(0)
+
+            pbar = tqdm(total=total_size, unit="B", unit_scale=True, desc=f"indexing {self.data_path.name}")
+            while True:
+                offset = f.tell()
+                line = f.readline()
+                if not line:
+                    break
+                length = len(line)
+                index_data.append((offset, length))
+                pbar.update(length)
+            pbar.close()
+
+        # use uint64 for offsets to support very large files
+        self.index = np.array(index_data, dtype=np.uint64)
+        np.save(self.index_path, self.index)
+        print(f"indexing complete. saved to {self.index_path}")
+
+    def __len__(self) -> int:
+        return len(self.index)
+
+    def __getitem__(self, idx: int) -> dict[str, Tensor]:
+        """
+        retrieves a single tokenized sequence by index.
+
+        this method opens its own file handle, making it safe for
+        multi-worker data loading.
+        """
+        offset, length = self.index[idx]
+        with open(self.data_path, "rb") as f:
+            f.seek(offset)
+            line_bytes = f.read(length)
+
+        sequence_str = line_bytes.decode("utf-8").strip()
+        # assuming sequences in file do not have bos/eos tokens, as is common
+        token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
+        return {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
 
 
 if __name__ == "__main__":

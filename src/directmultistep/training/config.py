@@ -13,9 +13,15 @@ class DataConfig(BaseModel):
     batch_size: int = 32
     num_workers: int = 4
 
+    bucket_boundaries: list[int]
+
     @property
     def train_path(self) -> Path:
         return Path(self.dataset_folder) / self.train_file
+
+    @property
+    def train_file_gz(self) -> Path:
+        return Path(self.dataset_folder) / (self.train_file + ".gz")
 
     @property
     def val_path(self) -> Path:
