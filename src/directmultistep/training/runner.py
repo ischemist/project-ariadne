@@ -14,6 +14,7 @@ from directmultistep.data.dataset import (
 )
 from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
+from directmultistep.logging import logger as cli_logger
 from directmultistep.model import create_model
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.engine import TrainingStateTracker, find_lr, train
@@ -47,6 +48,8 @@ def launch_training(config: TrainConfig) -> None:
     assert tokenizer.vocab is not None
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
 
+    cli_logger.info("Finished setting up utils")
+
     train_dataset = IndexedSequenceDataset(config.data.train_path, tokenizer)
     val_dataset = IndexedSequenceDataset(config.data.val_path, tokenizer)
 
@@ -59,6 +62,7 @@ def launch_training(config: TrainConfig) -> None:
     train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size)
     val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
 
+    cli_logger.info("Loaded training and validation datasets")
     train_loader = DataLoader(
         train_dataset,
         batch_sampler=train_sampler,
@@ -92,6 +96,7 @@ def launch_training(config: TrainConfig) -> None:
     model, optimizer, scheduler, train_loader, val_loader = accelerator.prepare(
         model, optimizer, scheduler, train_loader, val_loader
     )
+    cli_logger.info("Executed accelerator preparation")
 
     # 6. load checkpoint if available
     latest_checkpoint = find_latest_checkpoint(config.checkpoint_dir)
