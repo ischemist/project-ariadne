@@ -2,7 +2,7 @@ run_name: "6x3-0x0-256"
 seed: 42
 max_steps: 10000000
 log_every_n_steps: 50
-val_every_n_steps: 100
+val_every_n_steps: 10000
 
 data:
   dataset_folder: "/home/ubuntu/project-ariadne/data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/"
@@ -39,7 +39,7 @@ optimizer:
 
 checkpoint:
   save_dir: "/home/ubuntu/project-ariadne/data/logbooks/training/"
-  save_every_n_steps: 100
+  save_every_n_steps: 10000
   keep_last_n: -1
 
 lr_finder:
