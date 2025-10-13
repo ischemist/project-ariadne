@@ -12,9 +12,11 @@ class ModelConfig(BaseModel):
     n_layers: int = Field(..., gt=0)
     n_heads: int = Field(..., gt=0)
     ff_mult: int = Field(..., gt=0)
+    context_window: int = Field(2048, gt=0)
     ff_activation: Literal["gelu", "relu"] = "gelu"
     dropout: float = Field(default=0.1, ge=0.0, le=1.0)
     attn_bias: bool = False
+    use_abs_pos: bool = False
 
     # moe-specific (optional)
     n_experts: int = Field(default=0, ge=0)

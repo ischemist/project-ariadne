@@ -126,6 +126,24 @@ def test_decoder_raises_on_invalid_activation(decoder_config: dict):
         _ = Decoder(**bad_config)
 
 
+@pytest.mark.contract
+@pytest.mark.parametrize("use_abs_pos", [True, False])
+def test_decoder_instantiation_abs_pos_toggle(decoder_config: dict, use_abs_pos: bool):
+    # 1. arrange
+    config = decoder_config.copy()
+    config["use_abs_pos"] = use_abs_pos
+
+    # 2. act
+    model = Decoder(**config)
+
+    # 3. assert
+    if use_abs_pos:
+        assert isinstance(model.pos_embedding, nn.Embedding)
+        assert model.pos_embedding.num_embeddings == config["context_window"]
+    else:
+        assert not hasattr(model, "pos_embedding")
+
+
 # --- regression tests ---
 
 

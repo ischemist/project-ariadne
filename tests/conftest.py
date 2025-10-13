@@ -95,6 +95,8 @@ def decoder_config() -> dict:
         "ff_activation": "gelu",
         "dropout": 0.0,
         "attn_bias": False,
+        "context_window": 2048,
+        "use_abs_pos": False,
     }
 
 

@@ -106,9 +106,14 @@ class Decoder(nn.Module):
         n_experts: int = 0,
         top_k: int = 0,
         capacity_factor: float = 1.25,
+        use_abs_pos: bool = False,
+        context_window: int = 2048,
     ):
         super().__init__()
         self.tok_embedding = nn.Embedding(vocab_dim, hid_dim)
+        self.use_abs_pos = use_abs_pos
+        if self.use_abs_pos:
+            self.pos_embedding = nn.Embedding(context_window, hid_dim)
         self.dropout = nn.Dropout(dropout)
         self.scale = torch.sqrt(torch.FloatTensor([hid_dim]))
 
@@ -163,7 +168,11 @@ class Decoder(nn.Module):
         attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
 
         tok_emb_BLD = self.tok_embedding(input_ids_BL) * self.scale.to(device)
-        x_BLD = self.dropout(tok_emb_BLD)
+        if self.use_abs_pos:
+            pos_emb_BLD = self.pos_embedding(torch.arange(L, device=device).unsqueeze(0).expand(B, -1))
+            x_BLD = self.dropout(tok_emb_BLD + pos_emb_BLD)
+        else:
+            x_BLD = self.dropout(tok_emb_BLD)
 
         for layer in self.layers:
             x_BLD = layer(x_BLD, attn_mask_B1LL)
