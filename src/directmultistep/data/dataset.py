@@ -84,6 +84,7 @@ class BucketSampler(Sampler[list[int]]):
         self.batch_size = batch_size
         self.boundaries = sorted(bucket_boundaries)
         self.drop_last = drop_last
+        self.seed = seed
         self.generator = torch.Generator().manual_seed(seed)
         self.epoch = 0
 
@@ -115,7 +116,7 @@ class BucketSampler(Sampler[list[int]]):
     def __iter__(self) -> Iterator[list[int]]:
         # shuffle the batches for the new epoch
         # seeding the generator with the epoch makes the shuffle reproducible
-        self.generator.manual_seed(self.epoch)
+        self.generator.manual_seed(self.seed + self.epoch)
         shuffle_order = torch.randperm(len(self.unshuffled_batches), generator=self.generator).tolist()
         self.shuffled_batches = [self.unshuffled_batches[i] for i in shuffle_order]
 

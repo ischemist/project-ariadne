@@ -8,6 +8,7 @@ import pytest
 import torch
 
 from directmultistep.data.dataset import (
+    BucketSampler,
     IndexedSequenceDataset,
     StreamedSequenceDataset,
     collate_synthesis_routes,
@@ -324,3 +325,114 @@ class TestIndexedSequenceDataset:
         assert input_ids_T.ndim == 1
         assert input_ids_T.shape[0] > 0
         assert input_ids_T.dtype == torch.long
+
+
+@pytest.fixture
+def sampler_config() -> dict:
+    """provides a standard configuration for sampler tests."""
+    return {
+        "lengths": [10, 100, 12, 105, 50, 55, 200, 20],  # 8 items
+        "bucket_boundaries": [20, 100, 250],
+        "batch_size": 2,
+        "seed": 42,
+    }
+
+
+class TestBucketSampler:
+    @pytest.mark.unit
+    def test_sampler_initialization_and_bucketing(self, sampler_config):
+        """verifies that items are correctly assigned to buckets and batches are formed."""
+        # 1. arrange
+        # based on config:
+        # bucket 20: [10, 12, 20] -> 2 batches (one with size 1)
+        # bucket 100: [100, 50, 55] -> 2 batches (one with size 1)
+        # bucket 250: [105, 200] -> 1 batch
+        # total items: 8. batch_size: 2.
+        # expected batches with drop_last=False: ceil(3/2) + ceil(3/2) + ceil(2/2) = 2 + 2 + 1 = 5
+        # expected batches with drop_last=True: floor(3/2) + floor(3/2) + floor(2/2) = 1 + 1 + 1 = 3
+
+        # 2. act
+        sampler_no_drop = BucketSampler(**sampler_config, drop_last=False)
+        sampler_drop = BucketSampler(**sampler_config, drop_last=True)
+
+        # 3. assert
+        assert len(sampler_no_drop) == 5
+        assert len(sampler_drop) == 3
+
+        # check that batches from drop=False contain all 8 unique indices
+        all_indices = {idx for batch in sampler_no_drop.unshuffled_batches for idx in batch}
+        assert all_indices == set(range(8))
+
+    @pytest.mark.unit
+    def test_sampler_is_reproducible_with_seed(self, sampler_config):
+        """verifies that two samplers with the same seed produce the exact same batch order."""
+        # 1. arrange: two samplers with identical configuration
+        sampler1 = BucketSampler(**sampler_config)
+        sampler2 = BucketSampler(**sampler_config)
+
+        # 2. act: get the sequence of batches from both
+        batches1 = list(sampler1)
+        batches2 = list(sampler2)
+
+        # 3. assert
+        assert batches1 == batches2, "samplers with the same seed should be identical"
+
+        # arrange: a third sampler with a different seed
+        new_config = sampler_config.copy()
+        new_config["seed"] = 13370
+        sampler3 = BucketSampler(**new_config)
+        # act: get its batches
+        batches3 = list(sampler3)
+        # assert
+        assert batches1 != batches3, "samplers with different seeds should differ"
+
+    @pytest.mark.unit
+    def test_sampler_shuffles_between_epochs(self, sampler_config):
+        """verifies that the order of batches is different in consecutive epochs."""
+        # 1. arrange
+        sampler = BucketSampler(**sampler_config)
+
+        # 2. act
+        epoch1_batches = list(sampler)  # this triggers the first __iter__ call
+        epoch2_batches = list(sampler)  # this triggers the second __iter__ call
+
+        # 3. assert
+        assert len(epoch1_batches) == len(epoch2_batches)
+        assert epoch1_batches != epoch2_batches, "batch order should be shuffled between epochs"
+        # check that the *content* is the same, just in a different order
+        assert sorted([tuple(sorted(b)) for b in epoch1_batches]) == sorted([tuple(sorted(b)) for b in epoch2_batches])
+
+    @pytest.mark.unit
+    def test_sampler_state_dict_resumes_correctly(self, sampler_config):
+        """
+        the MOST important test: verifies that loading state correctly reproduces the
+        iterator's state for checkpointing.
+        """
+        # 1. arrange: create an original sampler, consume its first epoch
+        sampler_orig = BucketSampler(**sampler_config)
+        original_epoch_order = list(sampler_orig)  # advances sampler_orig.epoch to 1
+
+        # 2. act: save the state
+        state = sampler_orig.state_dict()
+
+        # create a new sampler to resume into
+        sampler_resumed = BucketSampler(**sampler_config)
+        sampler_resumed.load_state_dict(state)
+
+        # 3. assert: check state immediately after loading
+        assert sampler_resumed.epoch == 1, "epoch should be restored correctly *before* iteration"
+
+        # act again: consume the resumed sampler's iterator
+        resumed_epoch_order = list(sampler_resumed)
+
+        # assert again: check the state *after* iteration
+        assert sampler_resumed.epoch == 2, "epoch should advance after the resumed iteration"
+
+        # the key logic check: the resumed epoch's batch order is different from the first
+        assert original_epoch_order != resumed_epoch_order
+
+        # bonus check: ensure the resumed epoch itself is reproducible
+        sampler_resumed_2 = BucketSampler(**sampler_config)
+        sampler_resumed_2.load_state_dict(state)
+        resumed_epoch_order_2 = list(sampler_resumed_2)
+        assert resumed_epoch_order == resumed_epoch_order_2

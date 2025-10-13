@@ -57,7 +57,7 @@ def launch_training(config: TrainConfig) -> None:
     train_lengths = torch.load(config.data.train_path.with_suffix(".sexpr.lengths"))
 
     torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
-    train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size)
+    train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size, drop_last=True)
 
     cli_logger.info("Loaded training and validation datasets")
     train_loader = DataLoader(
