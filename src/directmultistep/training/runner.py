@@ -102,7 +102,7 @@ def launch_training(config: TrainConfig) -> None:
         model, optimizer, scheduler, train_loader, *val_loaders.values()
     )
     val_loaders = dict(zip(val_loaders.keys(), prepared_val_loaders, strict=True))
-    accelerator.register_for_checkpointing(train_loader)
+    accelerator.register_for_checkpointing(train_sampler)
     cli_logger.info("Executed accelerator preparation")
 
     # 6. load checkpoint if available
