@@ -354,7 +354,7 @@ def create_vocabulary_from_sequences(
         )
 
     # Defensive check: ensure all keywords are present
-    missing_keywords = [kw for kw in SExpressionTokenizer.KEYWORDS if kw not in unique_tokens]
+    missing_keywords = [kw for kw in SExpressionTokenizer.STRUCTURAL_TOKENS if kw not in unique_tokens]
     if missing_keywords:
         raise VocabularyError(
             f"Keywords missing from training sequences: {missing_keywords}. "
@@ -367,7 +367,7 @@ def create_vocabulary_from_sequences(
         vocab_dict[special_token] = idx
         idx += 1
 
-    for keyword in sorted(SExpressionTokenizer.KEYWORDS):
+    for keyword in sorted(SExpressionTokenizer.STRUCTURAL_TOKENS):
         vocab_dict[keyword] = idx
         idx += 1
 

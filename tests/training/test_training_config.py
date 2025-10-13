@@ -17,7 +17,7 @@ def test_data_config_derives_correct_paths():
     config = DataConfig(
         dataset_folder="/tmp/dataset",
         train_file="train.sexpr",
-        val_file="val.sexpr.gz",
+        val_files={"val": "val.sexpr.gz"},
         vocab_name="v1",
         bucket_boundaries=[100, 200, 300],
     )
@@ -25,7 +25,7 @@ def test_data_config_derives_correct_paths():
     # act & assert
     assert config.train_path == Path("/tmp/dataset/train.sexpr")
     assert config.train_file_gz == Path("/tmp/dataset/train.sexpr.gz")
-    assert config.val_path == Path("/tmp/dataset/val.sexpr.gz")
+    assert config.val_paths == {"val": Path("/tmp/dataset/val.sexpr.gz")}
     assert config.train_manifest == Path("/tmp/dataset/train-augmented.manifest.json")
     assert config.val_manifest == Path("/tmp/dataset/val.manifest.json")
 
@@ -43,7 +43,7 @@ def test_train_config_derives_correct_paths():
         data=DataConfig(
             dataset_folder="/tmp/folder",
             train_file="train.sexpr.gz",
-            val_file="val.sexpr.gz",
+            val_files={"val": "val.sexpr.gz"},
             vocab_name="",
             bucket_boundaries=[100],
         ),

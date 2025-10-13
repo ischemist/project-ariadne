@@ -82,7 +82,7 @@ def toy_config(tmp_path) -> TrainConfig:
         data=DataConfig(
             dataset_folder=".",
             train_file="",
-            val_file="",
+            val_files={"val": ""},
             vocab_name="",
             batch_size=4,
             bucket_boundaries=[5, 10, 15],  # boundaries for toy dataset

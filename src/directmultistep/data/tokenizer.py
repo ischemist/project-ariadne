@@ -92,7 +92,17 @@ class Tokenizer(ABC):
 class SExpressionTokenizer(Tokenizer):
     """tokenizer for the v2 s-expression format."""
 
-    KEYWORDS: set[str] = {"(", ")", "leaf", "reaction", "mol", "children", "target", "route_length", "required_sms"}
+    STRUCTURAL_TOKENS: set[str] = {
+        "(",
+        ")",
+        "leaf",
+        "reaction",
+        "mol",
+        "children",
+        "target",
+        "route_length",
+        "required_sms",
+    }
 
     sos_token: str = "<sos>"
     eos_token: str = "<eos>"
@@ -105,7 +115,7 @@ class SExpressionTokenizer(Tokenizer):
         new_tokens = []
         special_tokens = {self.sos_token, self.eos_token, self.pad_token}
         for token in tokens:
-            if token in SExpressionTokenizer.KEYWORDS or token in special_tokens:
+            if token in SExpressionTokenizer.STRUCTURAL_TOKENS or token in special_tokens:
                 new_tokens.append(token)
             else:
                 new_tokens.extend(list(token))

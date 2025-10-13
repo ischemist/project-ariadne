@@ -19,7 +19,7 @@ from directmultistep.model import create_model
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.engine import TrainingStateTracker, find_lr, train
 from directmultistep.training.logging import CSVLogger
-from directmultistep.training.utils import find_latest_checkpoint, warmup_and_cosine_decay
+from directmultistep.training.utils import find_latest_checkpoint, smooth_warmup_and_cosine_decay
 
 
 def launch_training(config: TrainConfig) -> None:
@@ -88,7 +88,7 @@ def launch_training(config: TrainConfig) -> None:
         weight_decay=config.optimizer.weight_decay,
     )
 
-    lr_schedule_fn = warmup_and_cosine_decay(
+    lr_schedule_fn = smooth_warmup_and_cosine_decay(
         warmup_steps=config.optimizer.warmup_steps,
         decay_steps=config.optimizer.decay_steps,
         decay_factor=config.optimizer.decay_factor,
@@ -105,10 +105,7 @@ def launch_training(config: TrainConfig) -> None:
     latest_checkpoint = find_latest_checkpoint(config.checkpoint_dir)
     if latest_checkpoint:
         accelerator.print(f"resuming training from checkpoint: {latest_checkpoint}")
-        import numpy
-
-        with torch.serialization.safe_globals([numpy._core.multiarray.scalar, numpy.dtypes.Float64DType]):
-            accelerator.load_state(str(latest_checkpoint))
+        accelerator.load_state(str(latest_checkpoint))
         accelerator.print(f"resumed. global_step is now {training_state.global_step}")
         config.checkpoint.resume_from = str(latest_checkpoint)
 
