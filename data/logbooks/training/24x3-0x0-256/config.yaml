@@ -5,7 +5,7 @@ log_every_n_steps: 50
 val_every_n_steps: 10000
 
 data:
-  dataset_folder: "/home/ubuntu/project-ariadne/data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/"
+  dataset_folder: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/"
   train_file: "train-augmented.sexpr"
   val_files:
     target: val-target-only.sexpr
@@ -38,7 +38,7 @@ optimizer:
   grad_clip: 1.0
 
 checkpoint:
-  save_dir: "/home/ubuntu/project-ariadne/data/logbooks/training/"
+  save_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/training/"
   save_every_n_steps: 10000
   keep_last_n: -1
 

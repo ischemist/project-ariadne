@@ -75,7 +75,7 @@ fi
 # --info=progress2: show overall progress, not per-file
 # -z: compress file data during the transfer
 # --delete: delete extraneous files from dest dirs
-RSYNC_OPTS="-az --info=progress2"
+RSYNC_OPTS="-azu --info=progress2"
 
 # --- execute actions ---
 

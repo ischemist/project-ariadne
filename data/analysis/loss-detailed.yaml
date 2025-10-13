@@ -36,6 +36,23 @@ plots:
               mode: "lines+markers"
               marker_symbol: "star"
               line_style: "solid"
+      - name: "12x3-0x0-256" # directory name
+        display_name: "12x3-0x0-256" # legend name
+        metrics:
+          - csv_column: "train_loss"
+            display_name: "Train"
+            style:
+              color_group: "train"
+              opacity: 0.5
+              line_style: "solid"
+              width: 2
+          - csv_column: "val_loss_total/target"
+            display_name: "Val (Total)"
+            style:
+              color_group: "total_val"
+              mode: "lines+markers"
+              marker_symbol: "star"
+              line_style: "solid"
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
