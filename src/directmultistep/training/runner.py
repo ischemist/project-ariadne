@@ -1,4 +1,3 @@
-import itertools
 from functools import partial
 
 import torch
@@ -114,7 +113,6 @@ def launch_training(config: TrainConfig) -> None:
         accelerator.print(f"resumed. global_step is now {training_state.global_step}")
         config.checkpoint.resume_from = str(latest_checkpoint)
 
-    data_iterator = itertools.cycle(train_loader)
     # 7. launch training engine
     train(
         config=config,
@@ -122,7 +120,7 @@ def launch_training(config: TrainConfig) -> None:
         model=model,
         optimizer=optimizer,
         scheduler=scheduler,
-        data_iterator=data_iterator,
+        train_loader=train_loader,
         val_loaders=val_loaders,
         pad_token_id=pad_token_id,
         structural_token_ids=structural_token_ids,

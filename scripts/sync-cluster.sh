@@ -3,14 +3,14 @@ set -euo pipefail
 
 # --- configuration ---
 # change these to match your setup
-# REMOTE_USER="ubuntu"
-# REMOTE_HOST="129.213.129.94"
-# REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
-# REMOTE_SSH="${REMOTE_USER}@${REMOTE_HOST}"
-#
+REMOTE_USER="ubuntu"
+REMOTE_HOST="192.222.57.100"
+REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
+REMOTE_SSH="${REMOTE_USER}@${REMOTE_HOST}"
 
-REMOTE_PROJECT_ROOT="/global/cfs/cdirs/m410/morgunov/project-ariadne"
-REMOTE_SSH="nersc"
+
+# REMOTE_PROJECT_ROOT="/global/cfs/cdirs/m410/morgunov/project-ariadne"
+# REMOTE_SSH="nersc"
 
 # path to the specific training data folder you want to upload
 # note: this is the full path from the project root.
@@ -72,11 +72,10 @@ fi
 
 # define rsync options
 # -a: archive mode (recursive, preserves permissions, etc.)
-# -v: verbose
+# --info=progress2: show overall progress, not per-file
 # -z: compress file data during the transfer
-# --progress: show progress during transfer
 # --delete: delete extraneous files from dest dirs
-RSYNC_OPTS="-avz --progress"
+RSYNC_OPTS="-az --info=progress2"
 
 # --- execute actions ---
 
@@ -103,35 +102,35 @@ if [ "$UPLOAD" = true ]; then
     echo
 fi
 
-if [ "$DOWNLOAD_METRICS" = true ]; then
-    echo -e "${CYAN}--- downloading metrics ---${NC}"
-    REMOTE_METRICS_SRC="${REMOTE_PROJECT_ROOT}/data/logbooks/training/"
-    LOCAL_METRICS_DEST="${PROJECT_ROOT}/data/logbooks/training/"
-
-    echo "remote source: ${REMOTE_SSH}:${REMOTE_METRICS_SRC}"
+if [ "$DOWNLOAD_METRICS" = true ] || [ "$DOWNLOAD_CHECKPOINTS" = true ]; then
+    REMOTE_SRC="${REMOTE_PROJECT_ROOT}/data/logbooks/training/"
+    LOCAL_DEST="${PROJECT_ROOT}/data/logbooks/training/"
+    mkdir -p "$LOCAL_DEST"
+    echo "remote source: ${REMOTE_SSH}:${REMOTE_SRC}"
     echo "local dest:    ./data/logbooks/training/"
+    FILTER_OPTS=""
+    if [ "$DOWNLOAD_METRICS" = true ] && [ "$DOWNLOAD_CHECKPOINTS" = false ]; then
+        echo -e "${CYAN}--- downloading metrics ONLY ---${NC}"
+        # exclude checkpoints directory
+        FILTER_OPTS="--exclude='checkpoints/'"
 
-    # ensure local directory exists
-    mkdir -p "$LOCAL_METRICS_DEST"
+    elif [ "$DOWNLOAD_METRICS" = false ] && [ "$DOWNLOAD_CHECKPOINTS" = true ]; then
+        echo -e "${CYAN}--- downloading checkpoints ONLY ---${NC}"
+        # traverse all dirs, but only include checkpoints content, exclude everything else
+        FILTER_OPTS="--include='*/' --include='checkpoints/**' --exclude='*'"
 
-    rsync ${RSYNC_OPTS} "${REMOTE_SSH}:${REMOTE_METRICS_SRC}" "${LOCAL_METRICS_DEST}"
-    echo -e "${GREEN}metrics download complete.${NC}"
-    echo
+    else # both are true
+        echo -e "${CYAN}--- downloading metrics AND checkpoints ---${NC}"
+        # no filters needed, sync everything
+    fi
+
+    # a little cursed but avoids putting quotes in the var itself
+    # which causes issues with word splitting.
+    # shellcheck disable=SC2086
+    rsync ${RSYNC_OPTS} ${FILTER_OPTS} "${REMOTE_SSH}:${REMOTE_SRC}" "${LOCAL_DEST}"
+
+    echo -e "${GREEN}download complete.${NC}"
 fi
 
-if [ "$DOWNLOAD_CHECKPOINTS" = true ]; then
-    echo -e "${CYAN}--- downloading checkpoints ---${NC}"
-    REMOTE_CKPT_SRC="${REMOTE_PROJECT_ROOT}/data/logbooks/training/"
-    LOCAL_CKPT_DEST="${PROJECT_ROOT}/data/logbooks/training/"
-
-    echo "remote source: ${REMOTE_SSH}:${REMOTE_CKPT_SRC}"
-    echo "local dest:    ./data/logbooks/training/"
-
-    mkdir -p "$LOCAL_CKPT_DEST"
-
-    rsync ${RSYNC_OPTS} --include="*/" --include="checkpoints/**" --exclude="*" "${REMOTE_SSH}:${REMOTE_CKPT_SRC}" "${LOCAL_CKPT_DEST}"
-    echo -e "${GREEN}checkpoints download complete.${NC}"
-    echo
-fi
 
 echo -e "${GREEN}all sync operations finished.${NC}"
