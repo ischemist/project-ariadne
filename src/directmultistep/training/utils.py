@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast
 
 import numpy as np
 
@@ -40,7 +39,7 @@ def warmup_and_cosine_decay(warmup_steps: int, decay_steps: int, decay_factor: f
         elif step < warmup_steps + decay_steps:
             progress = (step - warmup_steps) / decay_steps
             factor = 0.5 * (1 + np.cos(np.pi * progress))
-            return cast(float, (1 - decay_factor) * factor + decay_factor)
+            return float((1 - decay_factor) * factor + decay_factor)
         else:
             return decay_factor
 

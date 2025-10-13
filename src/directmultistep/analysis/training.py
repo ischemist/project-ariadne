@@ -82,9 +82,9 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
                 reader = csv.DictReader(f)
                 for row in reader:
                     try:
-                        routes_processed = int(row["routes_processed"])
                         # check for non-empty train_loss
                         if row.get("train_loss") and row["train_loss"]:
+                            routes_processed = int(row["routes_processed"])
                             train_losses.append(float(row["train_loss"]))
                             train_routes.append(routes_processed)
                         # check for non-empty val_loss
@@ -99,7 +99,7 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
                         continue  # skip malformed or incomplete rows
 
             # select a color for this run, cycling through the palette
-            color = qualitative_light[i % len(qualitative_light)].hex_code
+            color = qualitative_light[i % len(qualitative_light)]
 
             # add training loss trace (semi-transparent) to first subplot
             if train_routes:
@@ -108,14 +108,15 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
                         x=train_routes,
                         y=train_losses,
                         mode="lines",
-                        name=run_name,
-                        marker=dict(color=color, opacity=0.5, size=5),
-                        legendgroup=f"run {i}",
+                        name=f"{run_name} (train)",
+                        line=dict(color=color.to_rgba_str(0.5), width=1),
+                        # marker=dict(color=color, opacity=0.1, size=1),
+                        legendgroup=run_name,
                     ),
                     row=1,
                     col=1,
                 )
-
+            print(f"{len(val_routes)=}")
             # add validation loss trace (opaque, distinct marker) to first subplot
             if val_routes:
                 fig.add_trace(
@@ -123,10 +124,10 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
                         x=val_routes,
                         y=val_losses,
                         mode="lines+markers",
-                        name=run_name,
-                        marker=dict(color=color, size=8, symbol="star"),
-                        legendgroup=f"run {i}",
-                        showlegend=False,
+                        name=f"{run_name} (val)",
+                        marker=dict(color=color.hex_code, size=8, symbol="star"),
+                        # legendgroup=run_name,
+                        showlegend=True,
                     ),
                     row=1,
                     col=1,
@@ -139,10 +140,10 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
                         x=lr_routes,
                         y=lrs,
                         mode="lines",
-                        name=run_name,
-                        marker=dict(color=color, size=5),
-                        legendgroup=f"run {i}",
-                        showlegend=False,
+                        name=f"{run_name} (lr)",
+                        marker=dict(color=color.hex_code, size=5),
+                        # legendgroup=run_name,
+                        showlegend=True,
                     ),
                     row=2,
                     col=1,
@@ -160,7 +161,7 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
     fig.update_yaxes(title_text="Learning Rate", row=2, col=1)
 
     # Update x-axis titles
-    fig.update_xaxes(title_text="Routes Processed", row=1, col=1)
+    fig.update_xaxes(title_text="Routes Processed", type="log", row=1, col=1)
     fig.update_xaxes(title_text="Routes Processed", row=2, col=1)
 
     Styler(dark_mode=True).apply_style(fig)

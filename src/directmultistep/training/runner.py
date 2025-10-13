@@ -105,7 +105,10 @@ def launch_training(config: TrainConfig) -> None:
     latest_checkpoint = find_latest_checkpoint(config.checkpoint_dir)
     if latest_checkpoint:
         accelerator.print(f"resuming training from checkpoint: {latest_checkpoint}")
-        accelerator.load_state(str(latest_checkpoint))
+        import numpy
+
+        with torch.serialization.safe_globals([numpy._core.multiarray.scalar]):
+            accelerator.load_state(str(latest_checkpoint))
         accelerator.print(f"resumed. global_step is now {training_state.global_step}")
         config.checkpoint.resume_from = str(latest_checkpoint)
 
