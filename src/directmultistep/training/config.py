@@ -48,8 +48,7 @@ class OptimizerConfig(BaseModel):
 class CheckpointConfig(BaseModel):
     save_dir: Path = Path("runs")
     save_every_n_steps: int | None = 5000  # save every N steps
-    save_every_n_epochs: int | None = None  # or every N epochs
-    keep_last_n: int = 3  # keep only the last 3 checkpoints
+    keep_last_n: int = -1  # keep only the last 3 checkpoints
 
     resume_from: str | None = None
 
@@ -66,8 +65,9 @@ class LRFinderConfig(BaseModel):
 class TrainConfig(BaseModel):
     run_name: str
     seed: int = 42
-    max_epochs: int = 10
+    max_steps: int = 100_000
     log_every_n_steps: int = 100
+    val_every_n_steps: int = 10000
 
     data: DataConfig
     model: ModelConfig
