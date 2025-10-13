@@ -8,7 +8,7 @@ from directmultistep.model.config import ModelConfig
 class DataConfig(BaseModel):
     dataset_folder: str
     train_file: str
-    val_file: str
+    val_files: dict[str, str]
     vocab_name: str
     batch_size: int = 32
     num_workers: int = 4
@@ -24,8 +24,8 @@ class DataConfig(BaseModel):
         return Path(self.dataset_folder) / (self.train_file + ".gz")
 
     @property
-    def val_path(self) -> Path:
-        return Path(self.dataset_folder) / self.val_file
+    def val_paths(self) -> dict[str, Path]:
+        return {name: Path(self.dataset_folder) / path for name, path in self.val_files.items()}
 
     @property
     def train_manifest(self) -> Path:
@@ -48,8 +48,7 @@ class OptimizerConfig(BaseModel):
 class CheckpointConfig(BaseModel):
     save_dir: Path = Path("runs")
     save_every_n_steps: int | None = 5000  # save every N steps
-    save_every_n_epochs: int | None = None  # or every N epochs
-    keep_last_n: int = 3  # keep only the last 3 checkpoints
+    keep_last_n: int = -1  # keep only the last 3 checkpoints
 
     resume_from: str | None = None
 
@@ -66,8 +65,9 @@ class LRFinderConfig(BaseModel):
 class TrainConfig(BaseModel):
     run_name: str
     seed: int = 42
-    max_epochs: int = 10
+    max_steps: int = 100_000
     log_every_n_steps: int = 100
+    val_every_n_steps: int = 10000
 
     data: DataConfig
     model: ModelConfig
@@ -82,3 +82,14 @@ class TrainConfig(BaseModel):
     @property
     def metrics_dir(self) -> Path:
         return self.checkpoint.save_dir / self.run_name / "metrics"
+
+
+if __name__ == "__main__":
+    path = Path("data/logbooks/training/6x3-0x0-256/config.yaml")
+    import yaml
+
+    with open(path) as f:
+        config_dict = yaml.safe_load(f)
+    config = TrainConfig.model_validate(config_dict)
+    print(config)
+    # uv run -m directmultistep.training.config

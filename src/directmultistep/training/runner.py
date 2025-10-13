@@ -1,3 +1,4 @@
+import itertools
 from functools import partial
 
 import torch
@@ -19,7 +20,7 @@ from directmultistep.model import create_model
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.engine import TrainingStateTracker, find_lr, train
 from directmultistep.training.logging import CSVLogger
-from directmultistep.training.utils import find_latest_checkpoint, warmup_and_cosine_decay
+from directmultistep.training.utils import find_latest_checkpoint, smooth_warmup_and_cosine_decay
 
 
 def launch_training(config: TrainConfig) -> None:
@@ -47,21 +48,17 @@ def launch_training(config: TrainConfig) -> None:
     tokenizer.set_vocab(load_vocab_config(config.data.vocab_name))
     assert tokenizer.vocab is not None
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
+    structural_token_ids = {tokenizer.vocab[token] for token in tokenizer.STRUCTURAL_TOKENS if token in tokenizer.vocab}
 
     cli_logger.info("Finished setting up utils")
 
     train_dataset = IndexedSequenceDataset(config.data.train_path, tokenizer)
-    val_dataset = IndexedSequenceDataset(config.data.val_path, tokenizer)
 
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
     train_lengths = torch.load(config.data.train_path.with_suffix(".sexpr.lengths"))
-    val_lengths = torch.load(config.data.val_path.with_suffix(".sexpr.lengths"))
-    # train_lengths = [len(train_dataset[i]["input_ids"]) for i in range(len(train_dataset))]
-    # val_lengths = [len(val_dataset[i]["input_ids"]) for i in range(len(val_dataset))]
 
     torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
     train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size)
-    val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
 
     cli_logger.info("Loaded training and validation datasets")
     train_loader = DataLoader(
@@ -71,13 +68,19 @@ def launch_training(config: TrainConfig) -> None:
         collate_fn=collate_fn,
         pin_memory=True,
     )
-    val_loader = DataLoader(
-        val_dataset,
-        batch_sampler=val_sampler,
-        num_workers=config.data.num_workers,
-        collate_fn=collate_fn,
-        pin_memory=True,
-    )
+
+    val_loaders = {}
+    for name, path in config.data.val_paths.items():
+        val_dataset = IndexedSequenceDataset(path, tokenizer)
+        val_lengths = torch.load(path.with_suffix(".sexpr.lengths"))
+        val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
+        val_loaders[name] = DataLoader(
+            val_dataset,
+            batch_sampler=val_sampler,
+            num_workers=config.data.num_workers,
+            collate_fn=collate_fn,
+            pin_memory=True,
+        )
 
     # 4. build model, optimizer, and scheduler
     model = create_model(config.model)
@@ -88,7 +91,7 @@ def launch_training(config: TrainConfig) -> None:
         weight_decay=config.optimizer.weight_decay,
     )
 
-    lr_schedule_fn = warmup_and_cosine_decay(
+    lr_schedule_fn = smooth_warmup_and_cosine_decay(
         warmup_steps=config.optimizer.warmup_steps,
         decay_steps=config.optimizer.decay_steps,
         decay_factor=config.optimizer.decay_factor,
@@ -96,9 +99,11 @@ def launch_training(config: TrainConfig) -> None:
     scheduler = LambdaLR(optimizer, lr_lambda=lr_schedule_fn)
 
     # 5. prepare with accelerator
-    model, optimizer, scheduler, train_loader, val_loader = accelerator.prepare(
-        model, optimizer, scheduler, train_loader, val_loader
+    model, optimizer, scheduler, train_loader, *prepared_val_loaders = accelerator.prepare(
+        model, optimizer, scheduler, train_loader, *val_loaders.values()
     )
+    val_loaders = dict(zip(val_loaders.keys(), prepared_val_loaders, strict=True))
+    accelerator.register_for_checkpointing(train_loader)
     cli_logger.info("Executed accelerator preparation")
 
     # 6. load checkpoint if available
@@ -109,6 +114,7 @@ def launch_training(config: TrainConfig) -> None:
         accelerator.print(f"resumed. global_step is now {training_state.global_step}")
         config.checkpoint.resume_from = str(latest_checkpoint)
 
+    data_iterator = itertools.cycle(train_loader)
     # 7. launch training engine
     train(
         config=config,
@@ -116,9 +122,10 @@ def launch_training(config: TrainConfig) -> None:
         model=model,
         optimizer=optimizer,
         scheduler=scheduler,
-        train_loader=train_loader,
-        val_loader=val_loader,
+        data_iterator=data_iterator,
+        val_loaders=val_loaders,
         pad_token_id=pad_token_id,
+        structural_token_ids=structural_token_ids,
         logger=logger,
         training_state=training_state,
     )

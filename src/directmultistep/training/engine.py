@@ -1,5 +1,6 @@
 import itertools
 import math
+from collections.abc import Iterator
 
 import torch
 import torch.nn as nn
@@ -39,6 +40,41 @@ class TrainingStateTracker:
         self.routes_processed = state_dict.get("routes_processed", 0)
 
 
+def _get_logits_and_labels(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) -> tuple[Tensor, Tensor]:
+    """private helper to perform a forward pass and prepare labels."""
+    input_ids_BL = batch["input_ids"]
+    attention_mask_BL = batch["attention_mask"]
+
+    # forward pass
+    logits_BLV = model(input_ids_BL=input_ids_BL[:, :-1], padding_mask_BL=attention_mask_BL[:, :-1])
+
+    # prepare labels for loss
+    labels_BL = input_ids_BL[:, 1:].clone()
+    labels_BL[input_ids_BL[:, 1:] == pad_token_id] = -100
+
+    return logits_BLV, labels_BL
+
+
+def _compute_metrics_for_batch(
+    logits_BLV: Tensor, labels_BL: Tensor, structural_token_ids: set[int]
+) -> dict[str, Tensor]:
+    """computes all relevant loss metrics for a single batch."""
+    flat_logits = logits_BLV.reshape(-1, logits_BLV.size(-1))
+    flat_labels = labels_BL.reshape(-1)
+    metrics = {}
+
+    # total loss
+    metrics["total_loss"] = F.cross_entropy(flat_logits, flat_labels)
+
+    # semantic loss
+    semantic_labels = flat_labels.clone()
+    for token_id in structural_token_ids:
+        semantic_labels[semantic_labels == token_id] = -100
+    metrics["semantic_loss"] = F.cross_entropy(flat_logits, semantic_labels)
+
+    return metrics
+
+
 def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) -> Tensor:
     """performs a single forward and loss calculation."""
     input_ids_BL = batch["input_ids"]
@@ -56,18 +92,40 @@ def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) ->
 
 
 def evaluate(
-    model: nn.Module, val_loader: DataLoader[dict[str, Tensor]], pad_token_id: int, accelerator: Accelerator
-) -> float:
-    """runs the evaluation loop."""
+    model: nn.Module,
+    val_loaders: dict[str, DataLoader[dict[str, Tensor]]],
+    pad_token_id: int,
+    structural_token_ids: set[int],
+    accelerator: Accelerator,
+) -> dict[str, float]:
+    """
+    orchestrates the evaluation loop across multiple validation sets.
+    """
     model.eval()
-    losses = []
-    for batch in tqdm(val_loader, desc="evaluating", disable=not accelerator.is_local_main_process):
-        with torch.no_grad():
-            loss = train_step(model, batch, pad_token_id)
-        losses.append(accelerator.gather(loss.repeat(len(batch["input_ids"]))))
+    val_metrics = {}
 
-    all_losses = torch.cat(losses)
-    return torch.mean(all_losses).item()
+    for name, loader in val_loaders.items():
+        # store per-batch losses here
+        batch_total_losses = []
+        batch_semantic_losses = []
+
+        desc = f"evaluating on '{name}'"
+        for batch in tqdm(loader, desc=desc, disable=not accelerator.is_local_main_process):
+            with torch.no_grad():
+                logits_BLV, labels_BL = _get_logits_and_labels(model, batch, pad_token_id)
+                batch_metrics = _compute_metrics_for_batch(logits_BLV, labels_BL, structural_token_ids)
+
+            # gather and weight by batch size
+            batch_size = len(batch["input_ids"])
+            batch_total_losses.append(accelerator.gather(batch_metrics["total_loss"].repeat(batch_size)))
+            batch_semantic_losses.append(accelerator.gather(batch_metrics["semantic_loss"].repeat(batch_size)))
+
+        # aggregate results for this dataloader
+        val_metrics[f"val_loss_total/{name}"] = torch.mean(torch.cat(batch_total_losses)).item()
+        val_metrics[f"val_loss_semantic/{name}"] = torch.mean(torch.cat(batch_semantic_losses)).item()
+
+    model.train()
+    return val_metrics
 
 
 def train(
@@ -76,100 +134,88 @@ def train(
     model: torch.nn.Module,
     optimizer: Optimizer,
     scheduler: LambdaLR,
-    train_loader: DataLoader[dict[str, Tensor]],
-    val_loader: DataLoader[dict[str, Tensor]],
+    data_iterator: Iterator[dict[str, Tensor]],
+    val_loaders: dict[str, DataLoader[dict[str, Tensor]]],
     pad_token_id: int,
+    structural_token_ids: set[int],
     logger: CSVLogger,
     training_state: TrainingStateTracker,
-    max_steps: int | None = None,
 ) -> None:
-    """the main training engine."""
-    steps_per_epoch = len(train_loader)
-    starting_epoch = training_state.global_step // steps_per_epoch
-    resume_step_in_epoch = training_state.global_step % steps_per_epoch
+    """the main training engine, driven by `max_steps`."""
+    model.train()
 
-    for epoch in range(starting_epoch, config.max_epochs):
-        model.train()
+    progress_bar = tqdm(
+        range(training_state.global_step, config.max_steps),
+        initial=training_state.global_step,
+        total=config.max_steps,
+        disable=not accelerator.is_local_main_process,
+        desc="training",
+        dynamic_ncols=True,
+    )
 
-        # create a dataloader iterator FOR THIS EPOCH
-        epoch_train_loader = train_loader
+    loss_accumulator = 0.0
 
-        # if it's the very first epoch of a resumed run, skip batches
-        if epoch == starting_epoch and resume_step_in_epoch > 0:
-            accelerator.print(f"resuming epoch {epoch + 1} from step {resume_step_in_epoch}...")
-            epoch_train_loader = accelerator.skip_first_batches(train_loader, num_batches=resume_step_in_epoch)
+    for _ in progress_bar:
+        batch = next(data_iterator)
 
-        progress_bar = tqdm(
-            epoch_train_loader,
-            total=len(train_loader),
-            initial=resume_step_in_epoch if epoch == starting_epoch else 0,
-            disable=not accelerator.is_local_main_process,
-            desc=f"epoch {epoch + 1}",
-            dynamic_ncols=True,
-        )
+        with accelerator.accumulate(model):
+            logits_BLV, labels_BL = _get_logits_and_labels(model, batch, pad_token_id)
+            loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
+            loss_accumulator += loss.item()
 
-        terminated_by_max_steps = False
-        for batch in progress_bar:
-            with accelerator.accumulate(model):
-                loss = train_step(model, batch, pad_token_id)
-                accelerator.backward(loss)
+            accelerator.backward(loss)
 
-                if accelerator.sync_gradients and config.optimizer.grad_clip > 0:
-                    accelerator.clip_grad_norm_(model.parameters(), config.optimizer.grad_clip)
+            if accelerator.sync_gradients and config.optimizer.grad_clip > 0:
+                accelerator.clip_grad_norm_(model.parameters(), config.optimizer.grad_clip)
 
-                optimizer.step()
-                scheduler.step()
-                optimizer.zero_grad()
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
+
+        if accelerator.sync_gradients:
+            training_state.global_step += 1
 
             if accelerator.is_main_process:
-                routes_in_batch = len(batch["input_ids"])
+                # tracking and logging
+                # ... (this part remains the same as the previous version)
+                routes_in_batch = batch["input_ids"].size(0) * accelerator.num_processes
                 training_state.routes_processed += routes_in_batch
-
-                tokens_in_batch = batch["attention_mask"].sum().item()
-                training_state.tokens_processed += tokens_in_batch
+                tokens_in_batch = batch["attention_mask"].sum().item() * accelerator.num_processes
+                training_state.tokens_processed += int(tokens_in_batch)
 
                 if training_state.global_step % config.log_every_n_steps == 0:
+                    avg_loss = loss_accumulator / config.log_every_n_steps
                     logs = {
-                        "epoch": epoch + 1,
                         "step": training_state.global_step,
-                        "train_loss": loss.item(),
+                        "train_loss": avg_loss,
                         "lr": scheduler.get_last_lr()[0],
                         "tokens_processed": training_state.tokens_processed,
                         "routes_processed": training_state.routes_processed,
                     }
+                    progress_bar.set_postfix({"loss": avg_loss})
+
+                    if (
+                        training_state.global_step > 0
+                        and config.val_every_n_steps
+                        and (training_state.global_step % config.val_every_n_steps == 0)
+                    ):
+                        accelerator.print(f"\nstep {training_state.global_step}: running validation...")
+                        val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
+                        for k, v in val_metrics.items():
+                            accelerator.print(f"  {k}: {v:.4f}")
+                        logs.update(val_metrics)
                     logger.log(logs)
-                    progress_bar.set_postfix({"loss": loss.item()})
+                    loss_accumulator = 0.0
 
-            training_state.global_step += 1
+                # checkpointing
+                if (
+                    config.checkpoint.save_every_n_steps
+                    and training_state.global_step % config.checkpoint.save_every_n_steps == 0
+                ):
+                    accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
+                    accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
 
-            # checkpointing and termination logic are now clean
-            if (
-                config.checkpoint.save_every_n_steps
-                and training_state.global_step % config.checkpoint.save_every_n_steps == 0
-            ):
-                accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
-
-            if max_steps is not None and training_state.global_step >= max_steps:
-                terminated_by_max_steps = True
-                break  # break from the inner (batch) loop
-
-        # --- end of batch loop ---
-
-        # only run end-of-epoch logic if the epoch finished naturally
-        if not terminated_by_max_steps:
-            accelerator.print(f"end of epoch {epoch + 1}. running validation...")
-            val_loss = evaluate(model, val_loader, pad_token_id, accelerator)
-            accelerator.print(f"validation loss: {val_loss:.4f}")
-
-            if accelerator.is_main_process:
-                logger.log({"epoch": epoch + 1, "step": training_state.global_step, "val_loss": val_loss})
-
-            if config.checkpoint.save_every_n_epochs and (epoch + 1) % config.checkpoint.save_every_n_epochs == 0:
-                accelerator.save_state(str(config.checkpoint_dir / f"epoch_{epoch + 1}"))
-
-        # if we were terminated by max_steps, we must also break the outer loop
-        if terminated_by_max_steps:
-            break
+    accelerator.print("max_steps reached. training complete.")
 
 
 def find_lr(

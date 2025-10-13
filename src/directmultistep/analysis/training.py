@@ -63,28 +63,27 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
 
     fig = make_subplots(rows=2, cols=1, subplot_titles=("Loss", "Learning Rate"), vertical_spacing=0.12)
 
-    for run_name, metrics_dir in zip(run_names, metrics_dirs, strict=True):
+    for i, (run_name, metrics_dir) in enumerate(zip(run_names, metrics_dirs, strict=True), start=1):
         # 1. Arrange: find all log files and initialize the figure
         log_files = sorted(list(metrics_dir.glob("iter_*.csv")))
         if not log_files:
             raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {metrics_dir}")
 
         # 2. Act: iterate through each run and plot its data
-        for i, log_file in enumerate(log_files):
-            train_routes: list[int] = []
-            train_losses: list[float] = []
-            val_routes: list[int] = []
-            val_losses: list[float] = []
-            lr_routes: list[int] = []
-            lrs: list[float] = []
-
+        train_routes: list[int] = []
+        train_losses: list[float] = []
+        val_routes: list[int] = []
+        val_losses: list[float] = []
+        lr_routes: list[int] = []
+        lrs: list[float] = []
+        for log_file in log_files:
             with open(log_file, newline="") as f:
                 reader = csv.DictReader(f)
                 for row in reader:
                     try:
-                        routes_processed = int(row["routes_processed"])
                         # check for non-empty train_loss
                         if row.get("train_loss") and row["train_loss"]:
+                            routes_processed = int(row["routes_processed"])
                             train_losses.append(float(row["train_loss"]))
                             train_routes.append(routes_processed)
                         # check for non-empty val_loss
@@ -98,55 +97,56 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
                     except (ValueError, KeyError, TypeError):
                         continue  # skip malformed or incomplete rows
 
-            # select a color for this run, cycling through the palette
-            color = qualitative_light[i % len(qualitative_light)].hex_code
+        # select a color for this run, cycling through the palette
+        color = qualitative_light[i % len(qualitative_light)]
 
-            # add training loss trace (semi-transparent) to first subplot
-            if train_routes:
-                fig.add_trace(
-                    go.Scatter(
-                        x=train_routes,
-                        y=train_losses,
-                        mode="lines",
-                        name=run_name,
-                        marker=dict(color=color, opacity=0.5, size=5),
-                        legendgroup=f"run {i}",
-                    ),
-                    row=1,
-                    col=1,
-                )
+        # add training loss trace (semi-transparent) to first subplot
+        if train_routes:
+            fig.add_trace(
+                go.Scatter(
+                    x=train_routes,
+                    y=train_losses,
+                    mode="lines",
+                    name=f"{run_name} (train)",
+                    line=dict(color=color.to_rgba_str(0.5), width=1),
+                    # marker=dict(color=color, opacity=0.1, size=1),
+                    legendgroup=run_name,
+                ),
+                row=1,
+                col=1,
+            )
+        print(f"{len(val_routes)=}")
+        # add validation loss trace (opaque, distinct marker) to first subplot
+        if val_routes:
+            fig.add_trace(
+                go.Scatter(
+                    x=val_routes,
+                    y=val_losses,
+                    mode="lines+markers",
+                    name=f"{run_name} (val)",
+                    marker=dict(color=color.hex_code, size=8, symbol="star"),
+                    # legendgroup=run_name,
+                    showlegend=True,
+                ),
+                row=1,
+                col=1,
+            )
 
-            # add validation loss trace (opaque, distinct marker) to first subplot
-            if val_routes:
-                fig.add_trace(
-                    go.Scatter(
-                        x=val_routes,
-                        y=val_losses,
-                        mode="lines+markers",
-                        name=run_name,
-                        marker=dict(color=color, size=8, symbol="star"),
-                        legendgroup=f"run {i}",
-                        showlegend=False,
-                    ),
-                    row=1,
-                    col=1,
-                )
-
-            # add learning rate trace to second subplot
-            if lr_routes:
-                fig.add_trace(
-                    go.Scatter(
-                        x=lr_routes,
-                        y=lrs,
-                        mode="lines",
-                        name=run_name,
-                        marker=dict(color=color, size=5),
-                        legendgroup=f"run {i}",
-                        showlegend=False,
-                    ),
-                    row=2,
-                    col=1,
-                )
+        # add learning rate trace to second subplot
+        if lr_routes:
+            fig.add_trace(
+                go.Scatter(
+                    x=lr_routes,
+                    y=lrs,
+                    mode="lines",
+                    name=f"{run_name} (lr)",
+                    marker=dict(color=color.hex_code, size=5),
+                    # legendgroup=run_name,
+                    showlegend=True,
+                ),
+                row=2,
+                col=1,
+            )
 
     # 3. Assert (style): update layout and apply style
     fig.update_layout(
@@ -160,8 +160,8 @@ def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figur
     fig.update_yaxes(title_text="Learning Rate", row=2, col=1)
 
     # Update x-axis titles
-    fig.update_xaxes(title_text="Routes Processed", row=1, col=1)
-    fig.update_xaxes(title_text="Routes Processed", row=2, col=1)
+    fig.update_xaxes(title_text="Routes Processed", type="log", row=1, col=1)
+    fig.update_xaxes(title_text="Routes Processed", type="log", row=2, col=1)
 
     Styler(dark_mode=True).apply_style(fig)
 
