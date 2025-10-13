@@ -1,4 +1,4 @@
-run_name: "6x3-0x0-256"
+run_name: "6x3-0x0-256-nersc"
 seed: 42
 max_steps: 10000000
 log_every_n_steps: 50
