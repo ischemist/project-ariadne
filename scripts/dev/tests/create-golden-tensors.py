@@ -1,6 +1,6 @@
 """
 Usage:
-    uv run scripts/dev/tests/data-for-rope-tests.py
+    uv run scripts/dev/tests/create-golden-tensors.py
 """
 
 from pathlib import Path
@@ -123,55 +123,57 @@ def generate_golden_decoder_tensors() -> None:
     output_path = Path(output_dir)
     output_path.mkdir(exist_ok=True)
 
-    torch.manual_seed(42)
-
-    # get the exact same configs and inputs the tests will use
-    vanilla_config = {
-        "vocab_dim": 32,
-        "hid_dim": 16,
-        "n_layers": 2,
-        "n_heads": 2,
-        "ff_mult": 4,
-        "ff_activation": "gelu",
-        "dropout": 0.0,
-        "attn_bias": False,
-    }
-    moe_config = vanilla_config.copy()
-    moe_config.update(
-        {
-            "n_experts": 4,
-            "top_k": 2,
+    for abs_pos, suffix in [(True, "_abs_pos"), (False, "")]:
+        # get the exact same configs and inputs the tests will use
+        vanilla_config = {
+            "vocab_dim": 32,
+            "hid_dim": 16,
+            "n_layers": 2,
+            "n_heads": 2,
+            "ff_mult": 4,
+            "ff_activation": "gelu",
+            "dropout": 0.0,
+            "attn_bias": False,
+            "context_window": 2048,
+            "use_abs_pos": abs_pos,
         }
-    )
-    # arrange
-    B, L = 2, 7
-    input_ids_BL = torch.randint(0, 32, (B, L), dtype=torch.long)
+        moe_config = vanilla_config.copy()
+        moe_config.update(
+            {
+                "n_experts": 4,
+                "top_k": 2,
+            }
+        )
+        # arrange
+        B, L = 2, 7
+        torch.manual_seed(42)
+        input_ids_BL = torch.randint(0, 32, (B, L), dtype=torch.long)
 
-    # create a padding mask where the last two tokens of the first sample are masked
-    padding_mask_BL = torch.ones_like(input_ids_BL, dtype=torch.bool)
-    padding_mask_BL[0, -2:] = 0
+        # create a padding mask where the last two tokens of the first sample are masked
+        padding_mask_BL = torch.ones_like(input_ids_BL, dtype=torch.bool)
+        padding_mask_BL[0, -2:] = 0
 
-    # --- 1. generate vanilla decoder tensor ---
-    torch.manual_seed(42)
-    vanilla_model = Decoder(**vanilla_config)  # type: ignore
-    vanilla_model.eval()  # use eval mode for consistency
-    with torch.no_grad():
-        logits_BLV = vanilla_model(input_ids_BL, padding_mask_BL)
+        # --- 1. generate vanilla decoder tensor ---
+        torch.manual_seed(42)
+        vanilla_model = Decoder(**vanilla_config)  # type: ignore
+        vanilla_model.eval()  # use eval mode for consistency
+        with torch.no_grad():
+            logits_BLV = vanilla_model(input_ids_BL, padding_mask_BL)
 
-    torch.save(logits_BLV, output_path / "decoder_logits.pt")
-    print(f"  -> saved vanilla decoder logits to {output_path / 'decoder_logits.pt'}")
+        torch.save(logits_BLV, output_path / f"decoder_logits{suffix}.pt")
+        print(f"  -> saved vanilla decoder logits to {output_path / f'decoder_logits{suffix}.pt'}")
 
-    # --- 2. generate moe decoder tensor ---
-    # re-seed to ensure model initialization is identical to test run
-    torch.manual_seed(42)
-    print("generating moe decoder tensor...")
-    moe_model = Decoder(**moe_config)  # type: ignore
-    moe_model.eval()
-    with torch.no_grad():
-        moe_logits_BLV = moe_model(input_ids_BL, padding_mask_BL)
+        # --- 2. generate moe decoder tensor ---
+        # re-seed to ensure model initialization is identical to test run
+        torch.manual_seed(42)
+        print("generating moe decoder tensor...")
+        moe_model = Decoder(**moe_config)  # type: ignore
+        moe_model.eval()
+        with torch.no_grad():
+            moe_logits_BLV = moe_model(input_ids_BL, padding_mask_BL)
 
-    torch.save(moe_logits_BLV, output_path / "moe_decoder_logits.pt")
-    print(f"  -> saved moe decoder logits to {output_path / 'moe_decoder_logits.pt'}")
+        torch.save(moe_logits_BLV, output_path / f"moe_decoder_logits{suffix}.pt")
+        print(f"  -> saved moe decoder logits to {output_path / 'moe_decoder_logits.pt'}")
 
 
 def generate_golden_dms_tensors() -> None:
@@ -210,6 +212,6 @@ if __name__ == "__main__":
     # generate_golden_rope_tensors()
     # generate_golden_attention_tensors()
     # generate_golden_moe_tensors()
-    # generate_golden_decoder_tensors()
-    generate_golden_dms_tensors()
+    generate_golden_decoder_tensors()
+    # generate_golden_dms_tensors()
     print("...done.")

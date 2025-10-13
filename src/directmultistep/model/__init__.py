@@ -23,6 +23,8 @@ def create_model(config: ModelConfig) -> DirectMultiStepV2:
         n_experts=config.n_experts,
         top_k=config.top_k,
         capacity_factor=config.capacity_factor,
+        use_abs_pos=config.use_abs_pos,
+        context_window=config.context_window,
     )
 
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
