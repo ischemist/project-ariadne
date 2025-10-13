@@ -148,15 +148,19 @@ def test_decoder_instantiation_abs_pos_toggle(decoder_config: dict, use_abs_pos:
 
 
 @pytest.mark.regression
+@pytest.mark.parametrize("use_abs_pos", [True, False])
 def test_decoder_numerical_regression(
-    decoder_config: dict, dummy_input: tuple[Tensor, Tensor], golden_tensors_path: Path
+    decoder_config: dict, dummy_input: tuple[Tensor, Tensor], golden_tensors_path: Path, use_abs_pos: bool
 ):
     # 1. arrange
     torch.manual_seed(42)
-    model = Decoder(**decoder_config)
+    config = decoder_config.copy()
+    config["use_abs_pos"] = use_abs_pos
+    model = Decoder(**config)
     input_ids_BL, padding_mask_BL = dummy_input
 
-    golden_path = golden_tensors_path / "decoder_logits.pt"
+    suffix = "_abs_pos" if use_abs_pos else ""
+    golden_path = golden_tensors_path / f"decoder_logits{suffix}.pt"
     if not golden_path.exists():
         pytest.skip(f"golden tensor not found at {golden_path}, run generation script")
 
@@ -172,15 +176,19 @@ def test_decoder_numerical_regression(
 
 
 @pytest.mark.regression
+@pytest.mark.parametrize("use_abs_pos", [True, False])
 def test_moe_decoder_numerical_regression(
-    moe_decoder_config: dict, dummy_input: tuple[Tensor, Tensor], golden_tensors_path: Path
+    moe_decoder_config: dict, dummy_input: tuple[Tensor, Tensor], golden_tensors_path: Path, use_abs_pos: bool
 ):
     # 1. arrange
     torch.manual_seed(42)
-    model = Decoder(**moe_decoder_config)
+    config = moe_decoder_config.copy()
+    config["use_abs_pos"] = use_abs_pos
+    model = Decoder(**config)
     input_ids_BL, padding_mask_BL = dummy_input
 
-    golden_path = golden_tensors_path / "moe_decoder_logits.pt"
+    suffix = "_abs_pos" if use_abs_pos else ""
+    golden_path = golden_tensors_path / f"moe_decoder_logits{suffix}.pt"
     if not golden_path.exists():
         pytest.skip(f"golden moe tensor not found at {golden_path}, run generation script")
 
