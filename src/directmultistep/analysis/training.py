@@ -1,9 +1,12 @@
 import csv
 import math
+from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 import plotly.graph_objects as go
-from ischemist.style.colors import blue_4, qualitative_light
+from ischemist.style.colors import blue_4, qualitative_dark, qualitative_light
 from ischemist.style.plotly import Styler
 
 
@@ -55,113 +58,155 @@ def plot_lr_finder(csv_path: Path) -> go.Figure:
     return fig
 
 
-def plot_loss_curves(run_names: list[str], metrics_dirs: list[Path]) -> go.Figure:
+def _load_run_data(metrics_dir: Path) -> dict[str, list[Any]]:
+    """loads all csv data for a run into a dictionary."""
+    log_files = sorted(list(metrics_dir.glob("iter_*.csv")))
+    if not log_files:
+        raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {metrics_dir}")
+
+    data: dict[str, list[Any]] = defaultdict(list)
+    # create dedicated x-axis and metadata for each potential y-axis
+    routes_processed_map: dict[str, list[int]] = defaultdict(list)
+    steps_map: dict[str, list[int]] = defaultdict(list)
+
+    for log_file in log_files:
+        with open(log_file, newline="") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                try:
+                    routes = int(row["routes_processed"])
+                    step = int(row["step"])
+                    for key, value in row.items():
+                        if value:
+                            if key == "lr":
+                                data["lr"].append(float(value))
+                                routes_processed_map["lr"].append(routes)
+                                steps_map["lr"].append(step)
+                            elif "loss" in key:
+                                data[key].append(float(value))
+                                routes_processed_map[key].append(routes)
+                                steps_map[key].append(step)
+
+                except (ValueError, KeyError, TypeError):
+                    continue
+
+    # merge the routes and steps maps back into the main data dict
+    for key, routes_list in routes_processed_map.items():
+        data[f"{key}_routes"] = routes_list
+    for key, steps_list in steps_map.items():
+        data[f"{key}_steps"] = steps_list
+
+    return data
+
+
+def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure:
     """
-    finds all training runs in a metrics directory and plots their loss curves.
+    generates loss curve plots from a configuration dictionary.
     """
     from plotly.subplots import make_subplots
 
-    fig = make_subplots(rows=2, cols=1, subplot_titles=("Loss", "Learning Rate"), vertical_spacing=0.12)
+    fig = make_subplots(rows=2, cols=1, subplot_titles=("Loss", "Learning Rate"), vertical_spacing=0.15)
+    color_map = {
+        "train": qualitative_light,
+        "total_val": qualitative_light,
+        "semantic_val": qualitative_dark,
+    }
 
-    for i, (run_name, metrics_dir) in enumerate(zip(run_names, metrics_dirs, strict=True), start=1):
-        # 1. Arrange: find all log files and initialize the figure
-        log_files = sorted(list(metrics_dir.glob("iter_*.csv")))
-        if not log_files:
-            raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {metrics_dir}")
+    for i, run_config in enumerate(plot_config["runs"]):
+        run_name = run_config["name"]
+        display_name = run_config.get("display_name", run_name)
+        metrics_dir = logbook_dir / run_name / "metrics"
+        run_data = _load_run_data(metrics_dir)
 
-        # 2. Act: iterate through each run and plot its data
-        train_routes: list[int] = []
-        train_losses: list[float] = []
-        val_routes: list[int] = []
-        val_losses: list[float] = []
-        lr_routes: list[int] = []
-        lrs: list[float] = []
-        for log_file in log_files:
-            with open(log_file, newline="") as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    try:
-                        # check for non-empty train_loss
-                        if row.get("train_loss") and row["train_loss"]:
-                            routes_processed = int(row["routes_processed"])
-                            train_losses.append(float(row["train_loss"]))
-                            train_routes.append(routes_processed)
-                        # check for non-empty val_loss
-                        if row.get("val_loss") and row["val_loss"]:
-                            val_losses.append(float(row["val_loss"]))
-                            val_routes.append(routes_processed)
-                        # check for non-empty lr
-                        if row.get("lr") and row["lr"]:
-                            lrs.append(float(row["lr"]))
-                            lr_routes.append(routes_processed)
-                    except (ValueError, KeyError, TypeError):
-                        continue  # skip malformed or incomplete rows
+        # plot loss metrics
+        for metric_config in run_config.get("metrics", []):
+            csv_column = metric_config["csv_column"]
+            if csv_column not in run_data:
+                print(f"  (warning) metric '{csv_column}' not found for run '{run_name}'. skipping.")
+                continue
 
-        # select a color for this run, cycling through the palette
-        color = qualitative_light[i % len(qualitative_light)]
-
-        # add training loss trace (semi-transparent) to first subplot
-        if train_routes:
-            fig.add_trace(
-                go.Scatter(
-                    x=train_routes,
-                    y=train_losses,
-                    mode="lines",
-                    name=f"{run_name} (train)",
-                    line=dict(color=color.to_rgba_str(0.5), width=1),
-                    # marker=dict(color=color, opacity=0.1, size=1),
-                    legendgroup=run_name,
-                ),
-                row=1,
-                col=1,
+            # arrange custom data for hover
+            custom_data = np.stack(
+                [
+                    run_data[f"{csv_column}_steps"],
+                    run_data[f"{csv_column}_routes"],
+                    run_data[csv_column],
+                ],
+                axis=-1,
             )
-        print(f"{len(val_routes)=}")
-        # add validation loss trace (opaque, distinct marker) to first subplot
-        if val_routes:
+            hovertemplate = (
+                "<b>%{fullData.name}</b><br>"
+                "----------------<br>"
+                "<b>Step</b>: %{customdata[0]:,}<br>"
+                "<b>Routes</b>: %{customdata[1]:,}<br>"
+                "<b>Loss</b>: %{customdata[2]:.4f}<extra></extra>"
+            )
+
+            style = metric_config.get("style", {})
+            color_group = style.get("color_group", "train")
+            palette = color_map.get(color_group, qualitative_light)
+            color = palette[i % len(palette)]
+            line_color = color.to_rgba_str(style["opacity"]) if "opacity" in style else color.hex_code
+
             fig.add_trace(
                 go.Scatter(
-                    x=val_routes,
-                    y=val_losses,
-                    mode="lines+markers",
-                    name=f"{run_name} (val)",
-                    marker=dict(color=color.hex_code, size=8, symbol="star"),
-                    # legendgroup=run_name,
-                    showlegend=True,
+                    x=run_data[f"{csv_column}_routes"],
+                    y=run_data[csv_column],
+                    mode=style.get("mode", "lines"),
+                    name=f"{display_name} - {metric_config['display_name']}",
+                    line=dict(
+                        color=line_color,
+                        width=style.get("width", 1.5),
+                        dash=style.get("line_style", "solid"),
+                    ),
+                    marker=dict(symbol=style.get("marker_symbol", "circle"), size=8),
+                    legendgroup=display_name,
+                    customdata=custom_data,  # <-- new
+                    hovertemplate=hovertemplate,  # <-- new
                 ),
                 row=1,
                 col=1,
             )
 
-        # add learning rate trace to second subplot
-        if lr_routes:
+        # plot learning rate
+        if "lr" in run_data:
+            lr_color = color_map["train"][i % len(color_map["train"])]
+            lr_custom_data = np.stack([run_data["lr_steps"], run_data["lr_routes"], run_data["lr"]], axis=-1)
+            lr_hovertemplate = (
+                "<b>%{fullData.name}</b><br>"
+                "----------------<br>"
+                "<b>Step</b>: %{customdata[0]:,}<br>"
+                "<b>Routes</b>: %{customdata[1]:,}<br>"
+                "<b>LR</b>: %{customdata[2]:.3e}<extra></extra>"
+            )
+
             fig.add_trace(
                 go.Scatter(
-                    x=lr_routes,
-                    y=lrs,
+                    x=run_data["lr_routes"],
+                    y=run_data["lr"],
                     mode="lines",
-                    name=f"{run_name} (lr)",
-                    marker=dict(color=color.hex_code, size=5),
-                    # legendgroup=run_name,
-                    showlegend=True,
+                    name=f"{display_name} - LR",
+                    line=dict(color=lr_color.hex_code),
+                    legendgroup=display_name,
+                    showlegend=False,
+                    customdata=lr_custom_data,  # <-- new
+                    hovertemplate=lr_hovertemplate,  # <-- new
                 ),
                 row=2,
                 col=1,
             )
 
-    # 3. Assert (style): update layout and apply style
+    # final styling
     fig.update_layout(
-        margin=dict(l=50, r=50, t=50, b=50),
+        title_text=plot_config.get("title", "Loss Curves"),
+        margin=dict(l=50, r=50, t=80, b=50),
+        legend=dict(yanchor="top", y=0.99, xanchor="right", x=0.99),
+        hovermode="x unified",  # <-- makes hover experience nicer
     )
-
-    # Update y-axis for loss subplot (log scale)
-    fig.update_yaxes(title_text="Loss (log scale)", type="log", row=1, col=1)
-
-    # Update y-axis for learning rate subplot (linear scale)
-    fig.update_yaxes(title_text="Learning Rate", row=2, col=1)
-
-    # Update x-axis titles
-    fig.update_xaxes(title_text="Routes Processed", type="log", row=1, col=1)
-    fig.update_xaxes(title_text="Routes Processed", type="log", row=2, col=1)
+    fig.update_yaxes(title_text="Loss (log scale)", type="log", row=1, col=1, autorange=True)
+    fig.update_yaxes(title_text="Learning Rate", row=2, col=1, autorange=True)
+    fig.update_xaxes(title_text="Routes Processed", type="log", row=1, col=1, autorange=True)
+    fig.update_xaxes(title_text="Routes Processed", type="log", row=2, col=1, autorange=True)
 
     Styler(dark_mode=True).apply_style(fig)
 
