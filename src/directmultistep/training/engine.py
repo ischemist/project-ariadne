@@ -206,8 +206,6 @@ def train(
                     ):
                         accelerator.print(f"\nstep {training_state.global_step}: running validation...")
                         val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
-                        for k, v in val_metrics.items():
-                            accelerator.print(f"  {k}: {v:.4f}")
                         logs.update(val_metrics)
                     logger.log(logs)
                     loss_accumulator = 0.0
