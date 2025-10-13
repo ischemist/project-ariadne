@@ -1,6 +1,5 @@
 import itertools
 import math
-from collections.abc import Iterator
 
 import torch
 import torch.nn as nn
@@ -134,7 +133,7 @@ def train(
     model: torch.nn.Module,
     optimizer: Optimizer,
     scheduler: LambdaLR,
-    data_iterator: Iterator[dict[str, Tensor]],
+    train_loader: DataLoader[dict[str, Tensor]],
     val_loaders: dict[str, DataLoader[dict[str, Tensor]]],
     pad_token_id: int,
     structural_token_ids: set[int],
@@ -154,9 +153,15 @@ def train(
     )
 
     loss_accumulator = 0.0
+    data_iterator = iter(train_loader)
 
     for _ in progress_bar:
-        batch = next(data_iterator)
+        try:
+            batch = next(data_iterator)
+        except StopIteration:
+            # dataloader exhausted, restart it for the next epoch of data
+            data_iterator = iter(train_loader)
+            batch = next(data_iterator)
 
         with accelerator.accumulate(model):
             logits_BLV, labels_BL = _get_logits_and_labels(model, batch, pad_token_id)
@@ -201,8 +206,6 @@ def train(
                     ):
                         accelerator.print(f"\nstep {training_state.global_step}: running validation...")
                         val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
-                        for k, v in val_metrics.items():
-                            accelerator.print(f"  {k}: {v:.4f}")
                         logs.update(val_metrics)
                     logger.log(logs)
                     loss_accumulator = 0.0

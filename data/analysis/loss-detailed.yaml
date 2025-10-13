@@ -1,0 +1,76 @@
+plots:
+  - output_filename: "loss-minimal.html"
+    title: "Training Loss Curves (Run Comparisons)"
+    runs:
+      - name: "6x3-0x0-256" # directory name
+        display_name: "DMS v2 (6x3 B=256)" # legend name
+        metrics:
+          - csv_column: "train_loss"
+            display_name: "Train"
+            style:
+              color_group: "train"
+              opacity: 0.5
+              line_style: "solid"
+              width: 2
+          - csv_column: "val_loss_total/target"
+            display_name: "Val (Total)"
+            style:
+              color_group: "total_val"
+              mode: "lines+markers"
+              marker_symbol: "star"
+              line_style: "solid"
+
+  - output_filename: "loss-detailed.html"
+    title: "Training Loss Curves (Detailed Run)"
+    runs:
+      - name: "6x3-0x0-256"
+        display_name: "DMS v2 (6x3 B=256)"
+        metrics:
+          - csv_column: "val_loss_total/target"
+            display_name: "Total - T"
+            style:
+              color_group: "total_val"
+              mode: "lines+markers"
+              line_style: "solid"
+          - csv_column: "val_loss_total/target-length"
+            display_name: "Total - TL"
+            style:
+              color_group: "total_val"
+              mode: "lines+markers"
+              line_style: "dash"
+          - csv_column: "val_loss_total/target-sm"
+            display_name: "Total - TS"
+            style:
+              color_group: "total_val"
+              mode: "lines+markers"
+              line_style: "dot"
+          - csv_column: "val_loss_total/target-length-sm"
+            display_name: "Total - TLS"
+            style:
+              color_group: "total_val"
+              mode: "lines+markers"
+              line_style: "dashdot"
+          - csv_column: "val_loss_semantic/target"
+            display_name: "Semantic - T"
+            style:
+              color_group: "semantic_val"
+              mode: "lines+markers"
+              line_style: "solid"
+          - csv_column: "val_loss_semantic/target-length"
+            display_name: "Semantic - TL"
+            style:
+              color_group: "semantic_val"
+              mode: "lines+markers"
+              line_style: "dash"
+          - csv_column: "val_loss_semantic/target-sm"
+            display_name: "Semantic - TS"
+            style:
+              color_group: "semantic_val"
+              mode: "lines+markers"
+              line_style: "dot"
+          - csv_column: "val_loss_semantic/target-length-sm"
+            display_name: "Semantic - TLS"
+            style:
+              color_group: "semantic_val"
+              mode: "lines+markers"
+              line_style: "dashdot"

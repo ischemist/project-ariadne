@@ -1,9 +1,12 @@
 """
 usage:
-    uv run --extra viz scripts/analysis/training/plot-loss-curves.py
+    uv run --extra viz scripts/analysis/training/plot-loss-curves.py --config loss-detailed
 """
 
+import argparse
 from pathlib import Path
+
+import yaml
 
 from directmultistep.analysis.training import plot_loss_curves
 
@@ -11,20 +14,26 @@ base_dir = Path(__file__).resolve().parents[3]
 
 
 def main() -> None:
-    runs: list[str] = ["6x3-0x0-256"]
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=str, default="loss-detailed")
+    args = parser.parse_args()
 
     data_dir = base_dir / "data"
     logbook_dir = data_dir / "logbooks" / "training"
-    metrics_dirs = [logbook_dir / run / "metrics" for run in runs]
-
     plot_dir = data_dir / "analysis" / "plots"
     plot_dir.mkdir(parents=True, exist_ok=True)
 
-    fig = plot_loss_curves(runs, metrics_dirs)
+    config_path = data_dir / "analysis" / f"{args.config}.yaml"
+    with open(config_path) as f:
+        config = yaml.safe_load(f)
 
-    html_path = plot_dir / "loss-curves.html"
+    for plot_config in config.get("plots", []):
+        print(f"generating plot: {plot_config['output_filename']}")
+        fig = plot_loss_curves(plot_config, logbook_dir)
 
-    fig.write_html(str(html_path), include_plotlyjs="cdn")
+        html_path = plot_dir / plot_config["output_filename"]
+        fig.write_html(str(html_path), include_plotlyjs="cdn")
+        print(f"  -> saved to {html_path}")
 
 
 if __name__ == "__main__":

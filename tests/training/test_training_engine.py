@@ -1,5 +1,4 @@
 import csv
-import itertools
 import math
 from functools import partial
 from unittest.mock import patch
@@ -144,7 +143,6 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
         *components["val_loaders"].values(),
     )
     val_loaders = dict(zip(components["val_loaders"].keys(), vls, strict=False))
-    data_iterator = itertools.cycle(tl)
 
     # 2. act
     train(
@@ -153,7 +151,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
         model=model,
         optimizer=opt,
         scheduler=sched,
-        data_iterator=data_iterator,
+        train_loader=tl,
         val_loaders=val_loaders,
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
@@ -192,7 +190,6 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
         *components["val_loaders"].values(),
     )
     val_loaders = dict(zip(components["val_loaders"].keys(), vls, strict=False))
-    data_iterator = itertools.cycle(tl)
 
     # 2. act
     train(
@@ -201,7 +198,7 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
         model=model,
         optimizer=opt,
         scheduler=sched,
-        data_iterator=data_iterator,
+        train_loader=tl,
         val_loaders=val_loaders,
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
@@ -232,7 +229,6 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         *components["val_loaders"].values(),
     )
     accel1.register_for_checkpointing(components["training_state"])
-    data_iterator1 = itertools.cycle(tl1)
 
     train(
         config=config,
@@ -240,7 +236,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         model=model1,
         optimizer=opt1,
         scheduler=sched1,
-        data_iterator=data_iterator1,
+        train_loader=tl1,
         val_loaders=dict(zip(components["val_loaders"].keys(), vls1, strict=False)),
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
@@ -275,15 +271,13 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
     accel2.load_state(str(checkpoint_path))
     assert resumed_state.global_step == 5
 
-    data_iterator2 = itertools.cycle(tl2)
-
     train(
         config=config,
         accelerator=accel2,
         model=model2,
         optimizer=opt2,
         scheduler=sched2,
-        data_iterator=data_iterator2,
+        train_loader=tl2,
         val_loaders=dict(zip(components["val_loaders"].keys(), vls2, strict=False)),
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
@@ -317,7 +311,6 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
         *components["val_loaders"].values(),
     )
     val_loaders = dict(zip(components["val_loaders"].keys(), vls, strict=False))
-    data_iterator = itertools.cycle(tl)
 
     # 2. act
     train(
@@ -326,7 +319,7 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
         model=model,
         optimizer=opt,
         scheduler=sched,
-        data_iterator=data_iterator,
+        train_loader=tl,
         val_loaders=val_loaders,
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
