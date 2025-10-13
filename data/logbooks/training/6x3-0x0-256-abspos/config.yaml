@@ -1,0 +1,51 @@
+run_name: "6x3-0x0-256-abspos"
+seed: 42
+max_steps: 10000000
+log_every_n_steps: 50
+val_every_n_steps: 10000
+
+data:
+  dataset_folder: "/home/ubuntu/project-ariadne/data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/"
+  train_file: "train-augmented.sexpr"
+  val_files:
+    target: val-target-only.sexpr
+    target-length: val-target-length.sexpr
+    target-sm: val-target-sm.sexpr
+    target-length-sm: val-target-length-sm.sexpr
+  vocab_name: "v2_sexp_dms"
+  batch_size: 128
+  num_workers: 36
+  bucket_boundaries:
+    [184, 216, 248, 272, 296, 328, 376, 472, 496, 528, 584, 1200]
+
+model:
+  vocab_dim: 56
+  hid_dim: 256
+  n_layers: 6
+  n_heads: 8
+  ff_mult: 3
+  ff_activation: "gelu"
+  dropout: 0.1
+  attn_bias: false
+  n_experts: 0
+  use_abs_pos: true
+  context_window: 2048
+
+optimizer:
+  lr: 0.0003
+  warmup_steps: 20000
+  decay_steps: 500000
+  decay_factor: 0.1
+  weight_decay: 0.01
+  grad_clip: 1.0
+
+checkpoint:
+  save_dir: "/home/ubuntu/project-ariadne/data/logbooks/training/"
+  save_every_n_steps: 10000
+  keep_last_n: -1
+
+lr_finder:
+  start_lr: 1e-7
+  end_lr: 1e-1
+  num_steps: 3000
+  smoothing_beta: 0.98
