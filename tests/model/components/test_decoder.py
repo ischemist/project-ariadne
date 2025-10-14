@@ -21,23 +21,29 @@ type Tensor = torch.Tensor
 def test_transformer_block_contract():
     # 1. arrange
     B, L, D, H = 2, 7, 16, 2
+    head_dim = D // H
     block = TransformerBlock(hid_dim=D, n_heads=H, ff_mult=4, ff_activation=nn.GELU(), dropout=0.0, attn_bias=False)
     x_BLD = torch.randn(B, L, D)
     mask_B1LL = torch.ones(B, 1, L, L, dtype=torch.bool)
 
     # 2. act
-    output_BLD = block(x_BLD, mask_B1LL)
+    output_BLD, present_kv = block(x_BLD, mask_B1LL)
+    present_k, present_v = present_kv
 
     # 3. assert
     assert output_BLD.shape == (B, L, D)
     assert output_BLD.dtype == x_BLD.dtype
     assert output_BLD.device == x_BLD.device
+    # assert the shape of the returned cache
+    assert present_k.shape == (B, H, L, head_dim)
+    assert present_v.shape == (B, H, L, head_dim)
 
 
 @pytest.mark.contract
 def test_moe_transformer_block_contract():
     # 1. arrange
     B, L, D, H = 2, 7, 16, 2
+    head_dim = D // H
     block = MoETransformerBlock(
         hid_dim=D,
         n_heads=H,
@@ -53,12 +59,16 @@ def test_moe_transformer_block_contract():
     mask_B1LL = torch.ones(B, 1, L, L, dtype=torch.bool)
 
     # 2. act
-    output_BLD = block(x_BLD, mask_B1LL)
+    output_BLD, present_kv = block(x_BLD, mask_B1LL)
+    present_k, present_v = present_kv
 
     # 3. assert
     assert output_BLD.shape == (B, L, D)
     assert output_BLD.dtype == x_BLD.dtype
     assert output_BLD.device == x_BLD.device
+    # assert the shape of the returned cache
+    assert present_k.shape == (B, H, L, head_dim)
+    assert present_v.shape == (B, H, L, head_dim)
 
 
 @pytest.mark.contract
@@ -92,13 +102,15 @@ def test_decoder_forward_contract_no_padding(decoder_config: dict, dummy_input: 
     V = decoder_config["vocab_dim"]
 
     # 2. act
-    logits_BLV = model(input_ids_BL, padding_mask_BL=None)
+    logits_BLV, cache = model(input_ids_BL, padding_mask_BL=None, use_cache=False)
 
     # 3. assert
     assert logits_BLV.shape == (B, L, V)
     assert logits_BLV.dtype == torch.float32
+    assert cache is None
 
 
+# REPLACE test_decoder_forward_contract_with_padding
 @pytest.mark.contract
 def test_decoder_forward_contract_with_padding(decoder_config: dict, dummy_input: tuple[Tensor, Tensor]):
     # 1. arrange
@@ -108,11 +120,43 @@ def test_decoder_forward_contract_with_padding(decoder_config: dict, dummy_input
     V = decoder_config["vocab_dim"]
 
     # 2. act
-    logits_BLV = model(input_ids_BL, padding_mask_BL=padding_mask_BL)
+    logits_BLV, cache = model(input_ids_BL, padding_mask_BL=padding_mask_BL, use_cache=False)
 
     # 3. assert
     assert logits_BLV.shape == (B, L, V)
     assert logits_BLV.dtype == torch.float32
+    assert cache is None
+
+
+# ADD THIS NEW CONTRACT TEST
+@pytest.mark.contract
+def test_decoder_forward_with_kv_cache_contract(decoder_config: dict):
+    # 1. arrange
+    model = Decoder(**decoder_config)
+    B, L_new, D, H, n_layers = 2, 1, decoder_config["hid_dim"], decoder_config["n_heads"], decoder_config["n_layers"]
+    V = decoder_config["vocab_dim"]
+    head_dim = D // H
+    cache_len = 10
+
+    # input is just one new token
+    input_ids_BL = torch.randint(0, V, (B, L_new))
+    # mock a past cache
+    past_key_values = [
+        (torch.randn(B, H, cache_len, head_dim), torch.randn(B, H, cache_len, head_dim)) for _ in range(n_layers)
+    ]
+
+    # 2. act
+    logits_BLV, present_cache = model(input_ids_BL, past_key_values=past_key_values, use_cache=True)
+
+    # 3. assert
+    assert logits_BLV.shape == (B, L_new, V)
+    assert present_cache is not None
+    assert len(present_cache) == n_layers
+
+    expected_cache_len = cache_len + L_new
+    for k, v in present_cache:
+        assert k.shape == (B, H, expected_cache_len, head_dim)
+        assert v.shape == (B, H, expected_cache_len, head_dim)
 
 
 @pytest.mark.contract
@@ -144,7 +188,48 @@ def test_decoder_instantiation_abs_pos_toggle(decoder_config: dict, use_abs_pos:
         assert not hasattr(model, "pos_embedding")
 
 
-# --- regression tests ---
+@pytest.mark.contract
+@pytest.mark.parametrize("block_class", [TransformerBlock, MoETransformerBlock])
+def test_transformer_block_with_kv_cache_contract(block_class):
+    # 1. arrange
+    B, cache_len, new_len, D, H = 2, 10, 1, 16, 2
+    head_dim = D // H
+
+    # build a block (moe or vanilla)
+    if block_class == MoETransformerBlock:
+        block = block_class(
+            hid_dim=D,
+            n_heads=H,
+            ff_mult=4,
+            ff_activation=nn.GELU(),
+            dropout=0.0,
+            attn_bias=False,
+            n_experts=4,
+            top_k=2,
+            capacity_factor=1.25,
+        )
+    else:
+        block = block_class(hid_dim=D, n_heads=H, ff_mult=4, ff_activation=nn.GELU(), dropout=0.0, attn_bias=False)
+
+    # new input is just one token
+    x_BLD = torch.randn(B, new_len, D)
+    mask_B1LL = torch.ones(B, 1, new_len, new_len, dtype=torch.bool)
+
+    # mock a past cache
+    past_k = torch.randn(B, H, cache_len, head_dim)
+    past_v = torch.randn(B, H, cache_len, head_dim)
+    past_kv = (past_k, past_v)
+
+    # 2. act
+    output_BLD, present_kv = block(x_BLD, mask_B1LL, past_key_value=past_kv)
+    present_k, present_v = present_kv
+
+    # 3. assert
+    assert output_BLD.shape == (B, new_len, D)
+
+    expected_cache_len = cache_len + new_len
+    assert present_k.shape == (B, H, expected_cache_len, head_dim)
+    assert present_v.shape == (B, H, expected_cache_len, head_dim)
 
 
 @pytest.mark.regression
@@ -167,7 +252,7 @@ def test_decoder_numerical_regression(
     expected_logits_BLV = torch.load(golden_path)
 
     # 2. act
-    actual_logits_BLV = model(input_ids_BL, padding_mask_BL)
+    actual_logits_BLV, _ = model(input_ids_BL, padding_mask_BL)
 
     # 3. assert
     assert torch.allclose(actual_logits_BLV, expected_logits_BLV, atol=1e-6), (
@@ -175,6 +260,7 @@ def test_decoder_numerical_regression(
     )
 
 
+# REPLACE test_moe_decoder_numerical_regression
 @pytest.mark.regression
 @pytest.mark.parametrize("use_abs_pos", [True, False])
 def test_moe_decoder_numerical_regression(
@@ -195,9 +281,47 @@ def test_moe_decoder_numerical_regression(
     expected_logits_BLV = torch.load(golden_path)
 
     # 2. act
-    actual_logits_BLV = model(input_ids_BL, padding_mask_BL)
+    actual_logits_BLV, _ = model(input_ids_BL, padding_mask_BL)
 
     # 3. assert
     assert torch.allclose(actual_logits_BLV, expected_logits_BLV, atol=1e-6), (
         "moe decoder output diverges from golden tensor. if this is intentional, regenerate it."
+    )
+
+
+# ADD THIS NEW, CRUCIAL REGRESSION TEST
+@pytest.mark.regression
+@pytest.mark.parametrize("model_config_fixture", ["decoder_config", "moe_decoder_config"])
+def test_decoder_kv_cache_numerical_equivalence(model_config_fixture: str, request: pytest.FixtureRequest):
+    """
+    asserts that generating token-by-token with a cache is numerically identical
+    to a single forward pass of the whole sequence. this is the most important
+    test for the kv cache implementation.
+    """
+    # 1. arrange
+    torch.manual_seed(42)
+    config = request.getfixturevalue(model_config_fixture)
+    model = Decoder(**config)
+    model.eval()
+
+    input_ids_BL = torch.randint(0, config["vocab_dim"], (2, 10))
+
+    # 2. act (no cache)
+    with torch.no_grad():
+        logits_no_cache_BLV, _ = model(input_ids_BL)
+
+    # 2. act (with cache, token by token)
+    logits_with_cache_list = []
+    past_kv = None
+    with torch.no_grad():
+        for i in range(input_ids_BL.shape[1]):
+            token_t = input_ids_BL[:, i : i + 1]
+            logits_t, past_kv = model(token_t, past_key_values=past_kv, use_cache=True)
+            logits_with_cache_list.append(logits_t)
+
+    logits_with_cache_BLV = torch.cat(logits_with_cache_list, dim=1)
+
+    # 3. assert
+    assert torch.allclose(logits_no_cache_BLV, logits_with_cache_BLV, atol=1e-5), (
+        "kv cache implementation is not numerically equivalent to a full forward pass."
     )

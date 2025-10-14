@@ -211,7 +211,7 @@ def generate_golden_dms_tensors() -> None:
 if __name__ == "__main__":
     # generate_golden_rope_tensors()
     # generate_golden_attention_tensors()
-    # generate_golden_moe_tensors()
-    generate_golden_decoder_tensors()
+    generate_golden_moe_tensors()
+    # generate_golden_decoder_tensors()
     # generate_golden_dms_tensors()
     print("...done.")
