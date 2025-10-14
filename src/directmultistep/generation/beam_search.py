@@ -37,15 +37,20 @@ class BeamSearchScorer:
         """returns true if all beams in all batches are finished."""
         return bool(self.is_done.all().item())
 
-    def process(self, input_ids: Tensor, next_scores: Tensor, sequence_lengths: Tensor) -> dict[str, Tensor]:
+    def process(
+        self, input_ids: Tensor, next_scores: Tensor, sequence_lengths: Tensor, is_done_override: Tensor | None = None
+    ) -> dict[str, Tensor]:
         B, S = self.batch_size, self.beam_size
 
         # 1. get log probabilities from raw logits
         next_log_probs = torch.log_softmax(next_scores, dim=-1)
 
         # 2. calculate scores for all S*V candidates
+        current_is_done = self.is_done
+        if is_done_override is not None:
+            current_is_done = current_is_done | is_done_override
         candidate_scores = self.beam_scores.unsqueeze(-1) + next_log_probs
-        candidate_scores = candidate_scores.masked_fill(self.is_done.unsqueeze(-1), -1e9)
+        candidate_scores = candidate_scores.masked_fill(current_is_done.unsqueeze(-1), -1e9)
 
         # 3. create the candidate pool of S*S best new hypotheses
         top_cand_scores_BSS, top_cand_tokens_BSS = torch.topk(candidate_scores, S, dim=-1)
@@ -56,7 +61,7 @@ class BeamSearchScorer:
         indices_flat_BSsq = beam_indices_BSS.reshape(B, S * S)
 
         # 4. create the pool of finished hypotheses
-        finished_scores_BS = self.beam_scores.masked_fill(~self.is_done, -1e9)
+        finished_scores_BS = self.beam_scores.masked_fill(~current_is_done, -1e9)
 
         # 5. normalize all candidates for ranking, using the true lengths
         # new candidates have length `parent_length + 1`
@@ -88,7 +93,7 @@ class BeamSearchScorer:
 
         # 8. update internal state for the next iteration
         self.beam_scores = next_beam_scores
-        self.is_done = self.is_done.gather(1, next_beam_indices) | (next_beam_tokens == self.eos_token_id)
+        self.is_done = current_is_done.gather(1, next_beam_indices) | (next_beam_tokens == self.eos_token_id)
 
         return {
             "next_beam_scores": self.beam_scores,

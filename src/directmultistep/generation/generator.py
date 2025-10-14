@@ -1,5 +1,3 @@
-from typing import cast
-
 import torch
 import torch.nn as nn
 from torch.nn.utils.rnn import pad_sequence
@@ -23,7 +21,7 @@ class Generator:
 
     @property
     def device(self) -> torch.device:
-        return cast(torch.device, self.model.parameter.device)
+        return next(self.model.parameters()).device
 
     def _prepare_inputs_for_generation(self, input_ids: Tensor, pad_token_id: int) -> tuple[Tensor, Tensor]:
         """left-pads a batch of input_ids and creates an attention mask."""
@@ -122,6 +120,7 @@ class Generator:
                 sequences.reshape(B * S, -1)[:, P:],  # pass only generated part
                 next_logits.view(B, S, -1),
                 sequence_lengths,
+                is_done_override=stopping_criteria.done,
             )
 
             next_beam_tokens = process_outputs["next_beam_tokens"]
@@ -143,7 +142,7 @@ class Generator:
             if use_tqdm:
                 done_batches = scorer.is_done.all(dim=1).sum().item()
                 pbar.set_postfix({"done": f"{done_batches}/{B}"})
-            if stopping_criteria(sequences.view(B * S, -1), None):
+            if stopping_criteria(sequences, None):
                 break
 
         if use_tqdm:
