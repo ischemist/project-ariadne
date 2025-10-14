@@ -1,4 +1,4 @@
-from directmultistep.data.prompt import SynthesisSpec
+from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_generation
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import DMSException
 
@@ -14,8 +14,8 @@ def parse_and_canonicalize(generation_str: str) -> RouteNode | None:
     """
     try:
         # TODO: clarify if generator output includes spec prefix. assuming not for now.
-        route = RouteNode.from_s_expr(generation_str)
-        return route.canonicalize()
+        result = parse_synthesis_generation(generation_str)
+        return result.route.canonicalize()
     except DMSException:
         # catches RouteParsingError, InvalidSmilesError, etc.
         return None

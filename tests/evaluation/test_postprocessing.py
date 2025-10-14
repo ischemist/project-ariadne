@@ -29,28 +29,33 @@ def stock() -> set[str]:
     return {"CC", "O", "N"}
 
 
-# --- unit tests for individual predicates ---
-
-
+@pytest.mark.unit
 def test_parse_and_canonicalize():
     # 1. arrange
-    valid_sexpr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
-    non_canon_sexpr = "(reaction (mol OCC) (children (leaf (mol C=C)) (leaf (mol O))))"
-    invalid_syntax_sexpr = "(reaction (mol CCO)"
-    invalid_smiles_sexpr = "(reaction (mol FAKE) (children (leaf (mol CC))))"
+    route_sexpr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    valid_full_sequence = f"<sos> (target CCO) {route_sexpr} <eos>"
+
+    non_canon_route_sexpr = "(reaction (mol OCC) (children (leaf (mol C=C)) (leaf (mol O))))"
+    non_canon_full_sequence = f"<sos> (target OCC) {non_canon_route_sexpr} <eos>"
+
+    missing_target_sequence = f"<sos> {route_sexpr} <eos>"
+    invalid_syntax_sequence = "<sos> (target CCO) (reaction (mol CCO) <eos>"
+    invalid_smiles_sequence = "<sos> (target FAKE) (reaction (mol FAKE) (children (leaf (mol CC)))) <eos>"
 
     # 2. act & 3. assert
-    assert parse_and_canonicalize(valid_sexpr) is not None
+    assert parse_and_canonicalize(valid_full_sequence) is not None
 
-    parsed_non_canon = parse_and_canonicalize(non_canon_sexpr)
+    parsed_non_canon = parse_and_canonicalize(non_canon_full_sequence)
     assert parsed_non_canon is not None
     assert parsed_non_canon.smiles == "CCO"  # check canonicalization
     assert parsed_non_canon.children[0].smiles == "C=C"
 
-    assert parse_and_canonicalize(invalid_syntax_sexpr) is None
-    assert parse_and_canonicalize(invalid_smiles_sexpr) is None
+    assert parse_and_canonicalize(missing_target_sequence) is None
+    assert parse_and_canonicalize(invalid_syntax_sequence) is None
+    assert parse_and_canonicalize(invalid_smiles_sequence) is None
 
 
+@pytest.mark.unit
 def test_is_route_valid_for_spec(valid_route: RouteNode, valid_spec: SynthesisSpec):
     # 1. arrange
     wrong_target_spec = SynthesisSpec(target="CCC")
@@ -64,6 +69,7 @@ def test_is_route_valid_for_spec(valid_route: RouteNode, valid_spec: SynthesisSp
     assert is_route_valid_for_spec(valid_route, wrong_sms_spec) is False
 
 
+@pytest.mark.unit
 def test_is_route_valid_for_stock(valid_route: RouteNode, stock: set[str]):
     # 1. arrange
     out_of_stock_route = RouteNode.from_s_expr("(reaction (mol CCN) (children (leaf (mol CC)) (leaf (mol N))))")
@@ -77,22 +83,31 @@ def test_is_route_valid_for_stock(valid_route: RouteNode, stock: set[str]):
     assert is_route_valid_for_stock(route_with_c, stock) is False
 
 
-# --- integration test for the coordinator ---
-
-
+@pytest.mark.unit
 def test_filter_and_deduplicate_beam(valid_spec: SynthesisSpec, stock: set[str]):
     # 1. arrange
-    valid_sexpr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
-    out_of_stock_sexpr = "(reaction (mol C(C)C) (children (leaf (mol C)) (leaf (mol C))))"
-    wrong_target_sexpr = "(reaction (mol CCC) (children (leaf (mol CC)) (leaf (mol C))))"
+    # the spec fixture has target="CCO", length=1, sms=["CC", "O"]
+    prefix = "(target CCO) (route_length 1) (required_sms (mol CC) (mol O))"
+
+    valid_route_sexpr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    # this route is valid for the spec and in stock
+    valid_full_sequence = f"{prefix} {valid_route_sexpr}"
+
+    # this route is valid for the spec, but 'C' is not in stock
+    out_of_stock_route_sexpr = "(reaction (mol CCO) (children (leaf (mol C)) (leaf (mol CO))))"
+    out_of_stock_sequence = f"{prefix} {out_of_stock_route_sexpr}"
+
+    # this route has the wrong target molecule
+    wrong_target_route_sexpr = "(reaction (mol CCC) (children (leaf (mol CC)) (leaf (mol C))))"
+    wrong_target_sequence = f"(target CCC) {wrong_target_route_sexpr}"
 
     generations = [
-        valid_sexpr,
+        valid_full_sequence,
         "invalid syntax(",
-        valid_sexpr,  # duplicate
-        out_of_stock_sexpr,
-        wrong_target_sexpr,
-        "(leaf (mol FAKE))",  # invalid smiles
+        valid_full_sequence,  # duplicate
+        out_of_stock_sequence,
+        wrong_target_sequence,
+        "(target FAKE) (leaf (mol FAKE))",  # invalid smiles
     ]
 
     # 2. act
