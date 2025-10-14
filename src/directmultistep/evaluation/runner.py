@@ -1,19 +1,13 @@
 import json
-from typing import TypedDict
 
 from tqdm import tqdm
 
 from directmultistep.data.io import load_stock
 from directmultistep.evaluation import metrics
 from directmultistep.evaluation.config import EvalConfig
+from directmultistep.evaluation.schemas import BenchmarkResult
 from directmultistep.evaluation.utils import load_benchmark
 from directmultistep.planner import SynthesisPlanner
-
-
-class BenchmarkResult(TypedDict):
-    target: str
-    rank: int | None
-    num_valid_routes: int
 
 
 class Evaluator:
@@ -41,16 +35,16 @@ class Evaluator:
         processed_targets = set()
         with open(self.config.results_path) as f:
             for line in f:
-                result: BenchmarkResult = json.loads(line)
+                result = BenchmarkResult.model_validate_json(line)
                 self.results.append(result)
-                processed_targets.add(result["target"])
+                processed_targets.add(result.target)
         return processed_targets
 
     def _save_result(self, result: BenchmarkResult) -> None:
         """appends a single result to the internal list and the output jsonl file."""
         self.results.append(result)
         with open(self.config.results_path, "a") as f:
-            f.write(json.dumps(result) + "\n")
+            f.write(result.model_dump_json() + "\n")
 
     def run_benchmark(self) -> None:
         """
@@ -74,15 +68,16 @@ class Evaluator:
 
             rank = metrics.calculate_rank(ground_truth=ground_truth, predictions=predicted_routes)
 
-            result: BenchmarkResult = {
-                "target": spec.target,
-                "rank": rank,
-                "num_valid_routes": len(predicted_routes),
-            }
+            result = BenchmarkResult(
+                target=spec.target,
+                rank=rank,
+                num_valid_routes=len(predicted_routes),
+                predicted_routes=[route.to_dict() for route in predicted_routes],
+            )
             self._save_result(result)
 
         # --- final aggregation and saving ---
-        all_ranks = [res["rank"] for res in self.results if res["rank"] is not None]
+        all_ranks = [res.rank for res in self.results if res.rank is not None]
         top_k_stats = metrics.compute_top_k_accuracies(
             ranks=all_ranks,
             k_values=[1, 2, 3, 5, 10, 20, 50],
@@ -91,7 +86,7 @@ class Evaluator:
         final_output = {
             "config": self.config.model_dump(mode="json"),
             "top_k_accuracy": top_k_stats,
-            "per_target_ranks": {res["target"]: res["rank"] for res in self.results},
+            "per_target_ranks": {res.target: res.rank for res in self.results},
         }
 
         with open(self.config.metrics_path, "w") as f:
