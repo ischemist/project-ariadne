@@ -5,7 +5,6 @@ import torch
 
 from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_generation
 from directmultistep.data.representation import RouteNode
-from directmultistep.logging import logger
 from directmultistep.model import DirectMultiStepV2, create_model
 from directmultistep.model.config import ModelConfig
 
@@ -25,18 +24,6 @@ def load_benchmark(path: Path) -> list[tuple[SynthesisSpec, RouteNode]]:
             parsed_result = parse_synthesis_generation(line)
             benchmark_pairs.append((parsed_result.spec, parsed_result.route))
     return benchmark_pairs
-
-
-def load_stock(path: Path, skip_header: bool = False) -> set[str]:
-    """
-    loads a chemical stock from a file with one smiles per line.
-    this function ASSUMES the stock file is already canonicalized for performance.
-    """
-    logger.warning("loading stock without canonicalization. ensure stock file is pre-canonicalized.")
-    with open(path) as f:
-        if skip_header:
-            next(f)
-        return {line.strip() for line in f if line.strip()}
 
 
 def load_model_for_inference(
