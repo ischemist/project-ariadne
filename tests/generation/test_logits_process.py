@@ -1,7 +1,6 @@
 import pytest
 import torch
 
-# this import will fail until we create the file and class
 from directmultistep.generation.logits_process import LengthPenaltyLogitsProcessor
 
 type Tensor = torch.Tensor
