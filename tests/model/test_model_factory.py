@@ -16,10 +16,11 @@ def test_create_model_produces_correct_output_shape():
     expected_shape = (batch_size, seq_len, config.vocab_dim)
 
     # 2. Act
-    output = model(dummy_input)
+    output, cache = model(dummy_input)
 
     # 3. Assert
     assert output.shape == expected_shape
+    assert cache is None  # default use_cache is False
 
 
 @pytest.mark.contract
@@ -66,7 +67,7 @@ def test_model_output_matches_golden_tensor(golden_tensors_path):
 
     # 2. Act
     with torch.no_grad():
-        actual_output = model(input_tensor)
+        actual_output, _ = model(input_tensor)
 
     # 3. Assert
     # use torch.allclose for floating point comparisons

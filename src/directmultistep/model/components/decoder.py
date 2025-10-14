@@ -44,15 +44,19 @@ class TransformerBlock(nn.Module):
         )
         self.dropout = nn.Dropout(dropout)
 
-    def forward(self, x_BLD: Tensor, attn_mask_B1LL: Tensor) -> Tensor:
+    def forward(
+        self, x_BLD: Tensor, attn_mask_B1LL: Tensor, past_key_value: tuple[Tensor, Tensor] | None = None
+    ) -> tuple[Tensor, tuple[Tensor, Tensor]]:
         normed_x_BLD = self.ln_1(x_BLD)
-        attn_output_BLD = self.attention(normed_x_BLD, normed_x_BLD, normed_x_BLD, attn_mask_B1LL)
+        attn_output_BLD, present_key_value = self.attention(
+            normed_x_BLD, normed_x_BLD, normed_x_BLD, attn_mask_B1LL, past_key_value=past_key_value
+        )
         x_BLD = x_BLD + self.dropout(attn_output_BLD)
 
         normed_x_BLD = self.ln_2(x_BLD)
         ff_output_BLD = self.mlp(normed_x_BLD)
         x_BLD = x_BLD + self.dropout(ff_output_BLD)
-        return x_BLD
+        return x_BLD, present_key_value
 
 
 class MoETransformerBlock(TransformerBlock):
@@ -152,7 +156,13 @@ class Decoder(nn.Module):
         self.final_ln = nn.LayerNorm(hid_dim)
         self.lm_head = nn.Linear(hid_dim, vocab_dim, bias=False)
 
-    def forward(self, input_ids_BL: Tensor, padding_mask_BL: Tensor | None = None) -> Tensor:
+    def forward(
+        self,
+        input_ids_BL: Tensor,
+        padding_mask_BL: Tensor | None = None,
+        past_key_values: list[tuple[Tensor, Tensor]] | None = None,
+        use_cache: bool = False,
+    ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None]:
         B, L = input_ids_BL.shape
         device = input_ids_BL.device
 
@@ -174,10 +184,19 @@ class Decoder(nn.Module):
         else:
             x_BLD = self.dropout(tok_emb_BLD)
 
-        for layer in self.layers:
-            x_BLD = layer(x_BLD, attn_mask_B1LL)
+        present_key_values: list[tuple[Tensor, Tensor]] = [] if use_cache else []
+        for i, layer in enumerate(self.layers):
+            past_kv_for_layer = past_key_values[i] if past_key_values is not None else None
+            x_BLD, present_kv_for_layer = layer(
+                x_BLD,
+                attn_mask_B1LL,
+                past_key_value=past_kv_for_layer,
+            )
+            if use_cache:
+                present_key_values.append(present_kv_for_layer)
 
         x_BLD = self.final_ln(x_BLD)
         logits_BLV = self.lm_head(x_BLD)
 
-        return cast(Tensor, logits_BLV)
+        output_cache = present_key_values if use_cache else None
+        return cast(Tensor, logits_BLV), output_cache

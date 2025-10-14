@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from directmultistep.exceptions import ModelConfigurationError
+from directmultistep.exceptions import ModelConfigurationError, ModelRuntimeError
 from directmultistep.model.components.rope import RotaryEmbedding
 
 Tensor = torch.Tensor
@@ -49,7 +49,8 @@ class MultiHeadAttentionLayer(nn.Module):
         key_BMD: Tensor,
         value_BMD: Tensor,
         mask_B11M: Tensor | None = None,
-    ) -> Tensor:
+        past_key_value: tuple[Tensor, Tensor] | None = None,
+    ) -> tuple[Tensor, tuple[Tensor, Tensor]]:
         """
         Forward pass for MHA.
 
@@ -58,9 +59,10 @@ class MultiHeadAttentionLayer(nn.Module):
             key_BMD: Key tensor of shape (B, M, D).
             value_BMD: Value tensor of shape (B, M, D).
             mask_B11M: Attention mask of shape (B, 1, 1, M) or similar broadcastable shape.
+            past_key_value: Tuple of (past_key, past_value) tensors, used for caching.
 
         Returns:
-            The output tensor of shape (B, L, D).
+            A tuple of (output tensor of shape (B, L, D), (present_key, present_value)).
         """
         B, L, _ = query_BLD.shape
         _, M, _ = key_BMD.shape
@@ -76,24 +78,43 @@ class MultiHeadAttentionLayer(nn.Module):
         K_BHMK = K_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
         V_BHMK = V_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
 
+        if past_key_value is not None:
+            past_k_BHMK, past_v_BHMK = past_key_value
+            if past_k_BHMK.shape[2] != past_v_BHMK.shape[2]:
+                # this is a sanity check that should never fail
+                raise ModelRuntimeError("past key and value must have the same sequence length.")
+            # concatenate new keys/values with cached ones along the sequence dimension
+            K_BHMK = torch.cat([past_k_BHMK, K_BHMK], dim=2)
+            V_BHMK = torch.cat([past_v_BHMK, V_BHMK], dim=2)
+
+        present_key_value = (K_BHMK, V_BHMK)
+
         # 3. apply rotary positional encoding
         if self.use_rope:
-            Q_BHLK, K_BHMK = self.rope(Q_BHLK, K_BHMK)
+            # determine position_ids based on whether we're using a cache
+            # # if cache exists, new queries are at position `cache_len`. keys are from 0 to `cache_len + new_len - 1`.
+            cache_len = past_key_value[0].shape[2] if past_key_value is not None else 0
+            pos_ids_q = torch.arange(cache_len, cache_len + L, device=Q_BHLK.device).unsqueeze(0)
+            pos_ids_k = torch.arange(0, K_BHMK.shape[2], device=K_BHMK.device).unsqueeze(0)
+            Q_BHLK, K_BHMK = self.rope(Q_BHLK, K_BHMK, position_ids_q=pos_ids_q, position_ids_k=pos_ids_k)
 
         # 4. compute attention using fused, memory-efficient implementation
         # F.sdpa handles causal masking and dropout internally.
-        is_causal = mask_B11M is None and L == M  # common case for decoder self-attention
+
+        # during generation with a kv cache, L=1 and M > 1, so is_causal would be false.
+        # the mask must be constructed correctly by the top-level model component.
+        use_internal_causal_mask = mask_B11M is None
         attn_output_BHLK = F.scaled_dot_product_attention(
             query=Q_BHLK,
             key=K_BHMK,
             value=V_BHMK,
-            attn_mask=mask_B11M,
+            attn_mask=mask_B11M if not use_internal_causal_mask else None,
             dropout_p=self.dropout.p if self.training else 0.0,
-            is_causal=is_causal,
+            is_causal=use_internal_causal_mask,
         )
 
         # 5. reshape and project back to model dimension
         # (B, H, L, K) -> (B, L, H, K) -> (B, L, D)
         attn_output_BLD = attn_output_BHLK.permute(0, 2, 1, 3).contiguous().view(B, L, self.hid_dim)
-        output_BLD = cast(Tensor, self.projection(attn_output_BLD))
-        return output_BLD
+        projected_output_BLD = self.projection(attn_output_BLD)
+        return cast(Tensor, projected_output_BLD), present_key_value

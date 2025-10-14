@@ -8,6 +8,7 @@ import numpy as np
 import plotly.graph_objects as go
 from ischemist.style.colors import blue_4, qualitative_dark, qualitative_light
 from ischemist.style.plotly import Styler
+from plotly.subplots import make_subplots
 
 
 def plot_lr_finder(csv_path: Path) -> go.Figure:
@@ -99,70 +100,173 @@ def _load_run_data(metrics_dir: Path) -> dict[str, list[Any]]:
     return data
 
 
-def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure:
-    """
-    generates loss curve plots from a configuration dictionary.
-    """
-    from plotly.subplots import make_subplots
+# --- constants for styling and configuration ---
 
+COLOR_MAP = {
+    "train": qualitative_light,
+    "total_val": qualitative_light,
+    "semantic_val": qualitative_dark,
+}
+
+# default styles can be overridden by the yaml config
+DEFAULT_BASE_STYLE = {
+    "mode": "lines",
+    "width": 1.5,
+    "line_style": "solid",
+    "opacity": 1.0,
+}
+DEFAULT_DETAILED_STYLE = {
+    "mode": "lines+markers",
+    "marker_symbol": "circle",
+    "marker_size": 4,  # <-- smaller markers for detail plots
+    "width": 1.0,
+}
+
+# templates for expanding metric groups from the yaml config
+METRIC_GROUP_DEFS = {
+    "train": {
+        "csv_column": "train_loss",
+        "display_name": "Train",
+        "style": {"color_group": "train", "opacity": 0.5, "width": 2},
+    },
+    "total_val": {
+        "base_csv": "val_loss_total/target",
+        "base_display": "Total",
+        "style": {"color_group": "total_val"},
+        "base_view_style_override": {
+            "mode": "lines+markers",
+            "marker_symbol": "star",
+        },
+    },
+    "semantic_val": {
+        "base_csv": "val_loss_semantic/target",
+        "base_display": "Semantic",
+        "style": {"color_group": "semantic_val"},
+    },
+}
+
+SUFFIX_MAP = {
+    "T": {"csv": "", "display": "T", "style": {"line_style": "solid"}},
+    "TL": {"csv": "-length", "display": "TL", "style": {"line_style": "dash"}},
+    "TS": {"csv": "-sm", "display": "TS", "style": {"line_style": "dot"}},
+    "TLS": {"csv": "-length-sm", "display": "TLS", "style": {"line_style": "dashdot"}},
+}
+
+HOVER_LOSS = (
+    "<b>%{fullData.name}</b><br>"
+    "----------------<br>"
+    "<b>Step</b>: %{customdata[0]:,}<br>"
+    "<b>Routes</b>: %{customdata[1]:,}<br>"
+    "<b>Loss</b>: %{customdata[2]:.4f}<extra></extra>"
+)
+
+HOVER_LR = (
+    "<b>%{fullData.name}</b><br>"
+    "----------------<br>"
+    "<b>Step</b>: %{customdata[0]:,}<br>"
+    "<b>Routes</b>: %{customdata[1]:,}<br>"
+    "<b>LR</b>: %{customdata[2]:.3e}<extra></extra>"
+)
+
+
+def _expand_metric_config(run_config: dict[str, Any], detailed_view: bool) -> list[dict[str, Any]]:
+    """expands concise metric groups from yaml into a full list of plottable metrics."""
+    expanded_metrics = []
+    default_style = DEFAULT_DETAILED_STYLE if detailed_view else DEFAULT_BASE_STYLE
+
+    for group_key, suffixes in run_config.get("metrics", {}).items():
+        if not suffixes:
+            continue
+
+        group_def = METRIC_GROUP_DEFS.get(group_key)
+        if not group_def:
+            print(f"  (warning) unknown metric group '{group_key}'. skipping.")
+            continue
+
+        # check for and apply the non-detailed view specific style
+        style_overrides: dict[str, Any] = {}
+        if not detailed_view and "base_view_style_override" in group_def:
+            style_overrides = group_def["base_view_style_override"]  # type: ignore
+
+        # handle simple cases like `train: true`
+        if "csv_column" in group_def:
+            metric = {
+                "csv_column": group_def["csv_column"],
+                "display_name": group_def["display_name"],
+                "style": default_style | group_def.get("style", {}) | style_overrides,  # type:ignore
+            }
+            expanded_metrics.append(metric)
+            continue
+
+        # handle complex cases with suffixes like `total_val: ["T", "TL"]`
+        for suffix_key in suffixes:
+            suffix_def = SUFFIX_MAP.get(suffix_key)
+            if not suffix_def:
+                print(f"  (warning) unknown suffix '{suffix_key}' in group '{group_key}'. skipping.")
+                continue
+
+            metric = {
+                "csv_column": f"{group_def['base_csv']}{suffix_def['csv']}",
+                "display_name": f"{group_def['base_display']} - {suffix_def['display']}",
+                "style": default_style | group_def.get("style", {}) | suffix_def.get("style", {}) | style_overrides,  # type: ignore
+            }
+            expanded_metrics.append(metric)
+
+    return expanded_metrics
+
+
+def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure:
+    """generates loss curve plots from a configuration dictionary."""
     fig = make_subplots(rows=2, cols=1, subplot_titles=("Loss", "Learning Rate"), vertical_spacing=0.15)
-    color_map = {
-        "train": qualitative_light,
-        "total_val": qualitative_light,
-        "semantic_val": qualitative_dark,
-    }
+    is_detailed_plot = plot_config.get("style", "") == "detailed"
 
     for i, run_config in enumerate(plot_config["runs"]):
         run_name = run_config["name"]
         display_name = run_config.get("display_name", run_name)
         metrics_dir = logbook_dir / run_name / "metrics"
-        run_data = _load_run_data(metrics_dir)
+        try:
+            run_data = _load_run_data(metrics_dir)
+        except FileNotFoundError as e:
+            print(f"  (warning) could not load data for run '{run_name}': {e}")
+            continue
+
+        # expand the concise metric config into a full list of traces to plot
+        metrics_to_plot = _expand_metric_config(run_config, is_detailed_plot)
 
         # plot loss metrics
-        for metric_config in run_config.get("metrics", []):
+        for metric_config in metrics_to_plot:
             csv_column = metric_config["csv_column"]
             if csv_column not in run_data:
                 print(f"  (warning) metric '{csv_column}' not found for run '{run_name}'. skipping.")
                 continue
 
-            # arrange custom data for hover
-            custom_data = np.stack(
-                [
-                    run_data[f"{csv_column}_steps"],
-                    run_data[f"{csv_column}_routes"],
-                    run_data[csv_column],
-                ],
-                axis=-1,
-            )
-            hovertemplate = (
-                "<b>%{fullData.name}</b><br>"
-                "----------------<br>"
-                "<b>Step</b>: %{customdata[0]:,}<br>"
-                "<b>Routes</b>: %{customdata[1]:,}<br>"
-                "<b>Loss</b>: %{customdata[2]:.4f}<extra></extra>"
-            )
-
+            # 1. arrange
             style = metric_config.get("style", {})
             color_group = style.get("color_group", "train")
-            palette = color_map.get(color_group, qualitative_light)
+            palette = COLOR_MAP.get(color_group, qualitative_light)
             color = palette[i % len(palette)]
             line_color = color.to_rgba_str(style["opacity"]) if "opacity" in style else color.hex_code
+            custom_data = np.stack(
+                [run_data[f"{csv_column}_steps"], run_data[f"{csv_column}_routes"], run_data[csv_column]],
+                axis=-1,
+            )
 
+            # 2. act
             fig.add_trace(
                 go.Scatter(
                     x=run_data[f"{csv_column}_routes"],
                     y=run_data[csv_column],
-                    mode=style.get("mode", "lines"),
+                    mode=style.get("mode"),
                     name=f"{display_name} - {metric_config['display_name']}",
                     line=dict(
                         color=line_color,
-                        width=style.get("width", 1.5),
-                        dash=style.get("line_style", "solid"),
+                        width=style.get("width"),
+                        dash=style.get("line_style"),
                     ),
-                    marker=dict(symbol=style.get("marker_symbol", "circle"), size=8),
+                    marker=dict(symbol=style.get("marker_symbol"), size=style.get("marker_size", 8)),
                     legendgroup=display_name,
-                    customdata=custom_data,  # <-- new
-                    hovertemplate=hovertemplate,  # <-- new
+                    customdata=custom_data,
+                    hovertemplate=HOVER_LOSS,
                 ),
                 row=1,
                 col=1,
@@ -170,16 +274,8 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
 
         # plot learning rate
         if "lr" in run_data:
-            lr_color = color_map["train"][i % len(color_map["train"])]
+            lr_color = COLOR_MAP["train"][i % len(COLOR_MAP["train"])]
             lr_custom_data = np.stack([run_data["lr_steps"], run_data["lr_routes"], run_data["lr"]], axis=-1)
-            lr_hovertemplate = (
-                "<b>%{fullData.name}</b><br>"
-                "----------------<br>"
-                "<b>Step</b>: %{customdata[0]:,}<br>"
-                "<b>Routes</b>: %{customdata[1]:,}<br>"
-                "<b>LR</b>: %{customdata[2]:.3e}<extra></extra>"
-            )
-
             fig.add_trace(
                 go.Scatter(
                     x=run_data["lr_routes"],
@@ -189,24 +285,44 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
                     line=dict(color=lr_color.hex_code),
                     legendgroup=display_name,
                     showlegend=False,
-                    customdata=lr_custom_data,  # <-- new
-                    hovertemplate=lr_hovertemplate,  # <-- new
+                    customdata=lr_custom_data,
+                    hovertemplate=HOVER_LR,
                 ),
                 row=2,
                 col=1,
             )
 
-    # final styling
+    # 3. assert (well, style)
+    x_axis_type = plot_config.get("x_scale", "log")
+    if x_axis_type not in ["linear", "log"]:
+        print(f"  (warning) invalid x_scale '{x_axis_type}'. defaulting to 'log'.")
+        x_axis_type = "log"
+
+    y_axis_type_loss = plot_config.get("y_scale_loss", "log")
+    if y_axis_type_loss not in ["linear", "log"]:
+        print(f"  (warning) invalid y_scale_loss '{y_axis_type_loss}'. defaulting to 'log'.")
+        y_axis_type_loss = "log"
+
     fig.update_layout(
         title_text=plot_config.get("title", "Loss Curves"),
         margin=dict(l=50, r=50, t=80, b=50),
         legend=dict(yanchor="top", y=0.99, xanchor="right", x=0.99),
-        hovermode="x unified",  # <-- makes hover experience nicer
+        hovermode="x unified",
     )
-    fig.update_yaxes(title_text="Loss (log scale)", type="log", row=1, col=1, autorange=True)
+    # the y-axis for loss is now configurable
+    fig.update_yaxes(
+        title_text=f"Loss ({y_axis_type_loss} scale)",
+        type=y_axis_type_loss,
+        row=1,
+        col=1,
+        autorange=True,
+    )
+    # lr y-axis remains linear
     fig.update_yaxes(title_text="Learning Rate", row=2, col=1, autorange=True)
-    fig.update_xaxes(title_text="Routes Processed", type="log", row=1, col=1, autorange=True)
-    fig.update_xaxes(title_text="Routes Processed", type="log", row=2, col=1, autorange=True)
+
+    # the x-axis for both plots is configurable
+    fig.update_xaxes(title_text="Routes Processed", type=x_axis_type, row=1, col=1, autorange=True)
+    fig.update_xaxes(title_text="Routes Processed", type=x_axis_type, row=2, col=1, autorange=True)
 
     Styler(dark_mode=True).apply_style(fig)
 

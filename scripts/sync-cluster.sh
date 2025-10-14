@@ -9,7 +9,7 @@ REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
 REMOTE_SSH="${REMOTE_USER}@${REMOTE_HOST}"
 
 
-# REMOTE_PROJECT_ROOT="/global/cfs/cdirs/m410/morgunov/project-ariadne"
+# REMOTE_PROJECT_ROOT="/pscratch/sd/m/morgunov/project-ariadne"
 # REMOTE_SSH="nersc"
 
 # path to the specific training data folder you want to upload
@@ -75,7 +75,7 @@ fi
 # --info=progress2: show overall progress, not per-file
 # -z: compress file data during the transfer
 # --delete: delete extraneous files from dest dirs
-RSYNC_OPTS="-az --info=progress2"
+RSYNC_OPTS="-azu --info=progress2"
 
 # --- execute actions ---
 
