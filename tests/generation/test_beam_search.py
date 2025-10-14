@@ -217,8 +217,12 @@ class TestBeamSearchScorer:
         assert torch.allclose(output_scores[0], expected_scores_b0)
         assert torch.allclose(output_scores[1], expected_scores_b1)
 
-        expected_seqs_b0 = [[sos, 5, eos], [sos, 3, 4, eos]]
-        expected_seqs_b1 = [[sos, 6, 7, 8, 9, eos], [sos, 2, 3, eos]]
+        # The best sequence for b0 is [99, 5, 2, 0, 0, 0]. Truncates to [99, 5, 2]
+        # The second best for b0 is [99, 3, 4, 2, 0, 0]. Truncates to [99, 3, 4, 2]
+        expected_seqs_b0 = [[99, 5, 2], [99, 3, 4, 2]]
+        # The best for b1 is [99, 6, 7, 8, 9, 2]. Truncates to [99, 6, 7, 8, 9, 2] (no pads)
+        # The second best is [99, 2, 3, 2, 0, 0]. Truncates to [99, 2].
+        expected_seqs_b1 = [[99, 6, 7, 8, 9, 2], [99, 2]]
 
         # check content and length
         assert len(output_seqs[0]) == S and len(output_seqs[1]) == S

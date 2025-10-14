@@ -1,3 +1,4 @@
+# <src/directmultistep/generation/beam_search.py>
 import torch
 
 type Tensor = torch.Tensor
@@ -37,70 +38,67 @@ class BeamSearchScorer:
 
     def process(self, input_ids: Tensor, next_scores: Tensor) -> dict[str, Tensor]:
         B, S, V = next_scores.shape
+        # input_ids has shape (B*S, L_prev), we need L_prev
         current_length = input_ids.shape[-1]
 
         # 1. get log probabilities from raw logits
         next_log_probs = torch.log_softmax(next_scores, dim=-1)
 
-        # 2. calculate all candidate scores (un-normalized)
+        # 2. handle the first step expansion
+        if current_length == 1:
+            # only consider candidates from the first beam
+            next_log_probs[:, 1:] = -1e9
+
+        # 3. calculate scores for all S*V candidates
         candidate_scores = self.beam_scores.unsqueeze(-1) + next_log_probs
 
-        # 3. apply length penalty for ranking
-        # we calculate a normalized score for selection, but store the original.
-        penalty = ((current_length + 1) ** self.length_penalty) if self.length_penalty > 0 else 1.0
-        norm_candidate_scores = candidate_scores / penalty
+        # mask out scores from beams that are already done
+        candidate_scores = candidate_scores.masked_fill(self.is_done.unsqueeze(-1), -1e9)
 
-        # 4. handle first step and finished beams
-        if current_length == 1:
-            norm_candidate_scores[:, 1:, :] = -1e9
+        # 4. create the candidate pool of S*S best new hypotheses
+        # this is the faithful implementation: get top S tokens for EACH beam
+        top_cand_scores_BSS, top_cand_tokens_BSS = torch.topk(candidate_scores, S, dim=-1)
 
-        # mask out candidates from already finished beams
-        norm_candidate_scores = norm_candidate_scores.masked_fill(self.is_done.unsqueeze(-1), -1e9)
+        # create indices for the parent beams
+        beam_indices_BSS = torch.arange(S, device=self.device).view(1, S, 1).expand(B, S, S)
 
-        # 5. create a combined pool of candidates
-        # pool 1: the top 2*S new candidates (heuristic to have enough options)
-        norm_scores_flat = norm_candidate_scores.view(B, S * V)
-        cand_norm_scores, cand_indices = torch.topk(norm_scores_flat, 2 * S, dim=-1)
+        # flatten into a list of (score, token, parent_beam_idx)
+        scores_flat_BSsq = top_cand_scores_BSS.reshape(B, S * S)
+        tokens_flat_BSsq = top_cand_tokens_BSS.reshape(B, S * S)
+        indices_flat_BSsq = beam_indices_BSS.reshape(B, S * S)
 
-        # pool 2: the scores of already-finished beams
-        # they must also be length-normalized for a fair comparison.
-        # note: length is `current_length`, not `current_length + 1` for finished beams.
-        finished_penalty = (current_length**self.length_penalty) if self.length_penalty > 0 else 1.0
-        finished_norm_scores = (self.beam_scores / finished_penalty).masked_fill(~self.is_done, -1e9)
+        # 5. create the pool of finished hypotheses
+        finished_scores_BS = self.beam_scores.masked_fill(~self.is_done, -1e9)
 
-        # combine the pools
-        all_norm_scores = torch.cat([cand_norm_scores, finished_norm_scores], dim=1)
+        # 6. normalize all candidates for ranking
+        # new candidates have length `current_length + 1`
+        new_len = current_length + 1
+        len_penalty_new = (new_len**self.length_penalty) if self.length_penalty > 0 else 1.0
+        norm_scores_new = scores_flat_BSsq / len_penalty_new
 
-        # 6. select the top S winners from the combined pool
-        _, top_indices = torch.topk(all_norm_scores, S, dim=1)
+        # finished candidates have length `current_length`
+        len_penalty_finished = (current_length**self.length_penalty) if self.length_penalty > 0 else 1.0
+        norm_scores_finished = finished_scores_BS / len_penalty_finished
 
-        # 7. gather the winning beam information
-        # this is the most complex part: we need to figure out if a winner
-        # came from the new candidates or the finished pool.
+        # 7. combine pools and select the top S winners
+        all_norm_scores = torch.cat([norm_scores_new, norm_scores_finished], dim=1)
+        _, top_indices = torch.topk(all_norm_scores, S, dim=-1)
 
-        # reconstruct winner info from cand_indices and finished_indices
-        cand_beam_idx = cand_indices // V
-        cand_tokens = cand_indices % V
+        # 8. gather winning information
+        # create combined tensors to gather from
+        all_scores = torch.cat([scores_flat_BSsq, self.beam_scores], dim=1)
+        all_tokens = torch.cat(
+            [tokens_flat_BSsq, torch.full_like(finished_scores_BS, self.pad_token_id, dtype=torch.long)], dim=1
+        )
+        all_indices = torch.cat([indices_flat_BSsq, torch.arange(S, device=self.device).expand(B, S)], dim=1)
 
-        # for finished beams, the "parent" is itself, and the "token" is pad_token_id (sentinel)
-        finished_beam_idx = torch.arange(S, device=self.device).expand(B, S)
-        finished_tokens = torch.full((B, S), self.pad_token_id, device=self.device)
-
-        all_beam_idx = torch.cat([cand_beam_idx, finished_beam_idx], dim=1)
-        all_tokens = torch.cat([cand_tokens, finished_tokens], dim=1)
-
-        # gather the final selections
-        next_beam_indices = torch.gather(all_beam_idx, 1, top_indices)
+        next_beam_scores = torch.gather(all_scores, 1, top_indices)
         next_beam_tokens = torch.gather(all_tokens, 1, top_indices)
+        next_beam_indices = torch.gather(all_indices, 1, top_indices)
 
-        # 8. gather the un-normalized scores for the winners
-        # this is crucial for the next step's calculation
-        unnorm_scores_flat = candidate_scores.view(B, S * V).gather(1, cand_indices)
-        all_unnorm_scores = torch.cat([unnorm_scores_flat, self.beam_scores], dim=1)
-        next_beam_scores = torch.gather(all_unnorm_scores, 1, top_indices)
-
-        # 9. update state
+        # 9. update internal state for the next iteration
         self.beam_scores = next_beam_scores
+        # a beam is done if its parent was done OR it just generated an EOS token
         self.is_done = self.is_done.gather(1, next_beam_indices) | (next_beam_tokens == self.eos_token_id)
 
         return {
@@ -110,6 +108,7 @@ class BeamSearchScorer:
         }
 
     def finalize(self, sequences: Tensor, scores: Tensor) -> tuple[list[list[Tensor]], Tensor]:
+        # sort final beams by their scores
         sorted_scores, sorted_indices = torch.sort(scores, dim=-1, descending=True)
         sorted_sequences = sequences.gather(1, sorted_indices.unsqueeze(-1).expand_as(sequences))
 
@@ -117,11 +116,19 @@ class BeamSearchScorer:
         for i in range(self.batch_size):
             for j in range(self.beam_size):
                 seq = sorted_sequences[i, j]
-                pad_pos: int
-                try:
-                    pad_pos = int((seq == self.pad_token_id).nonzero(as_tuple=True)[0][0].item())
-                except IndexError:
-                    pad_pos = seq.shape[0]
-                output_sequences[i].append(seq[:pad_pos])
+                # find the first occurrence of EOS
+                eos_indices = (seq == self.eos_token_id).nonzero(as_tuple=True)[0]
+                if len(eos_indices) > 0:
+                    # truncate after the first EOS token
+                    eos_pos = eos_indices[0]
+                    output_sequences[i].append(seq[: eos_pos + 1])
+                else:
+                    # no EOS found, so let's just trim padding and return the whole thing
+                    pad_indices = (seq == self.pad_token_id).nonzero(as_tuple=True)[0]
+                    if len(pad_indices) > 0:
+                        pad_pos = pad_indices[0]
+                        output_sequences[i].append(seq[:pad_pos])
+                    else:  # no pad either
+                        output_sequences[i].append(seq)
 
         return output_sequences, sorted_scores
