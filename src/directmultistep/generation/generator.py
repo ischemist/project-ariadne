@@ -1,6 +1,9 @@
+from typing import cast
+
 import torch
 import torch.nn as nn
 from torch.nn.utils.rnn import pad_sequence
+from tqdm import tqdm
 
 from directmultistep.generation.beam_search import BeamSearchScorer
 from directmultistep.generation.stopping_criteria import MaxLengthCriteria, StoppingCriteriaList
@@ -20,7 +23,7 @@ class Generator:
 
     @property
     def device(self) -> torch.device:
-        return self.model.parameter.device
+        return cast(torch.device, self.model.parameter.device)
 
     def _prepare_inputs_for_generation(self, input_ids: Tensor, pad_token_id: int) -> tuple[Tensor, Tensor]:
         """left-pads a batch of input_ids and creates an attention mask."""
@@ -35,7 +38,9 @@ class Generator:
         attention_mask = (padded_inputs != pad_token_id).long()
         return padded_inputs, attention_mask
 
-    def _reorder_cache(self, past_key_values: list[tuple[Tensor, Tensor]], beam_idx: Tensor) -> list[tuple[Tensor, Tensor]]:
+    def _reorder_cache(
+        self, past_key_values: list[tuple[Tensor, Tensor]], beam_idx: Tensor
+    ) -> list[tuple[Tensor, Tensor]]:
         """reorders the kv cache according to the selected beam indices."""
         reordered_past = []
         for layer_past in past_key_values:
@@ -56,14 +61,16 @@ class Generator:
         eos_token_id: int,
         pad_token_id: int,
         length_penalty: float = 0.5,
+        use_tqdm: bool = False,
     ) -> tuple[list[list[Tensor]], Tensor]:
-
         B, P = input_ids.shape
         S = beam_size
 
         # 1. initialize scorer and stopping criteria
         scorer = BeamSearchScorer(B, S, eos_token_id, pad_token_id, self.device, length_penalty)
-        stopping_criteria = StoppingCriteriaList([MaxLengthCriteria(max_length=P + max_new_tokens, pad_token_id=pad_token_id)])
+        stopping_criteria = StoppingCriteriaList(
+            [MaxLengthCriteria(max_length=P + max_new_tokens, pad_token_id=pad_token_id)]
+        )
 
         # 2. handle initial prompt
         input_ids, attention_mask = self._prepare_inputs_for_generation(input_ids, pad_token_id)
@@ -78,7 +85,7 @@ class Generator:
 
         # update scorer state
         scorer.beam_scores = next_scores
-        scorer.is_done = (next_tokens == eos_token_id)
+        scorer.is_done = next_tokens == eos_token_id
 
         # prepare initial state for the main loop
         sequences = torch.cat([input_ids.unsqueeze(1).expand(B, S, P), next_tokens.unsqueeze(-1)], dim=-1)
@@ -95,7 +102,12 @@ class Generator:
         sequence_lengths = torch.ones(B, S, dtype=torch.long, device=self.device)
 
         # 4. main generation loop
-        for step in range(1, max_new_tokens):
+        iterator = range(max_new_tokens - 1)
+        if use_tqdm:
+            pbar = tqdm(iterator, total=max_new_tokens - 1, desc="sampling tokens")
+            iterator = pbar
+
+        for _ in iterator:
             if scorer.is_completely_done:
                 break
 
@@ -107,9 +119,9 @@ class Generator:
 
             # get results from scorer
             process_outputs = scorer.process(
-                sequences.reshape(B*S, -1)[:, P:], # pass only generated part
+                sequences.reshape(B * S, -1)[:, P:],  # pass only generated part
                 next_logits.view(B, S, -1),
-                sequence_lengths
+                sequence_lengths,
             )
 
             next_beam_tokens = process_outputs["next_beam_tokens"]
@@ -118,18 +130,24 @@ class Generator:
             # 5. update state with scorer results (the reordering step)
             # a. reorder sequences and lengths
             beam_indices_flat = (torch.arange(B, device=self.device) * S).view(-1, 1) + next_beam_indices
-            sequences = sequences.view(B*S, -1)[beam_indices_flat.view(-1)].view(B, S, -1)
+            sequences = sequences.view(B * S, -1)[beam_indices_flat.view(-1)].view(B, S, -1)
             sequence_lengths = sequence_lengths.gather(1, next_beam_indices)
 
             # b. append new tokens and update lengths
             sequences = torch.cat([sequences, next_beam_tokens.unsqueeze(-1)], dim=-1)
-            sequence_lengths += (~scorer.is_done).long() # increment length only for unfinished beams
+            sequence_lengths += (~scorer.is_done).long()  # increment length only for unfinished beams
 
             # c. reorder cache
             past_key_values = self._reorder_cache(past_key_values, beam_indices_flat.view(-1))
 
-            if stopping_criteria(sequences.view(B*S, -1), None):
+            if use_tqdm:
+                done_batches = scorer.is_done.all(dim=1).sum().item()
+                pbar.set_postfix({"done": f"{done_batches}/{B}"})
+            if stopping_criteria(sequences.view(B * S, -1), None):
                 break
+
+        if use_tqdm:
+            pbar.close()
 
         # 6. finalize and return
         return scorer.finalize(sequences, scorer.beam_scores)

@@ -15,7 +15,6 @@ class TestGenerator:
         """
         # arrange
         prompt_ids = torch.tensor([[10, 11]], dtype=torch.long)  # B=1, P=2
-        prompt_len = prompt_ids.shape[1]
         max_new_tokens = 3
 
         # act
@@ -29,8 +28,8 @@ class TestGenerator:
         )
 
         # assert
-        # dummy model generates tokens 5, 6, 7 in sequence
-        expected_sequence = torch.tensor([[10, 11, 5, 6, 7]], dtype=torch.long)
+        # dummy model generates tokens 5, 7, 8 because cache_len is 0, then 2, then 3
+        expected_sequence = torch.tensor([[10, 11, 5, 7, 8]], dtype=torch.long)
 
         assert len(outputs) == 1
         assert len(outputs[0]) == 1
@@ -42,28 +41,44 @@ class TestGenerator:
         tests that the generator correctly reorders state (especially the
         kv cache) when a lower-ranked beam produces a higher-scoring sequence.
         """
+
         # arrange
-        # make the model's logits cause a beam swap
-        # step 1: token 5 (for beam 0) > token 8 (for beam 1)
-        # step 2: token 6 (child of beam 0) < token 9 (child of beam 1)
-        # this will force the generator to reorder the cache from beam 1 into the beam 0 slot
+        # we create a scenario where the initial top beam has a slight advantage,
+        # but its child is less probable than the child of the initial second beam,
+        # causing a "beam swap".
         def biased_forward(input_ids, past_key_values=None, **kwargs):
             B, L = input_ids.shape
+            device = input_ids.device
             cache_len = past_key_values[0][0].shape[2] if past_key_values is not None else 0
 
-            logits = torch.full((B, L, 20), -1e9, device=generator.device)
-            if cache_len == 2: # after prompt
-                logits[:, -1, 5] = 20.0 # beam 0 gets token 5
-                logits[:, -1, 8] = 10.0 # beam 1 gets token 8
-            elif cache_len == 3: # next step
-                # find which input corresponds to which original token
+            logits = torch.full((B, L, 20), 0.0, device=device)  # Use 0.0 as base
+            prompt_len = 2
+
+            # State 1: After the prompt. Create a small score difference.
+            if L > 1 and cache_len == 0:
+                # log_softmax([1.1, 1.0]) -> [-0.64, -0.74] approx.
+                # This gives beam 0 (token 5) a tiny advantage.
+                logits[:, -1, 5] = 1.1
+                logits[:, -1, 8] = 1.0
+
+            # State 2: Generating the second token. Overcome the deficit.
+            elif L == 1 and cache_len == prompt_len:
                 is_from_5 = (input_ids[:, -1] == 5).view(-1)
                 is_from_8 = (input_ids[:, -1] == 8).view(-1)
-                logits[is_from_5, -1, 6] = 10.0 # child of 5 gets token 6, score 20+10=30
-                logits[is_from_8, -1, 9] = 21.0 # child of 8 gets token 9, score 10+21=31 (wins)
 
-            dummy_cache = torch.ones((B, 2, cache_len + L, 4), device=generator.device)
-            return logits, [(dummy_cache, dummy_cache)]
+                # Child of the initial winner gets a lower logit.
+                # log_softmax([1.0, ...]) -> increment of -0.5 approx
+                # Total score for path 5->6: -0.64 + (-0.5) = -1.14
+                logits[is_from_5, -1, 6] = 1.0
+
+                # Child of the initial loser gets a higher logit.
+                # log_softmax([2.0, ...]) -> increment of -0.1 approx
+                # Total score for path 8->9: -0.74 + (-0.1) = -0.84. THIS WINS.
+                logits[is_from_8, -1, 9] = 2.0
+
+            new_cache_len = cache_len + L
+            dummy_cache = torch.ones((B, 2, new_cache_len, 4), device=device)
+            return logits, [(dummy_cache, dummy_cache), (dummy_cache, dummy_cache)]
 
         generator.model.forward = biased_forward
         prompt_ids = torch.tensor([[10, 11]], dtype=torch.long)
@@ -73,7 +88,9 @@ class TestGenerator:
             input_ids=prompt_ids,
             beam_size=2,
             max_new_tokens=2,
-            eos_token_id=99, pad_token_id=0
+            eos_token_id=99,
+            pad_token_id=0,
+            length_penalty=0.0,  # Disable penalty to isolate the score logic
         )
 
         # assert

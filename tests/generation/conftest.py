@@ -7,6 +7,7 @@ from directmultistep.generation.generator import Generator
 
 type Tensor = torch.Tensor
 
+
 @pytest.fixture
 def scorer_config() -> dict:
     """provides a standard configuration for a BeamSearchScorer."""
@@ -23,6 +24,7 @@ def scorer_config() -> dict:
 def beam_scorer(scorer_config: dict) -> BeamSearchScorer:
     """provides a BeamSearchScorer instance initialized for a batch size of 2 and beam size of 2."""
     return BeamSearchScorer(**scorer_config)
+
 
 class DummyModel(nn.Module):
     """
