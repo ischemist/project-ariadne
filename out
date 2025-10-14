@@ -1,0 +1,241 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.3, pytest-8.4.2, pluggy-1.6.0 -- /Users/morgunov/Developer/batista/dms-dev/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /Users/morgunov/Developer/batista/dms-dev
+configfile: pyproject.toml
+plugins: mock-3.15.1, timeout-2.4.0, cov-7.0.0
+collecting ... collected 11 items
+
+tests/evaluation/test_config.py::test_beam_search_config_valid PASSED    [  9%]
+tests/evaluation/test_config.py::test_beam_search_config_invalid PASSED  [ 18%]
+tests/evaluation/test_config.py::test_eval_config_valid FAILED           [ 27%]
+tests/evaluation/test_config.py::test_eval_config_missing_optional_fields FAILED [ 36%]
+tests/evaluation/test_postprocessing.py::test_parse_and_canonicalize PASSED [ 45%]
+tests/evaluation/test_postprocessing.py::test_is_route_valid_for_spec PASSED [ 54%]
+tests/evaluation/test_postprocessing.py::test_is_route_valid_for_stock PASSED [ 63%]
+tests/evaluation/test_postprocessing.py::test_filter_and_deduplicate_beam PASSED [ 72%]
+tests/evaluation/test_utils.py::test_load_benchmark PASSED               [ 81%]
+tests/evaluation/test_utils.py::test_load_stock PASSED                   [ 90%]
+tests/evaluation/test_utils.py::test_load_model_for_inference FAILED     [100%]
+
+=================================== FAILURES ===================================
+____________________________ test_eval_config_valid ____________________________
+
+tmp_path = PosixPath('/private/var/folders/2z/njxpk14s29q5v8hzfs1h91fr0000gn/T/pytest-of-morgunov/pytest-286/test_eval_config_valid0')
+
+    def test_eval_config_valid(tmp_path: Path):
+        # 1. arrange
+        model_conf = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=2, n_heads=2, ff_mult=4)
+        config_dict = {
+            "run_name": "test_run",
+            "checkpoint_path": str(tmp_path / "ckpt"),
+            "model": model_conf.model_dump(),
+            "benchmark_path": str(tmp_path / "bench.jsonl"),
+            "stock_path": str(tmp_path / "stock.smi"),
+            "output_dir": str(tmp_path / "output"),
+            "beam_search": {"beam_size": 5, "max_new_tokens": 50, "length_penalty": 0.5},
+        }
+    
+        # 2. act
+>       config = EvalConfig.model_validate(config_dict)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       pydantic_core._pydantic_core.ValidationError: 2 validation errors for EvalConfig
+E       benchmark_path
+E         Path does not point to a file [type=path_not_file, input_value='/private/var/folders/2z/...nfig_valid0/bench.jsonl', input_type=str]
+E       stock_path
+E         Path does not point to a file [type=path_not_file, input_value='/private/var/folders/2z/...config_valid0/stock.smi', input_type=str]
+
+tests/evaluation/test_config.py:42: ValidationError
+___________________ test_eval_config_missing_optional_fields ___________________
+
+tmp_path = PosixPath('/private/var/folders/2z/njxpk14s29q5v8hzfs1h91fr0000gn/T/pytest-of-morgunov/pytest-286/test_eval_config_missing_optio0')
+
+    def test_eval_config_missing_optional_fields(tmp_path: Path):
+        # 1. arrange
+        model_conf = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=2, n_heads=2, ff_mult=4)
+        config_dict = {
+            "run_name": "test_run_no_stock",
+            "checkpoint_path": str(tmp_path / "ckpt"),
+            "model": model_conf.model_dump(),
+            "benchmark_path": str(tmp_path / "bench.jsonl"),
+            "output_dir": str(tmp_path / "output"),
+            "beam_search": {"beam_size": 5, "max_new_tokens": 50}, # penalty is optional
+        }
+    
+        # 2. act
+>       config = EvalConfig.model_validate(config_dict)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for EvalConfig
+E       benchmark_path
+E         Path does not point to a file [type=path_not_file, input_value='/private/var/folders/2z/...sing_optio0/bench.jsonl', input_type=str]
+
+tests/evaluation/test_config.py:63: ValidationError
+________________________ test_load_model_for_inference _________________________
+
+tmp_path = PosixPath('/private/var/folders/2z/njxpk14s29q5v8hzfs1h91fr0000gn/T/pytest-of-morgunov/pytest-286/test_load_model_for_inference0')
+mock_model = Sequential(
+  (0): Linear(in_features=16, out_features=32, bias=True)
+  (1): ReLU()
+  (2): Linear(in_features=32, out_features=10, bias=True)
+)
+
+    def test_load_model_for_inference(tmp_path: Path, mock_model: nn.Module):
+        # 1. arrange: simulate an accelerate checkpoint
+        checkpoint_dir = tmp_path / "step_1000"
+        checkpoint_dir.mkdir()
+        model_path = checkpoint_dir / "pytorch_model.bin"
+    
+        # save state with "_module." prefix to simulate DDP wrapper
+        state_dict_ddp = {"_module." + k: v for k, v in mock_model.state_dict().items()}
+        torch.save(state_dict_ddp, model_path)
+    
+        model_config = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=2, n_heads=2, ff_mult=4)
+    
+        # 2. act
+>       loaded_model = load_model_for_inference(model_config, checkpoint_dir, "cpu")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/evaluation/test_utils.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/directmultistep/evaluation/utils.py:47: in load_model_for_inference
+    model.load_state_dict(unwrapped_state_dict)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Decoder(
+  (tok_embedding): Embedding(10, 16)
+  (dropout): Dropout(p=0.1, inplace=False)
+  (layers): ModuleList(
+    (...LayerNorm((16,), eps=1e-05, elementwise_affine=True)
+  (lm_head): Linear(in_features=16, out_features=10, bias=False)
+)
+state_dict = OrderedDict({'0.weight': tensor([[-0.0007, -0.0957, -0.0701, -0.0398,  0.0854, -0.2215, -0.1027, -0.0019,
+          0.... '2.bias': tensor([ 0.0794, -0.1435,  0.1350, -0.0346,  0.1678, -0.0706,  0.1118,  0.0838,
+         0.0712, -0.0437])})
+strict = True, assign = False
+
+    def load_state_dict(
+        self, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False
+    ):
+        r"""Copy parameters and buffers from :attr:`state_dict` into this module and its descendants.
+    
+        If :attr:`strict` is ``True``, then
+        the keys of :attr:`state_dict` must exactly match the keys returned
+        by this module's :meth:`~torch.nn.Module.state_dict` function.
+    
+        .. warning::
+            If :attr:`assign` is ``True`` the optimizer must be created after
+            the call to :attr:`load_state_dict` unless
+            :func:`~torch.__future__.get_swap_module_params_on_conversion` is ``True``.
+    
+        Args:
+            state_dict (dict): a dict containing parameters and
+                persistent buffers.
+            strict (bool, optional): whether to strictly enforce that the keys
+                in :attr:`state_dict` match the keys returned by this module's
+                :meth:`~torch.nn.Module.state_dict` function. Default: ``True``
+            assign (bool, optional): When set to ``False``, the properties of the tensors
+                in the current module are preserved whereas setting it to ``True`` preserves
+                properties of the Tensors in the state dict. The only
+                exception is the ``requires_grad`` field of :class:`~torch.nn.Parameter`
+                for which the value from the module is preserved. Default: ``False``
+    
+        Returns:
+            ``NamedTuple`` with ``missing_keys`` and ``unexpected_keys`` fields:
+                * ``missing_keys`` is a list of str containing any keys that are expected
+                    by this module but missing from the provided ``state_dict``.
+                * ``unexpected_keys`` is a list of str containing the keys that are not
+                    expected by this module but present in the provided ``state_dict``.
+    
+        Note:
+            If a parameter or buffer is registered as ``None`` and its corresponding key
+            exists in :attr:`state_dict`, :meth:`load_state_dict` will raise a
+            ``RuntimeError``.
+        """
+        if not isinstance(state_dict, Mapping):
+            raise TypeError(
+                f"Expected state_dict to be dict-like, got {type(state_dict)}."
+            )
+    
+        missing_keys: list[str] = []
+        unexpected_keys: list[str] = []
+        error_msgs: list[str] = []
+    
+        # copy state_dict so _load_from_state_dict can modify it
+        metadata = getattr(state_dict, "_metadata", None)
+        state_dict = OrderedDict(state_dict)
+        if metadata is not None:
+            # mypy isn't aware that "_metadata" exists in state_dict
+            state_dict._metadata = metadata  # type: ignore[attr-defined]
+    
+        def load(module, local_state_dict, prefix=""):
+            local_metadata = {} if metadata is None else metadata.get(prefix[:-1], {})
+            if assign:
+                local_metadata["assign_to_params_buffers"] = assign
+            module._load_from_state_dict(
+                local_state_dict,
+                prefix,
+                local_metadata,
+                True,
+                missing_keys,
+                unexpected_keys,
+                error_msgs,
+            )
+            for name, child in module._modules.items():
+                if child is not None:
+                    child_prefix = prefix + name + "."
+                    child_state_dict = {
+                        k: v
+                        for k, v in local_state_dict.items()
+                        if k.startswith(child_prefix)
+                    }
+                    load(child, child_state_dict, child_prefix)  # noqa: F821
+    
+            # Note that the hook can modify missing_keys and unexpected_keys.
+            incompatible_keys = _IncompatibleKeys(missing_keys, unexpected_keys)
+            for hook in module._load_state_dict_post_hooks.values():
+                out = hook(module, incompatible_keys)
+                assert out is None, (
+                    "Hooks registered with ``register_load_state_dict_post_hook`` are not"
+                    "expected to return new values, if incompatible_keys need to be modified,"
+                    "it should be done inplace."
+                )
+    
+        load(self, state_dict)
+        del load
+    
+        if strict:
+            if len(unexpected_keys) > 0:
+                error_msgs.insert(
+                    0,
+                    "Unexpected key(s) in state_dict: {}. ".format(
+                        ", ".join(f'"{k}"' for k in unexpected_keys)
+                    ),
+                )
+            if len(missing_keys) > 0:
+                error_msgs.insert(
+                    0,
+                    "Missing key(s) in state_dict: {}. ".format(
+                        ", ".join(f'"{k}"' for k in missing_keys)
+                    ),
+                )
+    
+        if len(error_msgs) > 0:
+>           raise RuntimeError(
+                "Error(s) in loading state_dict for {}:\n\t{}".format(
+                    self.__class__.__name__, "\n\t".join(error_msgs)
+                )
+            )
+E           RuntimeError: Error(s) in loading state_dict for Decoder:
+E           	Missing key(s) in state_dict: "tok_embedding.weight", "layers.0.ln_1.weight", "layers.0.ln_1.bias", "layers.0.ln_2.weight", "layers.0.ln_2.bias", "layers.0.attention.query.weight", "layers.0.attention.key.weight", "layers.0.attention.value.weight", "layers.0.attention.projection.weight", "layers.0.attention.projection.bias", "layers.0.mlp.fc_1.weight", "layers.0.mlp.fc_1.bias", "layers.0.mlp.fc_2.weight", "layers.0.mlp.fc_2.bias", "layers.1.ln_1.weight", "layers.1.ln_1.bias", "layers.1.ln_2.weight", "layers.1.ln_2.bias", "layers.1.attention.query.weight", "layers.1.attention.key.weight", "layers.1.attention.value.weight", "layers.1.attention.projection.weight", "layers.1.attention.projection.bias", "layers.1.mlp.fc_1.weight", "layers.1.mlp.fc_1.bias", "layers.1.mlp.fc_2.weight", "layers.1.mlp.fc_2.bias", "final_ln.weight", "final_ln.bias", "lm_head.weight". 
+E           	Unexpected key(s) in state_dict: "0.weight", "0.bias", "2.weight", "2.bias".
+
+.venv/lib/python3.13/site-packages/torch/nn/modules/module.py:2624: RuntimeError
+----------------------------- Captured stdout call -----------------------------
+2025-10-14 15:20:12 [INFO] dms: DMS v2 created with 6,816 trainable parameters.
+------------------------------ Captured log call -------------------------------
+INFO     dms:__init__.py:31 DMS v2 created with 6,816 trainable parameters.
+=========================== short test summary info ============================
+FAILED tests/evaluation/test_config.py::test_eval_config_valid - pydantic_cor...
+FAILED tests/evaluation/test_config.py::test_eval_config_missing_optional_fields
+FAILED tests/evaluation/test_utils.py::test_load_model_for_inference - Runtim...
+========================= 3 failed, 8 passed in 0.04s ==========================

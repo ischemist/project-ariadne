@@ -191,13 +191,13 @@ class RouteNode:
 
     def to_str_dict(self) -> str:
         """Return a string representation of the route as a dictionary."""
-        return str(self._to_route_dict()).replace(" ", "")
+        return str(self.to_dict()).replace(" ", "")
 
-    def _to_route_dict(self) -> LegacyRouteDict:
+    def to_dict(self) -> LegacyRouteDict:
         """Return a legacy dictionary representation of the route."""
         res: LegacyRouteDict = {"smiles": self.smiles}
         if self.children:
-            res["children"] = [child._to_route_dict() for child in self.children]
+            res["children"] = [child.to_dict() for child in self.children]
         return res
 
     def to_s_expr(self) -> str:

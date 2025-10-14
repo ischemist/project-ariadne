@@ -182,6 +182,37 @@ class ToSExpr:
         assert result == expected
 
 
+def test_route_node_to_dict():
+    # 1. arrange
+    route_sexpr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    route = RouteNode.from_s_expr(route_sexpr)
+    expected_dict = {
+        "smiles": "CCO",
+        "children": [
+            {"smiles": "CC"},
+            {"smiles": "O"},
+        ],
+    }
+
+    # 2. act
+    result_dict = route.to_dict()
+
+    # 3. assert
+    assert result_dict == expected_dict
+
+
+def test_route_node_to_dict_leaf():
+    # 1. arrange
+    route = RouteNode(smiles="C1CC1", children=())
+    expected = {"smiles": "C1CC1"}
+
+    # 2. act
+    result = route.to_dict()
+
+    # 3. assert
+    assert result == expected
+
+
 @pytest.mark.unit
 def test_route_node_parse_molecule_unexpected_end():
     # 1. Arrange
