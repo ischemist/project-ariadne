@@ -9,7 +9,7 @@ REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
 REMOTE_SSH="${REMOTE_USER}@${REMOTE_HOST}"
 
 
-# REMOTE_PROJECT_ROOT="/global/cfs/cdirs/m410/morgunov/project-ariadne"
+# REMOTE_PROJECT_ROOT="/pscratch/sd/m/morgunov/project-ariadne"
 # REMOTE_SSH="nersc"
 
 # path to the specific training data folder you want to upload

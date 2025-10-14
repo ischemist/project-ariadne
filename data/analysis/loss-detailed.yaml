@@ -2,109 +2,111 @@ plots:
   - output_filename: "loss-minimal.html"
     title: "Training Loss Curves (Run Comparisons)"
     runs:
-      - name: "6x3-0x0-256" # directory name
-        display_name: "6x3-0x0-256" # legend name
+      - name: "6x3-0x0-256"
+        display_name: "6x3 (RoPE)"
         metrics:
-          - csv_column: "train_loss"
-            display_name: "Train"
-            style:
-              color_group: "train"
-              opacity: 0.5
-              line_style: "solid"
-              width: 2
-          - csv_column: "val_loss_total/target"
-            display_name: "Val (Total)"
-            style:
-              color_group: "total_val"
-              mode: "lines+markers"
-              marker_symbol: "star"
-              line_style: "solid"
-      - name: "6x3-0x0-256-abspos" # directory name
-        display_name: "6x3-0x0-256-abspos" # legend name
+          train: true
+          total_val: ["T"] # only show the base total val loss
+      - name: "12x3-0x0-256"
+        display_name: "12x3 (RoPE)"
         metrics:
-          - csv_column: "train_loss"
-            display_name: "Train"
-            style:
-              color_group: "train"
-              opacity: 0.5
-              line_style: "solid"
-              width: 2
-          - csv_column: "val_loss_total/target"
-            display_name: "Val (Total)"
-            style:
-              color_group: "total_val"
-              mode: "lines+markers"
-              marker_symbol: "star"
-              line_style: "solid"
-      - name: "12x3-0x0-256" # directory name
-        display_name: "12x3-0x0-256" # legend name
+          train: true
+          total_val: ["T"]
+      - name: "24x3-0x0-256"
+        display_name: "24x3 (RoPE)"
         metrics:
-          - csv_column: "train_loss"
-            display_name: "Train"
-            style:
-              color_group: "train"
-              opacity: 0.5
-              line_style: "solid"
-              width: 2
-          - csv_column: "val_loss_total/target"
-            display_name: "Val (Total)"
-            style:
-              color_group: "total_val"
-              mode: "lines+markers"
-              marker_symbol: "star"
-              line_style: "solid"
+          train: true
+          total_val: ["T"]
+      - name: "36x3-0x0-256"
+        display_name: "36x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "6x3-0x0-256-nersc"
+        display_name: "6x3 (fp32)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "36x3-0x0-256-fast"
+        display_name: "36x3 (fast, RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
+    style: detailed # <-- new flag to trigger smaller markers and different defaults
     runs:
       - name: "6x3-0x0-256"
-        display_name: "DMS v2 (6x3 B=256)"
+        display_name: "6x3 (RoPE)"
         metrics:
-          - csv_column: "val_loss_total/target"
-            display_name: "Total - T"
-            style:
-              color_group: "total_val"
-              mode: "lines+markers"
-              line_style: "solid"
-          - csv_column: "val_loss_total/target-length"
-            display_name: "Total - TL"
-            style:
-              color_group: "total_val"
-              mode: "lines+markers"
-              line_style: "dash"
-          - csv_column: "val_loss_total/target-sm"
-            display_name: "Total - TS"
-            style:
-              color_group: "total_val"
-              mode: "lines+markers"
-              line_style: "dot"
-          - csv_column: "val_loss_total/target-length-sm"
-            display_name: "Total - TLS"
-            style:
-              color_group: "total_val"
-              mode: "lines+markers"
-              line_style: "dashdot"
-          - csv_column: "val_loss_semantic/target"
-            display_name: "Semantic - T"
-            style:
-              color_group: "semantic_val"
-              mode: "lines+markers"
-              line_style: "solid"
-          - csv_column: "val_loss_semantic/target-length"
-            display_name: "Semantic - TL"
-            style:
-              color_group: "semantic_val"
-              mode: "lines+markers"
-              line_style: "dash"
-          - csv_column: "val_loss_semantic/target-sm"
-            display_name: "Semantic - TS"
-            style:
-              color_group: "semantic_val"
-              mode: "lines+markers"
-              line_style: "dot"
-          - csv_column: "val_loss_semantic/target-length-sm"
-            display_name: "Semantic - TLS"
-            style:
-              color_group: "semantic_val"
-              mode: "lines+markers"
-              line_style: "dashdot"
+          # you can control exactly which variants to plot here
+          total_val: ["T", "TL", "TS", "TLS"]
+          # to hide semantic loss, just comment out or remove the next line
+          semantic_val: ["T", "TL", "TS", "TLS"]
+      - name: "12x3-0x0-256"
+        display_name: "12x3 (RoPE)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+          semantic_val: ["T", "TL", "TS", "TLS"]
+
+  - output_filename: "loss-linear-x.html"
+    title: "Training Loss Curves (Linear X-Axis)"
+    x_scale: "linear" # <-- NEW: specify linear scale for this plot
+    runs:
+      - name: "6x3-0x0-256"
+        display_name: "6x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "12x3-0x0-256"
+        display_name: "12x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "24x3-0x0-256"
+        display_name: "24x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "36x3-0x0-256"
+        display_name: "36x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "6x3-0x0-256-nersc"
+        display_name: "36x3 (fp32)"
+        metrics:
+          train: true
+          total_val: ["T"]
+
+  - output_filename: "loss-weird-scaling.html"
+    title: "Training Loss Curves (Linear-Y, Log-X)"
+    x_scale: "log"
+    y_scale_loss: "linear" # <-- NEW
+    runs:
+      - name: "6x3-0x0-256"
+        display_name: "6x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "12x3-0x0-256"
+        display_name: "12x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "24x3-0x0-256"
+        display_name: "24x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "36x3-0x0-256"
+        display_name: "36x3 (RoPE)"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "6x3-0x0-256-nersc"
+        display_name: "36x3 (fp32)"
+        metrics:
+          train: true
+          total_val: ["T"]
