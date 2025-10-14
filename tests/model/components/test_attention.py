@@ -82,7 +82,7 @@ def test_forward_pass_preserves_shape_for_self_attention(attention_module):
     expected_shape = (BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
 
     # 2. Act
-    output = attention_module(query, query, query, mask_B11M=None)
+    output, _kv = attention_module(query, query, query, mask_B11M=None)
 
     # 3. Assert
     assert output.shape == expected_shape
@@ -99,7 +99,7 @@ def test_forward_pass_preserves_shape_for_cross_attention(attention_module):
     expected_shape = (BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
 
     # 2. Act
-    output = attention_module(query, key, value, mask_B11M=None)
+    output, _kv = attention_module(query, key, value, mask_B11M=None)
 
     # 3. Assert
     assert output.shape == expected_shape
@@ -113,7 +113,7 @@ def test_forward_pass_with_rope_preserves_shape(attention_module_with_rope):
     expected_shape = (BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
 
     # 2. Act
-    output = attention_module_with_rope(query, query, query, mask_B11M=None)
+    output, _kv = attention_module_with_rope(query, query, query, mask_B11M=None)
 
     # 3. Assert
     assert output.shape == expected_shape
@@ -131,8 +131,8 @@ def test_causal_mask_is_applied_implicitly(attention_module):
     # 2. Act
     # if causality is working, the output for all tokens *except the last one*
     # should be identical for both inputs.
-    output1 = attention_module(x1, x1, x1, mask_B11M=None)
-    output2 = attention_module(x2, x2, x2, mask_B11M=None)
+    output1, _kv = attention_module(x1, x1, x1, mask_B11M=None)
+    output2, _kv = attention_module(x2, x2, x2, mask_B11M=None)
 
     # 3. Assert
     # check that outputs for tokens 0..T-2 are the same
@@ -159,8 +159,8 @@ def test_explicit_mask_is_respected(attention_module):
 
     # 2. Act
     # run both versions. since the last token is masked, the outputs should be identical.
-    output1 = attention_module(query, k1, v1, mask_B11M=mask)
-    output2 = attention_module(query, k2, v2, mask_B11M=mask)
+    output1, _kv = attention_module(query, k1, v1, mask_B11M=mask)
+    output2, _kv = attention_module(query, k2, v2, mask_B11M=mask)
 
     # 3. Assert
     assert torch.allclose(output1, output2, atol=1e-6), "explicit mask was ignored"
@@ -178,8 +178,8 @@ def test_dropout_is_active_during_training(attention_module):
 
     # 2. Act (Train Mode)
     attention_module.train()
-    output1_train = attention_module(x, x, x)
-    output2_train = attention_module(x, x, x)
+    output1_train, _kv = attention_module(x, x, x)
+    output2_train, _kv = attention_module(x, x, x)
 
     # 3. Assert (Train Mode)
     # with dropout, two forward passes on the same input should NOT be identical.
@@ -187,8 +187,8 @@ def test_dropout_is_active_during_training(attention_module):
 
     # 2. Act (Eval Mode)
     attention_module.eval()
-    output1_eval = attention_module(x, x, x)
-    output2_eval = attention_module(x, x, x)
+    output1_eval, _kv = attention_module(x, x, x)
+    output2_eval, _kv = attention_module(x, x, x)
 
     # 3. Assert (Eval Mode)
     # without dropout, they MUST be identical.
@@ -221,7 +221,7 @@ def test_numerical_output_is_stable_without_rope(attention_module, golden_tensor
 
     # 2. Act
     with torch.no_grad():
-        result = module(input_tensor, input_tensor, input_tensor)
+        result, _kv = module(input_tensor, input_tensor, input_tensor)
 
     # 3. Assert
     assert torch.allclose(result, expected_output, atol=1e-6), "regression detected in mha layer"
@@ -247,7 +247,41 @@ def test_numerical_output_is_stable_with_rope(attention_module_with_rope, golden
 
     # 2. Act
     with torch.no_grad():
-        result = module(input_tensor, input_tensor, input_tensor)
+        result, _kv = module(input_tensor, input_tensor, input_tensor)
 
     # 3. Assert
     assert torch.allclose(result, expected_output, atol=1e-6), "regression detected in mha+rope layer"
+
+
+@pytest.mark.contract
+def test_forward_with_kv_cache_contract(attention_module_with_rope):
+    """contract: verifies shape logic when using the kv cache."""
+    # 1. arrange
+    # simulate a scenario where we have a cache of length 10 and we are passing one new token
+    cache_len = 10
+    new_len = 1
+    head_dim = MODEL_DIM_D // N_HEADS_H
+
+    # the query is just the new token(s)
+    query = torch.randn(BATCH_SIZE_B, new_len, MODEL_DIM_D)
+    # key and value are also just for the new token(s)
+    key = torch.randn(BATCH_SIZE_B, new_len, MODEL_DIM_D)
+    value = torch.randn(BATCH_SIZE_B, new_len, MODEL_DIM_D)
+
+    # the cache from previous steps
+    past_k = torch.randn(BATCH_SIZE_B, N_HEADS_H, cache_len, head_dim)
+    past_v = torch.randn(BATCH_SIZE_B, N_HEADS_H, cache_len, head_dim)
+    past_kv = (past_k, past_v)
+
+    # 2. act
+    output, present_kv = attention_module_with_rope(query, key, value, past_key_value=past_kv)
+    present_k, present_v = present_kv
+
+    # 3. assert
+    # the output tensor should only have the length of the new query
+    assert output.shape == (BATCH_SIZE_B, new_len, MODEL_DIM_D)
+
+    # the new cache tensors should have the combined length
+    expected_cache_len = cache_len + new_len
+    assert present_k.shape == (BATCH_SIZE_B, N_HEADS_H, expected_cache_len, head_dim)
+    assert present_v.shape == (BATCH_SIZE_B, N_HEADS_H, expected_cache_len, head_dim)
