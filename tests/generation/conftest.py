@@ -36,6 +36,10 @@ class DummyModel(nn.Module):
         # a dummy parameter to make .to(device) work
         self.parameter = nn.Parameter(torch.empty(0))
 
+    @property
+    def device(self) -> torch.device:
+        return self.parameter.device
+
     def forward(
         self,
         input_ids: Tensor,

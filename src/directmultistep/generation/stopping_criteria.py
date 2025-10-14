@@ -21,7 +21,7 @@ class StoppingCriteria(ABC):
     """
 
     @abstractmethod
-    def __call__(self, input_ids: Tensor, scores: Tensor) -> bool:
+    def __call__(self, input_ids: Tensor, scores: Tensor | None) -> bool:
         """
         args:
             input_ids (`torch.longtensor` of shape `(sequence_length)`):
@@ -47,7 +47,7 @@ class MaxLengthCriteria(StoppingCriteria):
         self.max_length = max_length
         self.pad_token_id = pad_token_id
 
-    def __call__(self, input_ids: Tensor, scores: Tensor) -> bool:
+    def __call__(self, input_ids: Tensor, scores: Tensor | None) -> bool:
         if self.pad_token_id is not None:
             # count non-pad tokens to get the true length
             current_length = (input_ids != self.pad_token_id).sum().item()
@@ -68,7 +68,7 @@ class StoppingCriteriaList:
         self.criteria = list(criteria)
         self.done: Tensor | None = None
 
-    def __call__(self, input_ids: Tensor, scores: Tensor) -> bool:
+    def __call__(self, input_ids: Tensor, scores: Tensor | None) -> bool:
         """
         evaluates all criteria for the entire batch and updates the internal
         `done` tensor. the return value indicates if *all* batch items are done.
@@ -88,7 +88,8 @@ class StoppingCriteriaList:
             for criterion in self.criteria:
                 # note: we pass slices of the input tensors to match the
                 # expected input shape of individual criterion classes.
-                if criterion(input_ids[i], scores[i]):
+                current_scores = scores[i] if scores is not None else None
+                if criterion(input_ids[i], current_scores):
                     self.done[i] = True
                     break  # no need to check other criteria for this item
 

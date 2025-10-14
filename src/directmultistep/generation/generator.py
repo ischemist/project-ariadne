@@ -63,7 +63,7 @@ class Generator:
 
         # 1. initialize scorer and stopping criteria
         scorer = BeamSearchScorer(B, S, eos_token_id, pad_token_id, self.device, length_penalty)
-        stopping_criteria = StoppingCriteriaList([MaxLengthCriteria(max_length=P + max_new_tokens)])
+        stopping_criteria = StoppingCriteriaList([MaxLengthCriteria(max_length=P + max_new_tokens, pad_token_id=pad_token_id)])
 
         # 2. handle initial prompt
         input_ids, attention_mask = self._prepare_inputs_for_generation(input_ids, pad_token_id)
@@ -82,8 +82,14 @@ class Generator:
 
         # prepare initial state for the main loop
         sequences = torch.cat([input_ids.unsqueeze(1).expand(B, S, P), next_tokens.unsqueeze(-1)], dim=-1)
-        # B*S for the cache dimension
-        past_key_values = self._reorder_cache(past_key_values, torch.zeros(B * S, dtype=torch.long, device=self.device))
+        if past_key_values is not None:
+            past_key_values = [
+                (
+                    layer_past[0].repeat_interleave(S, dim=0),
+                    layer_past[1].repeat_interleave(S, dim=0),
+                )
+                for layer_past in past_key_values
+            ]
 
         # track true lengths of generated part
         sequence_lengths = torch.ones(B, S, dtype=torch.long, device=self.device)

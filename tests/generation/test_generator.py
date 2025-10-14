@@ -47,7 +47,7 @@ class TestGenerator:
         # step 1: token 5 (for beam 0) > token 8 (for beam 1)
         # step 2: token 6 (child of beam 0) < token 9 (child of beam 1)
         # this will force the generator to reorder the cache from beam 1 into the beam 0 slot
-        def biased_forward(input_ids, past_key_values, **kwargs):
+        def biased_forward(input_ids, past_key_values=None, **kwargs):
             B, L = input_ids.shape
             cache_len = past_key_values[0][0].shape[2] if past_key_values is not None else 0
 
