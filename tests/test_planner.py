@@ -54,7 +54,7 @@ def test_synthesis_planner_init(mock_dependencies):
     model_config_path = mock_dependencies["model_config_path"]
 
     # 2. act
-    planner = SynthesisPlanner(checkpoint_path, model_config_path, vocab_version="v_test")
+    planner = SynthesisPlanner(checkpoint_path, model_config_path, vocab_version="v2_sexp_dms")
 
     # 3. assert
     assert planner is not None

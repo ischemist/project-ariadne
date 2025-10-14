@@ -1,0 +1,100 @@
+import json
+from typing import TypedDict
+
+from tqdm import tqdm
+
+from directmultistep.data.io import load_stock
+from directmultistep.evaluation import metrics
+from directmultistep.evaluation.config import EvalConfig
+from directmultistep.evaluation.utils import load_benchmark
+from directmultistep.planner import SynthesisPlanner
+
+
+class BenchmarkResult(TypedDict):
+    target: str
+    rank: int | None
+    num_valid_routes: int
+
+
+class Evaluator:
+    """
+    a specialized tool for running a trained model against a benchmark dataset.
+    it orchestrates the generation, validation, and metric calculation, with
+    support for resumption.
+    """
+
+    def __init__(self, config: EvalConfig) -> None:
+        self.config = config
+        self.planner = SynthesisPlanner(
+            checkpoint_path=config.checkpoint_path,
+            model_config_path=config.output_dir.parent / f"{config.run_name}.yaml",
+        )
+        self.stock = load_stock(config.stock_path) if config.stock_path else None
+        self.results: list[BenchmarkResult] = []
+
+    def _load_previous_results(self) -> set[str]:
+        """loads existing results from the output jsonl file to allow resumption."""
+        self.config.output_dir.mkdir(parents=True, exist_ok=True)
+        if not self.config.results_path.exists():
+            return set()
+
+        processed_targets = set()
+        with open(self.config.results_path) as f:
+            for line in f:
+                result: BenchmarkResult = json.loads(line)
+                self.results.append(result)
+                processed_targets.add(result["target"])
+        return processed_targets
+
+    def _save_result(self, result: BenchmarkResult) -> None:
+        """appends a single result to the internal list and the output jsonl file."""
+        self.results.append(result)
+        with open(self.config.results_path, "a") as f:
+            f.write(json.dumps(result) + "\n")
+
+    def run_benchmark(self) -> None:
+        """
+        executes the full benchmark evaluation pipeline.
+        """
+        benchmark_data = load_benchmark(self.config.benchmark_path)
+        processed_targets = self._load_previous_results()
+
+        tasks = [item for item in benchmark_data if item[0].target not in processed_targets]
+
+        for spec, ground_truth in tqdm(tasks, desc=f"evaluating '{self.config.run_name}'"):
+            predicted_routes = self.planner.predict(
+                target_smiles=spec.target,
+                route_length=spec.route_length,
+                required_sms=spec.required_sms,
+                stock=self.stock,
+                beam_size=self.config.beam_search.beam_size,
+                max_new_tokens=self.config.beam_search.max_new_tokens,
+                length_penalty=self.config.beam_search.length_penalty,
+            )
+
+            rank = metrics.calculate_rank(ground_truth=ground_truth, predictions=predicted_routes)
+
+            result: BenchmarkResult = {
+                "target": spec.target,
+                "rank": rank,
+                "num_valid_routes": len(predicted_routes),
+            }
+            self._save_result(result)
+
+        # --- final aggregation and saving ---
+        all_ranks = [res["rank"] for res in self.results if res["rank"] is not None]
+        top_k_stats = metrics.compute_top_k_accuracies(
+            ranks=all_ranks,
+            k_values=[1, 2, 3, 5, 10, 20, 50],
+        )
+
+        final_output = {
+            "config": self.config.model_dump(mode="json"),
+            "top_k_accuracy": top_k_stats,
+            "per_target_ranks": {res["target"]: res["rank"] for res in self.results},
+        }
+
+        with open(self.config.metrics_path, "w") as f:
+            json.dump(final_output, f, indent=2)
+
+        print(f"evaluation complete. metrics saved to {self.config.metrics_path}")
