@@ -46,7 +46,7 @@ class TransformerBlock(nn.Module):
 
     def forward(
         self, x_BLD: Tensor, attn_mask_B1LL: Tensor, past_key_value: tuple[Tensor, Tensor] | None = None
-    ) -> tuple[Tensor, tuple[Tensor, Tensor]]:
+    ) -> tuple[Tensor, tuple[Tensor, Tensor], Tensor | None]:
         normed_x_BLD = self.ln_1(x_BLD)
         attn_output_BLD, present_key_value = self.attention(
             normed_x_BLD, normed_x_BLD, normed_x_BLD, attn_mask_B1LL, past_key_value=past_key_value
@@ -56,7 +56,7 @@ class TransformerBlock(nn.Module):
         normed_x_BLD = self.ln_2(x_BLD)
         ff_output_BLD = self.mlp(normed_x_BLD)
         x_BLD = x_BLD + self.dropout(ff_output_BLD)
-        return x_BLD, present_key_value
+        return x_BLD, present_key_value, None
 
 
 class MoETransformerBlock(TransformerBlock):
@@ -92,6 +92,22 @@ class MoETransformerBlock(TransformerBlock):
             dropout=dropout,
             capacity_factor=capacity_factor,
         )
+
+    def forward(
+        self, x_BLD: Tensor, attn_mask_B1LL: Tensor, past_key_value: tuple[Tensor, Tensor] | None = None
+    ) -> tuple[Tensor, tuple[Tensor, Tensor], Tensor | None]:
+        """forward pass for the moe block, returning auxiliary moe loss data."""
+        normed_x_BLD = self.ln_1(x_BLD)
+        attn_output_BLD, present_key_value = self.attention(
+            normed_x_BLD, normed_x_BLD, normed_x_BLD, attn_mask_B1LL, past_key_value=past_key_value
+        )
+        x_BLD = x_BLD + self.dropout(attn_output_BLD)
+
+        normed_x_BLD = self.ln_2(x_BLD)
+        # self.mlp is a SparseMoE, which returns a tuple
+        ff_output_BLD, router_gates_BLE = self.mlp(normed_x_BLD)
+        x_BLD = x_BLD + self.dropout(ff_output_BLD)
+        return x_BLD, present_key_value, router_gates_BLE
 
 
 class Decoder(nn.Module):
@@ -168,7 +184,7 @@ class Decoder(nn.Module):
         padding_mask_BL: Tensor | None = None,
         past_key_values: list[tuple[Tensor, Tensor]] | None = None,
         use_cache: bool = False,
-    ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None]:
+    ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None, list[Tensor]]:
         B, L = input_ids_BL.shape
         device = input_ids_BL.device
 
@@ -190,19 +206,23 @@ class Decoder(nn.Module):
         else:
             x_BLD = self.dropout(tok_emb_BLD)
 
-        present_key_values: list[tuple[Tensor, Tensor]] = [] if use_cache else []
+        present_key_values: list[tuple[Tensor, Tensor]] = []
+        aux_outputs: list[Tensor] = []
         for i, layer in enumerate(self.layers):
             past_kv_for_layer = past_key_values[i] if past_key_values is not None else None
-            x_BLD, present_kv_for_layer = layer(
+            # layer returns x, kv_cache, and optional aux_data
+            x_BLD, present_kv_for_layer, aux_data = layer(
                 x_BLD,
                 attn_mask_B1LL,
                 past_key_value=past_kv_for_layer,
             )
             if use_cache:
                 present_key_values.append(present_kv_for_layer)
+            if aux_data is not None:
+                aux_outputs.append(aux_data)
 
         x_BLD = self.final_ln(x_BLD)
         logits_BLV = self.lm_head(x_BLD)
 
         output_cache = present_key_values if use_cache else None
-        return cast(Tensor, logits_BLV), output_cache
+        return cast(Tensor, logits_BLV), output_cache, aux_outputs
