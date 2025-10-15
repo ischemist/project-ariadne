@@ -10,6 +10,7 @@ from directmultistep.evaluation.postprocessing import filter_and_deduplicate_bea
 from directmultistep.evaluation.utils import load_model_for_inference
 from directmultistep.generation.generator import Generator
 from directmultistep.model.config import ModelConfig
+from directmultistep.types import SmilesStr
 
 
 class SynthesisPlanner:
@@ -51,7 +52,7 @@ class SynthesisPlanner:
     def predict(
         self,
         specification: SynthesisSpec,
-        stock: set[str] | None = None,
+        stock: set[SmilesStr] | None = None,
         beam_size: int = 10,
         max_new_tokens: int = 512,
         length_penalty: float = 0.5,
@@ -72,7 +73,7 @@ class SynthesisPlanner:
         ).unsqueeze(0)  # add batch dimension
 
         # 2. generate sequences with the model
-        raw_sequences_tensors, _ = self.generator.generate(
+        raw_sequences_tensors_BsL, _ = self.generator.generate(
             input_ids_BL=prompt_ids,
             beam_size=beam_size,
             max_new_tokens=max_new_tokens,
@@ -83,14 +84,14 @@ class SynthesisPlanner:
         )
 
         # the generator returns a list per batch item. we have one item.
-        generated_batch_item = raw_sequences_tensors[0]
+        generated_batch_item_sL = raw_sequences_tensors_BsL[0]
 
         # 3. decode and post-process
         # we need to reconstruct the full sequence string for the parser
         decoded_routes: list[str] = []
-        for seq_tensor in generated_batch_item:
+        for seq_tensor_L in generated_batch_item_sL:
             # seq_tensor includes the prompt. we decode the whole thing.
-            full_sequence_str = self.tokenizer.decode(seq_tensor.tolist(), strip_special_tokens=True)
+            full_sequence_str = self.tokenizer.decode(seq_tensor_L.tolist(), strip_special_tokens=True)
             decoded_routes.append(full_sequence_str)
 
         valid_routes = filter_and_deduplicate_beam(

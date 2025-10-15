@@ -10,6 +10,7 @@ from directmultistep.configs import VocabConfig
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import ConfigurationError, DMSException, FileIOError
 from directmultistep.logging import logger
+from directmultistep.types import SmilesStr
 
 
 def load_vocab_config(version: str) -> VocabConfig:
@@ -77,7 +78,7 @@ def stream_sequence_from_sexpr(file_path: str | Path) -> Generator[str]:
         raise DMSException(f"Unexpected error streaming from {file_path}") from e
 
 
-def load_stock(path: Path, skip_header: bool = False) -> set[str]:
+def load_stock(path: Path, skip_header: bool = False) -> set[SmilesStr]:
     """
     loads a chemical stock from a file with one smiles per line.
     this function ASSUMES the stock file is already canonicalized for performance.
@@ -86,7 +87,7 @@ def load_stock(path: Path, skip_header: bool = False) -> set[str]:
     with open(path) as f:
         if skip_header:
             next(f)
-        return {line.strip() for line in f if line.strip()}
+        return {SmilesStr(line.strip()) for line in f if line.strip()}
 
 
 if __name__ == "__main__":

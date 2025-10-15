@@ -1,6 +1,7 @@
 from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_generation
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import DMSException
+from directmultistep.types import SmilesStr
 
 
 def parse_and_canonicalize(generation_str: str) -> RouteNode | None:
@@ -26,7 +27,7 @@ def is_route_valid_for_spec(route: RouteNode, spec: SynthesisSpec) -> bool:
     return is_valid
 
 
-def is_route_valid_for_stock(route: RouteNode, stock: set[str]) -> bool:
+def is_route_valid_for_stock(route: RouteNode, stock: set[SmilesStr]) -> bool:
     """checks if all starting materials (leaves) of a route are in the stock."""
     return set(route.starting_materials).issubset(stock)
 
@@ -35,14 +36,13 @@ def filter_and_deduplicate_beam(
     *,
     generations: list[str],
     spec: SynthesisSpec,
-    stock: set[str] | None = None,
+    stock: set[SmilesStr] | None = None,
 ) -> list[RouteNode]:
     """
     takes raw beam output and returns a list of unique, valid RouteNodes.
     this is the main post-processing pipeline coordinator.
     """
-    # use a dict as an ordered set to preserve model ranking
-    unique_valid_routes: dict[RouteNode, bool] = {}
+    unique_valid_routes: list[RouteNode] = []
 
     for gen_str in generations:
         route = parse_and_canonicalize(gen_str)
@@ -59,6 +59,6 @@ def filter_and_deduplicate_beam(
         if stock and not is_route_valid_for_stock(route, stock):
             continue
 
-        unique_valid_routes[route] = True
+        unique_valid_routes.append(route)
 
-    return list(unique_valid_routes.keys())
+    return unique_valid_routes
