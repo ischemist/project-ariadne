@@ -43,13 +43,13 @@ class OptimizerConfig(BaseModel):
     decay_factor: float = 0.1
     weight_decay: float = 0.01
     grad_clip: float = 1.0
-    aux_loss_weight: float = 1.0
+    aux_loss_weight: float = 0.01
 
 
 class CheckpointConfig(BaseModel):
     save_dir: Path = Path("runs")
     save_every_n_steps: int | None = 5000  # save every N steps
-    keep_last_n: int = -1  # keep only the last 3 checkpoints
+    keep_last_n: int = 3  # keep only the last 3 checkpoints
 
     resume_from: str | None = None
 
