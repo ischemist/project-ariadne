@@ -7,12 +7,14 @@ import pytest
 from directmultistep.configs import VocabConfig
 from directmultistep.data.io import (
     load_routes_from_sexpr,
+    load_stock,
     load_vocab_config,
     stream_routes_from_sexpr,
     stream_sequence_from_sexpr,
 )
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import ConfigurationError, DMSException, FileIOError
+from directmultistep.logging import logger as dms_logger
 
 
 @pytest.mark.unit
@@ -286,3 +288,38 @@ class TestStreamSequenceFromSexpr:
         with patch("builtins.open", m):  # noqa: SIM117
             with pytest.raises(DMSException, match=f"Unexpected error streaming from {p}"):
                 list(stream_sequence_from_sexpr(p))
+
+
+def test_load_stock_assumes_canonical(tmp_path: Path, mocker):
+    # 1. arrange
+    stock_file = tmp_path / "stock.smi"
+    # note: OCC is non-canonical and should be preserved as-is
+    stock_smiles = ["C", "O", "N", "OCC"]
+    stock_file.write_text("\n".join(stock_smiles))
+
+    # spy on the logger to ensure the warning is issued
+    log_spy = mocker.spy(dms_logger, "warning")
+
+    # 2. act
+    stock_set = load_stock(stock_file)
+
+    # 3. assert
+    # should contain exactly what's in the file, no canonicalization
+    expected_set = {"C", "O", "N", "OCC"}
+    assert stock_set == expected_set
+    assert "CCO" not in stock_set
+
+    log_spy.assert_called_once_with("loading stock without canonicalization. ensure stock file is pre-canonicalized.")
+
+
+def test_load_stock_with_header(tmp_path: Path):
+    # 1. arrange
+    stock_file = tmp_path / "stock.smi"
+    stock_file.write_text("SMILES\nC\nO")
+
+    # 2. act
+    stock_set = load_stock(stock_file, skip_header=True)
+
+    # 3. assert
+    assert stock_set == {"C", "O"}
+    assert "SMILES" not in stock_set

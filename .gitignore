@@ -41,8 +41,7 @@ internal/
 collectors/
 *.bak
 
-data/logbooks/**/metrics/
-data/logbooks/**/checkpoints/
+data/logbooks/**/training/
 data/logbooks/**/plots/
 data/logbooks/**/archived-*/
 data/analysis/plots/*.html
