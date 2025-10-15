@@ -43,6 +43,7 @@ class OptimizerConfig(BaseModel):
     decay_factor: float = 0.1
     weight_decay: float = 0.01
     grad_clip: float = 1.0
+    aux_loss_weight: float = 1.0
 
 
 class CheckpointConfig(BaseModel):

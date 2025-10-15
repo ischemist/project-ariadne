@@ -113,10 +113,11 @@ class TestSparseMoE:
         expected_shape = dummy_input_bld.shape
 
         # 2. Act
-        output = moe(dummy_input_bld)
+        output, gates = moe(dummy_input_bld)
 
         # 3. Assert
         assert output.shape == expected_shape, "moe module changed the tensor shape."
+        assert gates.shape == (moe_config["batch_size"], moe_config["seq_len"], moe_config["n_experts"])
 
     @pytest.mark.unit
     def test_moe_drops_tokens_when_capacity_exceeded(self):
@@ -141,7 +142,7 @@ class TestSparseMoE:
         test_input = torch.ones(B, L, hid_dim)
 
         # 2. Act
-        output = moe(test_input)
+        output, _ = moe(test_input)
 
         # 3. Assert
         # since tokens are dropped, some of the output vectors should be zero.
@@ -175,7 +176,7 @@ class TestSparseMoE:
         # run the model in eval mode to disable any potential dropout layers etc.
         moe.eval()
         with torch.no_grad():
-            result_output = moe(input_tensor)
+            result_output, _ = moe(input_tensor)
 
         # 3. Assert
         assert torch.allclose(result_output, golden_output, atol=1e-6), (
@@ -207,7 +208,7 @@ class TestSparseMoE:
         test_input = torch.ones(B, L, hid_dim)
 
         # 2. Act
-        output = moe(test_input)
+        output, _ = moe(test_input)
 
         # 3. Assert
         # the core assertion: no token's output vector should be all zeros,

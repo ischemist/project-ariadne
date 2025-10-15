@@ -20,7 +20,7 @@ from directmultistep.training.config import (
     OptimizerConfig,
     TrainConfig,
 )
-from directmultistep.training.engine import TrainingStateTracker, find_lr, train
+from directmultistep.training.engine import TrainingStateTracker, _compute_moe_aux_loss, find_lr, train
 from directmultistep.training.logging import CSVLogger
 
 # mark all tests in this file as 'integration'
@@ -60,7 +60,10 @@ class ToyModel(nn.Module):
         self.head = nn.Linear(d_model, vocab_size)
 
     def forward(self, input_ids_BL, **kwargs):
-        return self.head(self.embedding(input_ids_BL))
+        """mimics the real model's return signature."""
+        logits = self.head(self.embedding(input_ids_BL))
+        # return empty values for cache and aux_outputs
+        return logits, None, []
 
 
 # ---- fixtures ----
@@ -84,7 +87,7 @@ def toy_config(tmp_path) -> TrainConfig:
             bucket_boundaries=[5, 10, 15],
         ),
         model=ModelConfig(vocab_dim=100, hid_dim=8, n_layers=1, n_heads=1, ff_mult=2),
-        optimizer=OptimizerConfig(grad_clip=1.0, lr=1e-2),
+        optimizer=OptimizerConfig(grad_clip=1.0, lr=1e-2, aux_loss_weight=0.0),
         checkpoint=CheckpointConfig(save_dir=run_dir, save_every_n_steps=None),
     )
 
@@ -422,3 +425,68 @@ def test_find_lr_stops_when_loss_explodes(toy_training_components):
     assert mock_cross_entropy.call_count == 4
     last_loss = float(rows[-1]["smoothed_loss"])
     assert math.isnan(last_loss)
+
+
+# ---- unit tests for auxiliary loss ----
+@pytest.mark.unit
+class TestAuxLoss:
+    def test_aux_loss_is_minimal_for_uniform_distribution(self):
+        # 1. arrange: simulate a perfectly balanced router
+        # each token is routed to one expert, and each expert gets an equal share of tokens.
+        B, L, E = 2, 10, 4
+        n_tokens = B * L
+
+        # assign each token to an expert in a round-robin fashion
+        expert_assignments = torch.arange(n_tokens) % E
+
+        # create a sparse one-hot gate tensor where each token has a gate of 1.0 for its assigned expert
+        sparse_uniform_gates = torch.zeros(n_tokens, E)
+        sparse_uniform_gates[torch.arange(n_tokens), expert_assignments] = 1.0
+        sparse_uniform_gates = sparse_uniform_gates.view(B, L, E)
+
+        # 2. act
+        loss = _compute_moe_aux_loss([sparse_uniform_gates])
+
+        # 3. assert: the theoretical minimum is 1.0
+        assert loss.item() == pytest.approx(1.0)
+
+    def test_aux_loss_is_maximal_for_collapsed_distribution(self):
+        # 1. arrange: simulate router collapse where one expert gets everything
+        B, L, E = 2, 10, 4
+        collapsed_gates = torch.zeros(B, L, E)
+        collapsed_gates[:, :, 0] = 1.0  # expert 0 gets all tokens
+
+        # 2. act
+        loss = _compute_moe_aux_loss([collapsed_gates])
+
+        # 3. assert: the theoretical maximum is E
+        assert loss.item() == pytest.approx(E)
+
+    def test_aux_loss_averages_over_multiple_layers(self):
+        # 1. arrange: two layers, one balanced, one collapsed
+        B, L, E = 2, 10, 4
+        n_tokens = B * L
+
+        # balanced layer (should give loss of 1.0)
+        expert_assignments = torch.arange(n_tokens) % E
+        uniform_gates = torch.zeros(n_tokens, E)
+        uniform_gates[torch.arange(n_tokens), expert_assignments] = 1.0
+        uniform_gates = uniform_gates.view(B, L, E)
+
+        # collapsed layer (should give loss of E=4.0)
+        collapsed_gates = torch.zeros(B, L, E)
+        collapsed_gates[:, :, 0] = 1.0  # expert 0 gets all tokens
+
+        # 2. act
+        loss = _compute_moe_aux_loss([uniform_gates, collapsed_gates])
+
+        # 3. assert: the result should be the average of the individual losses
+        expected_loss = (1.0 + 4.0) / 2
+        assert loss.item() == pytest.approx(expected_loss)
+
+    def test_aux_loss_handles_empty_input(self):
+        # 1. arrange: no moe layers in the model
+        # 2. act
+        loss = _compute_moe_aux_loss([])
+        # 3. assert: should return a zero tensor without error
+        assert loss.item() == 0.0

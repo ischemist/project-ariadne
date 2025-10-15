@@ -39,19 +39,43 @@ class TrainingStateTracker:
         self.routes_processed = state_dict.get("routes_processed", 0)
 
 
-def _get_logits_and_labels(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) -> tuple[Tensor, Tensor]:
+def _compute_moe_aux_loss(aux_outputs: list[Tensor]) -> Tensor:
+    """computes the load balancing auxiliary loss for all moe layers."""
+    if not aux_outputs:
+        return torch.tensor(0.0)
+
+    total_aux_loss = torch.tensor(0.0, device=aux_outputs[0].device)
+
+    for router_gates_BLE in aux_outputs:
+        # Switch Transformer loss: https://arxiv.org/abs/2101.03961, Equation (4)
+        B, L, E = router_gates_BLE.shape
+        n_tokens = B * L
+
+        f_i = router_gates_BLE.sum(dim=(0, 1)) / n_tokens  # fraction of tokens per expert
+        p_i = (router_gates_BLE > 0).float().sum(dim=(0, 1)) / n_tokens  # fraction of router prob per expert
+
+        # the loss is the dot product of these two distributions.
+        layer_aux_loss = E * torch.sum(f_i * p_i)
+        total_aux_loss += layer_aux_loss
+
+    return total_aux_loss / len(aux_outputs)  # average over layers
+
+
+def _get_logits_and_labels(
+    model: nn.Module, batch: dict[str, Tensor], pad_token_id: int
+) -> tuple[Tensor, Tensor, list[Tensor]]:
     """private helper to perform a forward pass and prepare labels."""
     input_ids_BL = batch["input_ids"]
     attention_mask_BL = batch["attention_mask"]
 
     # forward pass
-    logits_BLV = model(input_ids_BL=input_ids_BL[:, :-1], padding_mask_BL=attention_mask_BL[:, :-1])
+    logits_BLV, _, aux_outputs = model(input_ids_BL=input_ids_BL[:, :-1], padding_mask_BL=attention_mask_BL[:, :-1])
 
     # prepare labels for loss
     labels_BL = input_ids_BL[:, 1:].clone()
     labels_BL[input_ids_BL[:, 1:] == pad_token_id] = -100
 
-    return logits_BLV, labels_BL
+    return logits_BLV, labels_BL, aux_outputs
 
 
 def _compute_metrics_for_batch(
@@ -80,7 +104,7 @@ def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) ->
     attention_mask_BL = batch["attention_mask"]
 
     # forward pass using the attention mask
-    logits_BLV = model(input_ids_BL=input_ids_BL[:, :-1], padding_mask_BL=attention_mask_BL[:, :-1])
+    logits_BLV, _, _ = model(input_ids_BL=input_ids_BL[:, :-1], padding_mask_BL=attention_mask_BL[:, :-1])
 
     # prepare labels for loss calculation
     labels_BL = input_ids_BL.clone()
@@ -107,21 +131,27 @@ def evaluate(
         # store per-batch losses here
         batch_total_losses = []
         batch_semantic_losses = []
+        batch_aux_losses = []
 
         desc = f"evaluating on '{name}'"
         for batch in tqdm(loader, desc=desc, disable=not accelerator.is_local_main_process):
             with torch.no_grad():
-                logits_BLV, labels_BL = _get_logits_and_labels(model, batch, pad_token_id)
+                logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
                 batch_metrics = _compute_metrics_for_batch(logits_BLV, labels_BL, structural_token_ids)
+                aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
 
             # gather and weight by batch size
             batch_size = len(batch["input_ids"])
             batch_total_losses.append(accelerator.gather(batch_metrics["total_loss"].repeat(batch_size)))
             batch_semantic_losses.append(accelerator.gather(batch_metrics["semantic_loss"].repeat(batch_size)))
+            batch_aux_losses.append(accelerator.gather(aux_loss.repeat(batch_size)))
 
         # aggregate results for this dataloader
         val_metrics[f"val_loss_total/{name}"] = torch.mean(torch.cat(batch_total_losses)).item()
         val_metrics[f"val_loss_semantic/{name}"] = torch.mean(torch.cat(batch_semantic_losses)).item()
+        avg_aux_loss = torch.mean(torch.cat(batch_aux_losses)).item()
+        if avg_aux_loss > 0:
+            val_metrics[f"val_loss_aux/{name}"] = avg_aux_loss
 
     model.train()
     return val_metrics
@@ -164,9 +194,11 @@ def train(
             batch = next(data_iterator)
 
         with accelerator.accumulate(model):
-            logits_BLV, labels_BL = _get_logits_and_labels(model, batch, pad_token_id)
-            loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
-            loss_accumulator += loss.item()
+            logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
+            ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
+            aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
+            loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
+            loss_accumulator += ce_loss.item()
 
             accelerator.backward(loss)
 
@@ -181,8 +213,6 @@ def train(
             training_state.global_step += 1
 
             if accelerator.is_main_process:
-                # tracking and logging
-                # ... (this part remains the same as the previous version)
                 routes_in_batch = batch["input_ids"].size(0) * accelerator.num_processes
                 training_state.routes_processed += routes_in_batch
                 tokens_in_batch = batch["attention_mask"].sum().item() * accelerator.num_processes
@@ -193,6 +223,7 @@ def train(
                     logs = {
                         "step": training_state.global_step,
                         "train_loss": avg_loss,
+                        "train_aux_loss": aux_loss.item() if aux_loss is not None else 0.0,
                         "lr": scheduler.get_last_lr()[0],
                         "tokens_processed": training_state.tokens_processed,
                         "routes_processed": training_state.routes_processed,

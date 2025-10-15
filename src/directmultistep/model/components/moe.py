@@ -128,7 +128,7 @@ class SparseMoE(nn.Module):
         self.top_k = top_k
         self.capacity_factor = capacity_factor
 
-    def forward(self, x_BLD: Tensor) -> Tensor:
+    def forward(self, x_BLD: Tensor) -> tuple[Tensor, Tensor]:
         """forward pass of the sparsemoe layer."""
         B, L, D = x_BLD.shape
         E = self.n_experts
@@ -186,4 +186,4 @@ class SparseMoE(nn.Module):
         weighted_outputs_BLkD = expert_outputs_BLkD * gates_BLk.unsqueeze(-1)
         final_output_BLD = weighted_outputs_BLkD.sum(dim=2)
 
-        return final_output_BLD
+        return final_output_BLD, gating_output_BLE
