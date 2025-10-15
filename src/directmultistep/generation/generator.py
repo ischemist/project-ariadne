@@ -33,7 +33,7 @@ class Generator:
         padded_flipped = pad_sequence(sequences, batch_first=True, padding_value=pad_token_id)
         padded_inputs = padded_flipped.flip(1)
 
-        attention_mask = (padded_inputs != pad_token_id).long()
+        attention_mask = padded_inputs != pad_token_id
         return padded_inputs, attention_mask
 
     def _reorder_cache(
@@ -53,7 +53,7 @@ class Generator:
     @torch.no_grad()
     def generate(
         self,
-        input_ids: Tensor,
+        input_ids_BL: Tensor,
         beam_size: int,
         max_new_tokens: int,
         eos_token_id: int,
@@ -61,20 +61,21 @@ class Generator:
         length_penalty: float = 0.5,
         use_tqdm: bool = False,
     ) -> tuple[list[list[Tensor]], Tensor]:
-        B, P = input_ids.shape
+        B, L = input_ids_BL.shape
         S = beam_size
 
         # 1. initialize scorer and stopping criteria
         scorer = BeamSearchScorer(B, S, eos_token_id, pad_token_id, self.device, length_penalty)
         stopping_criteria = StoppingCriteriaList(
-            [MaxLengthCriteria(max_length=P + max_new_tokens, pad_token_id=pad_token_id)]
+            [MaxLengthCriteria(max_length=L + max_new_tokens, pad_token_id=pad_token_id)]
         )
 
         # 2. handle initial prompt
-        input_ids, attention_mask = self._prepare_inputs_for_generation(input_ids, pad_token_id)
+        input_ids, attention_mask = self._prepare_inputs_for_generation(input_ids_BL, pad_token_id)
 
-        model_inputs = {"input_ids": input_ids.to(self.device), "attention_mask": attention_mask.to(self.device)}
-        outputs = self.model.forward(**model_inputs, use_cache=True)
+        outputs = self.model.forward(
+            input_ids_BL=input_ids_BL.to(self.device), padding_mask_BL=attention_mask.to(self.device), use_cache=True
+        )
         next_logits, past_key_values = outputs
 
         # 3. handle the first expansion step manually
@@ -86,7 +87,7 @@ class Generator:
         scorer.is_done = next_tokens == eos_token_id
 
         # prepare initial state for the main loop
-        sequences = torch.cat([input_ids.unsqueeze(1).expand(B, S, P), next_tokens.unsqueeze(-1)], dim=-1)
+        sequences = torch.cat([input_ids.unsqueeze(1).expand(B, S, L), next_tokens.unsqueeze(-1)], dim=-1)
         if past_key_values is not None:
             past_key_values = [
                 (
@@ -112,12 +113,12 @@ class Generator:
             # pack inputs for active beams
             last_tokens = sequences[:, :, -1].reshape(B * S, 1)
 
-            outputs = self.model.forward(input_ids=last_tokens, past_key_values=past_key_values, use_cache=True)
+            outputs = self.model.forward(input_ids_BL=last_tokens, past_key_values=past_key_values, use_cache=True)
             next_logits, past_key_values = outputs
 
             # get results from scorer
             process_outputs = scorer.process(
-                sequences.reshape(B * S, -1)[:, P:],  # pass only generated part
+                sequences.reshape(B * S, -1)[:, L:],  # pass only generated part
                 next_logits.view(B, S, -1),
                 sequence_lengths,
                 is_done_override=stopping_criteria.done,

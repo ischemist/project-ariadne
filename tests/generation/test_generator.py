@@ -19,7 +19,7 @@ class TestGenerator:
 
         # act
         outputs, scores = generator.generate(
-            input_ids=prompt_ids,
+            input_ids_BL=prompt_ids,
             beam_size=1,
             max_new_tokens=max_new_tokens,
             eos_token_id=99,
@@ -46,9 +46,9 @@ class TestGenerator:
         # we create a scenario where the initial top beam has a slight advantage,
         # but its child is less probable than the child of the initial second beam,
         # causing a "beam swap".
-        def biased_forward(input_ids, past_key_values=None, **kwargs):
-            B, L = input_ids.shape
-            device = input_ids.device
+        def biased_forward(input_ids_BL, past_key_values=None, **kwargs):
+            B, L = input_ids_BL.shape
+            device = input_ids_BL.device
             cache_len = past_key_values[0][0].shape[2] if past_key_values is not None else 0
 
             logits = torch.full((B, L, 20), 0.0, device=device)  # Use 0.0 as base
@@ -63,8 +63,8 @@ class TestGenerator:
 
             # State 2: Generating the second token. Overcome the deficit.
             elif L == 1 and cache_len == prompt_len:
-                is_from_5 = (input_ids[:, -1] == 5).view(-1)
-                is_from_8 = (input_ids[:, -1] == 8).view(-1)
+                is_from_5 = (input_ids_BL[:, -1] == 5).view(-1)
+                is_from_8 = (input_ids_BL[:, -1] == 8).view(-1)
 
                 # Child of the initial winner gets a lower logit.
                 # log_softmax([1.0, ...]) -> increment of -0.5 approx
@@ -85,7 +85,7 @@ class TestGenerator:
 
         # act
         outputs, scores = generator.generate(
-            input_ids=prompt_ids,
+            input_ids_BL=prompt_ids,
             beam_size=2,
             max_new_tokens=2,
             eos_token_id=99,
@@ -115,9 +115,9 @@ class TestGenerator:
         max_new_tokens = 4
 
         # customize the dummy model to finish batch item 0 immediately
-        def async_forward(input_ids, past_key_values=None, **kwargs):
-            batch_size, seq_len = input_ids.shape
-            device = input_ids.device
+        def async_forward(input_ids_BL, past_key_values=None, **kwargs):
+            batch_size, seq_len = input_ids_BL.shape
+            device = input_ids_BL.device
             cache_len = past_key_values[0][0].shape[2] if past_key_values is not None else 0
 
             logits = torch.full((batch_size, seq_len, 20), -1e9, device=device)
@@ -142,7 +142,7 @@ class TestGenerator:
 
         # act
         outputs, scores = generator.generate(
-            input_ids=prompt_ids,
+            input_ids_BL=prompt_ids,
             beam_size=1,  # greedy search simplifies the assertion
             max_new_tokens=max_new_tokens,
             eos_token_id=eos_token_id,

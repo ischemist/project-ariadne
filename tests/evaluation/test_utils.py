@@ -3,6 +3,7 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
+from safetensors.torch import save_file
 
 from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.representation import RouteNode
@@ -49,11 +50,9 @@ def test_load_model_for_inference(
     original_model = create_model(model_config)
     checkpoint_dir = tmp_path / "step_1000"
     checkpoint_dir.mkdir()
-    model_path = checkpoint_dir / "pytorch_model.bin"
+    model_path = checkpoint_dir / "model.safetensors"
 
-    # save state with "_module." prefix to simulate DDP wrapper
-    state_dict_ddp = {"_module." + k: v for k, v in original_model.state_dict().items()}
-    torch.save(state_dict_ddp, model_path)
+    save_file(original_model.state_dict(), model_path)
 
     model_config = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=2, n_heads=2, ff_mult=4)
 

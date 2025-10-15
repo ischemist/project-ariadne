@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import cast
 
 import torch
 
@@ -76,17 +75,18 @@ class SynthesisPlanner:
         prompt_ids = torch.tensor(
             encoded_ids,
             dtype=torch.long,
-            device=cast(torch.device, self.model.device),
+            device=self.model.device,
         ).unsqueeze(0)  # add batch dimension
 
         # 2. generate sequences with the model
         raw_sequences_tensors, _ = self.generator.generate(
-            input_ids=prompt_ids,
+            input_ids_BL=prompt_ids,
             beam_size=beam_size,
             max_new_tokens=max_new_tokens,
             eos_token_id=self.eos_token_id,
             pad_token_id=self.pad_token_id,
             length_penalty=length_penalty,
+            use_tqdm=True,
         )
 
         # the generator returns a list per batch item. we have one item.

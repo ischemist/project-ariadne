@@ -45,7 +45,7 @@ class EvalConfig(BaseModel):
     @property
     def checkpoint_path(self) -> Path:
         """infers the path to the specific checkpoint directory."""
-        checkpoints_root = self.training_run_dir / "checkpoints"
+        checkpoints_root = self.training_run_dir / "training" / "checkpoints"
         if self.checkpoint_step == "latest":
             latest = find_latest_checkpoint(checkpoints_root)
             if latest is None:

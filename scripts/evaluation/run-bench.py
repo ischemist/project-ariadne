@@ -1,3 +1,9 @@
+"""
+Usage:
+    uv run scripts/evaluation/run-bench.py 6x3-0x0-256/evaluations/n1-50/eval_config.yaml
+
+"""
+
 import argparse
 import sys
 from pathlib import Path
@@ -9,6 +15,9 @@ from directmultistep.evaluation.config import EvalConfig
 from directmultistep.evaluation.runner import Evaluator
 from directmultistep.logging import logger
 
+base_dir = Path(__file__).resolve().parents[2]
+logbook_dir = base_dir / "data" / "logbooks"
+
 
 def main() -> None:
     """
@@ -16,8 +25,9 @@ def main() -> None:
     """
     parser = argparse.ArgumentParser(description="run the benchmark evaluation pipeline from a config file.")
     parser.add_argument("config_path", type=Path, help="path to the evaluation config yaml file.")
+    parser.add_argument("--device", type=str, default="cpu", help="device to run the evaluation on.")
     args = parser.parse_args()
-    config_path: Path = args.config_path
+    config_path: Path = logbook_dir / args.config_path
 
     logger.info(f"loading evaluation config from: {config_path}")
     if not config_path.exists():
@@ -34,7 +44,7 @@ def main() -> None:
         logger.info(f"using checkpoint: {config.checkpoint_path.name}")
         logger.info(f"saving results to: {config.output_dir}")
 
-        evaluator = Evaluator(config)
+        evaluator = Evaluator(config, args.device)
         evaluator.run_benchmark()
 
         logger.info("benchmark run finished successfully.")

@@ -43,5 +43,6 @@ collectors/
 
 data/logbooks/**/training/
 data/logbooks/**/plots/
+data/logbooks/**/evaluations/**/*.jsonl
 data/logbooks/**/archived-*/
 data/analysis/plots/*.html

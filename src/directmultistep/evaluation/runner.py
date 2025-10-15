@@ -19,7 +19,7 @@ class Evaluator:
     support for resumption.
     """
 
-    def __init__(self, config: EvalConfig) -> None:
+    def __init__(self, config: EvalConfig, device: str = "cpu") -> None:
         self.config = config
         self.config.output_dir.mkdir(parents=True, exist_ok=True)
         # load model config from the training run directory
@@ -31,6 +31,7 @@ class Evaluator:
         self.planner = SynthesisPlanner(
             checkpoint_path=config.checkpoint_path,
             model_config=model_config,
+            device=device,
         )
         self.stock = load_stock(config.stock_path) if config.stock_path else None
         self.results: list[BenchmarkResult] = []
