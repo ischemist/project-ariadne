@@ -122,50 +122,54 @@ class TestStreamedSequenceDataset:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    "batch_uncollated, expected_shape, expected_ids, expected_mask",
-    [
-        (
-            [{"input_ids": torch.tensor([1, 2, 3])}],  # single item
-            (1, 3),
-            torch.tensor([[1, 2, 3]]),
-            torch.tensor([[1, 1, 1]]),
-        ),
-        (
-            [{"input_ids": torch.tensor([1, 2])}, {"input_ids": torch.tensor([3, 4, 5, 6])}],  # different lengths
-            (2, 4),
-            torch.tensor([[1, 2, 99, 99], [3, 4, 5, 6]]),  # 99 is a placeholder for pad_id
-            torch.tensor([[1, 1, 0, 0], [1, 1, 1, 1]]),
-        ),
-        (
-            [{"input_ids": torch.tensor([1, 2, 3])}, {"input_ids": torch.tensor([4, 5, 6])}],  # same length
-            (2, 3),
-            torch.tensor([[1, 2, 3], [4, 5, 6]]),
-            torch.tensor([[1, 1, 1], [1, 1, 1]]),
-        ),
-    ],
-    ids=["single_item", "different_lengths", "same_length"],
-)
-def test_collate_fn(batch_uncollated, expected_shape, expected_ids, expected_mask, tokenizer):
-    """tests padding, masking, shape, and dtype of the collate function."""
-    # arrange
-    pad_id = tokenizer.vocab[tokenizer.pad_token]
-    # replace placeholder with actual pad_id
-    expected_ids[expected_ids == 99] = pad_id
+def test_collate_synthesis_routes_with_prompts(tokenizer):
+    """
+    verifies collate function correctly pads, creates masks, and identifies prompt lengths.
+    """
+    # 1. Arrange
+    # two sequences, one short, one long, with different prompt lengths
+    seq1_str = "<sos> (target C) (reaction (mol C)) <eos>"
+    seq2_str = "<sos> (target CCO) (route_length 1) (reaction (mol CCO)) <eos>"
 
-    # act
-    batch_collated = collate_synthesis_routes(batch_uncollated, pad_id)
-    input_ids_BT = batch_collated["input_ids"]
-    attention_mask_BT = batch_collated["attention_mask"]
+    # tokenize them to get the raw input for the batch
+    ids1 = torch.tensor(tokenizer.encode(seq1_str, add_special_tokens=False))
+    ids2 = torch.tensor(tokenizer.encode(seq2_str, add_special_tokens=False))
 
-    # assert
-    assert "input_ids" in batch_collated and "attention_mask" in batch_collated
-    assert input_ids_BT.shape == expected_shape
-    assert attention_mask_BT.shape == expected_shape
-    assert input_ids_BT.dtype == torch.long
-    assert attention_mask_BT.dtype == torch.bool
-    assert torch.equal(input_ids_BT, expected_ids)
-    assert torch.equal(attention_mask_BT, expected_mask)
+    uncollated_batch = [{"input_ids": ids1}, {"input_ids": ids2}]
+
+    # manually calculate expected values for assertion
+    # for seq1, `( reaction` starts at token index 5. prompt length = 5
+    # for seq2, `( reaction` starts at token index 11. prompt length = 11
+    expected_prompt_lengths = torch.tensor([5, 11], dtype=torch.long)
+
+    pad_token_id = tokenizer.vocab[tokenizer.pad_token]
+    max_len = ids2.size(0)
+    padded_ids1 = torch.nn.functional.pad(ids1, (0, max_len - ids1.size(0)), value=pad_token_id)
+
+    expected_input_ids = torch.stack([padded_ids1, ids2])
+
+    mask1 = torch.ones_like(ids1, dtype=torch.bool)
+    padded_mask1 = torch.nn.functional.pad(mask1, (0, max_len - ids1.size(0)), value=False)
+    mask2 = torch.ones_like(ids2, dtype=torch.bool)
+    expected_attention_mask = torch.stack([padded_mask1, mask2])
+
+    # 2. Act
+    collated_batch = collate_synthesis_routes(uncollated_batch, pad_token_id=pad_token_id, tokenizer=tokenizer)
+
+    # 3. Assert
+    assert "input_ids" in collated_batch
+    assert "attention_mask" in collated_batch
+    assert "prompt_lengths" in collated_batch
+
+    assert torch.equal(collated_batch["input_ids"], expected_input_ids)
+    assert torch.equal(collated_batch["attention_mask"], expected_attention_mask)
+    assert torch.equal(collated_batch["prompt_lengths"], expected_prompt_lengths)
+
+    # also check shapes and dtypes as a contract
+    assert collated_batch["input_ids"].dtype == torch.long
+    assert collated_batch["attention_mask"].dtype == torch.bool
+    assert collated_batch["prompt_lengths"].dtype == torch.long
+    assert collated_batch["prompt_lengths"].shape == (2,)
 
 
 @pytest.mark.unit

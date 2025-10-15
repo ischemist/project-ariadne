@@ -292,3 +292,53 @@ class TestSExpressionTokenizer:
         # Assert
         assert "<" not in [t for t in tokens if t in ["<", ">", "s", "o", "e", "p", "a", "d"]]
         assert ">" not in [t for t in tokens if t in ["<", ">", "s", "o", "e", "p", "a", "d"]]
+
+    def test_find_prompt_end_index_finds_correct_position(self, sexpr_tokenizer):
+        # 1. Arrange
+        route_str = "<sos> (target CCO) (reaction (mol CCO)) <eos>"
+        token_ids = sexpr_tokenizer.encode(route_str, add_special_tokens=False)
+        # tokens: ['<sos>', '(', 'target', 'C', 'C', 'O', ')', '(', 'reaction', ...]
+        # index:      0      1      2       3    4    5    6    7      8
+        # The prompt ends right before the `(` at index 7. The length is 7.
+        expected_index = 7
+
+        # 2. Act
+        result_index = sexpr_tokenizer.find_prompt_end_index(token_ids)
+
+        # 3. Assert
+        assert result_index == expected_index
+
+    def test_find_prompt_end_index_handles_no_delimiter(self, sexpr_tokenizer):
+        # 1. Arrange
+        route_str = "<sos> (target CCO) (route_length 1) <eos>"
+        token_ids = sexpr_tokenizer.encode(route_str, add_special_tokens=False)
+        # If no delimiter is found, it should return the full length of the token list.
+        expected_index = len(token_ids)
+
+        # 2. Act
+        result_index = sexpr_tokenizer.find_prompt_end_index(token_ids)
+
+        # 3. Assert
+        assert result_index == expected_index
+
+    def test_find_prompt_end_index_handles_delimiter_at_start(self, sexpr_tokenizer):
+        # 1. Arrange
+        route_str = "(reaction (mol CCO))"
+        token_ids = sexpr_tokenizer.encode(route_str, add_special_tokens=False)
+        # The `(` of the reaction is at index 0. The prompt length is 0.
+        expected_index = 0
+
+        # 2. Act
+        result_index = sexpr_tokenizer.find_prompt_end_index(token_ids)
+
+        # 3. Assert
+        assert result_index == expected_index
+
+    def test_find_prompt_end_index_raises_error_if_vocab_not_set(self):
+        # 1. Arrange
+        tokenizer = SExpressionTokenizer()  # No vocab set
+        token_ids = [1, 2, 3]
+
+        # 2. Act & Assert
+        with pytest.raises(TokenizationError, match="vocabulary not set"):
+            tokenizer.find_prompt_end_index(token_ids)

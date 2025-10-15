@@ -67,12 +67,21 @@ def _get_logits_and_labels(
     """private helper to perform a forward pass and prepare labels."""
     input_ids_BL = batch["input_ids"]
     attention_mask_BL = batch["attention_mask"]
+    prompt_lengths_B = batch["prompt_lengths"]
 
     # forward pass
-    logits_BLV, _, aux_outputs = model(input_ids_BL=input_ids_BL[:, :-1], padding_mask_BL=attention_mask_BL[:, :-1])
+    logits_BLV, _, aux_outputs = model(
+        input_ids_BL=input_ids_BL[:, :-1],
+        padding_mask_BL=attention_mask_BL[:, :-1],
+        prompt_lengths_B=prompt_lengths_B,
+    )
 
-    # prepare labels for loss
+    # prepare labels for loss, ignoring both prompt and padding tokens.
     labels_BL = input_ids_BL[:, 1:].clone()
+    # 1. mask out the prompt tokens
+    prompt_mask = torch.arange(labels_BL.shape[1], device=labels_BL.device) < prompt_lengths_B[:, None]
+    labels_BL[prompt_mask] = -100
+    # 2. mask out the padding tokens
     labels_BL[input_ids_BL[:, 1:] == pad_token_id] = -100
 
     return logits_BLV, labels_BL, aux_outputs
@@ -102,15 +111,23 @@ def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) ->
     """performs a single forward and loss calculation."""
     input_ids_BL = batch["input_ids"]
     attention_mask_BL = batch["attention_mask"]
+    prompt_lengths_B = batch["prompt_lengths"]
 
     # forward pass using the attention mask
-    logits_BLV, _, _ = model(input_ids_BL=input_ids_BL[:, :-1], padding_mask_BL=attention_mask_BL[:, :-1])
+    logits_BLV, _, aux_outputs = model(
+        input_ids_BL=input_ids_BL[:, :-1],
+        padding_mask_BL=attention_mask_BL[:, :-1],
+        prompt_lengths_B=prompt_lengths_B,
+    )
 
     # prepare labels for loss calculation
-    labels_BL = input_ids_BL.clone()
-    labels_BL[labels_BL == pad_token_id] = -100  # cross_entropy ignores -100
+    labels_BL = input_ids_BL[:, 1:].clone()
+    if prompt_lengths_B is not None:
+        prompt_mask = torch.arange(labels_BL.shape[1], device=labels_BL.device) < prompt_lengths_B[:, None]
+        labels_BL[prompt_mask] = -100
+    labels_BL[input_ids_BL[:, 1:] == pad_token_id] = -100
 
-    loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL[:, 1:].reshape(-1))
+    loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
     return loss
 
 

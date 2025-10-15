@@ -89,7 +89,28 @@ class Tokenizer(ABC):
         raise NotImplementedError
 
 
-class SExpressionTokenizer(Tokenizer):
+class PromptAwareTokenizer(Tokenizer, ABC):
+    """
+    an extension of the base tokenizer for models that use prefix lm.
+    it adds the capability to locate the boundary between the prompt (prefix)
+    and the sequence to be generated.
+    """
+
+    @abstractmethod
+    def find_prompt_end_index(self, token_ids: list[int]) -> int:
+        """
+        locates the index marking the end of the prompt portion of a token sequence.
+
+        for a sequence `t_1, t_2, ..., t_p, t_p+1, ... t_n` where `t_1..t_p` is
+        the prompt, this method should return `p`.
+
+        returns:
+            the index of the last token of the prompt.
+        """
+        raise NotImplementedError
+
+
+class SExpressionTokenizer(PromptAwareTokenizer):
     """tokenizer for the v2 s-expression format."""
 
     STRUCTURAL_TOKENS: set[str] = {
@@ -107,6 +128,27 @@ class SExpressionTokenizer(Tokenizer):
     sos_token: str = "<sos>"
     eos_token: str = "<eos>"
     pad_token: str = "<pad>"
+    prompt_delimiter: tuple[str, str] = ("(", "reaction")
+
+    def find_prompt_end_index(self, token_ids: list[int]) -> int:
+        """
+        finds the index that marks the end of the prompt.
+        the prompt ends right before the `(reaction ...` part begins.
+        """
+        if self.vocab is None or self.inv_vocab is None:
+            raise TokenizationError("vocabulary not set. call set_vocab() before using this method.")
+
+        try:
+            lparen_id = self.vocab[self.prompt_delimiter[0]]
+            reaction_id = self.vocab[self.prompt_delimiter[1]]
+        except KeyError as e:
+            # if delimiter isn't in vocab, something is very wrong.
+            raise TokenizationError(f"prompt delimiter tokens '{self.prompt_delimiter}' not in vocabulary.") from e
+
+        for i in range(len(token_ids) - 1):
+            if token_ids[i] == lparen_id and token_ids[i + 1] == reaction_id:
+                return i  # the index of the opening parenthesis of the reaction
+        return len(token_ids)  # if not found, the whole thing is a prompt
 
     def tokenize(self, route_str: str) -> list[str]:
         """converts an s-expression string into its constituent tokens."""

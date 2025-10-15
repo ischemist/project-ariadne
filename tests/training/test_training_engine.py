@@ -12,6 +12,7 @@ from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader, Dataset
 
 from directmultistep.data.dataset import BucketSampler, collate_synthesis_routes
+from directmultistep.data.tokenizer import PromptAwareTokenizer
 from directmultistep.model.config import ModelConfig
 from directmultistep.training.config import (
     CheckpointConfig,
@@ -30,19 +31,40 @@ pytestmark = pytest.mark.integration
 # ---- test components ----
 
 
+class MockPromptTokenizer(PromptAwareTokenizer):
+    """a mock tokenizer for testing that can find a hardcoded prompt boundary."""
+
+    def __init__(self, prompt_len: int = 3):
+        super().__init__()
+        self.prompt_len = prompt_len
+
+    def tokenize(self, route_str: str) -> list[str]:
+        return []
+
+    def detokenize(self, tokens: list[str]) -> str:
+        return ""
+
+    def find_prompt_end_index(self, token_ids: list[int]) -> int:
+        # for this toy setup, the prompt is always the first `prompt_len` tokens.
+        # the function should return the length of the prompt.
+        return self.prompt_len
+
+
 class RepeatingPatternToyDataset(Dataset[dict[str, torch.Tensor]]):
     """a dataset that returns sequences of a repeating, learnable pattern."""
 
-    def __init__(self, num_samples: int = 128, max_len: int = 15, vocab_size: int = 10):
+    def __init__(self, num_samples: int = 128, max_len: int = 15, vocab_size: int = 10, prompt_len: int = 3):
         self.num_samples = num_samples
         self.sequences: list[dict[str, torch.Tensor]] = []
         pattern = torch.tensor([5, 6, 7], dtype=torch.long)
+        prompt = torch.arange(prompt_len, dtype=torch.long) + 1  # e.g., [1, 2, 3]
         assert vocab_size > pattern.max()
+        assert vocab_size > prompt.max()
 
         for i in range(num_samples):
             seq_len = (i % max_len) + 1
             full_pattern = pattern.repeat((seq_len + len(pattern) - 1) // len(pattern))
-            self.sequences.append({"input_ids": full_pattern[:seq_len]})
+            self.sequences.append({"input_ids": torch.cat([prompt, full_pattern[:seq_len]])})
 
     def __len__(self) -> int:
         return self.num_samples
@@ -62,6 +84,11 @@ class ToyModel(nn.Module):
     def forward(self, input_ids_BL, **kwargs):
         """mimics the real model's return signature."""
         logits = self.head(self.embedding(input_ids_BL))
+        # the toy model doesn't need to care about the mask or prompt, but this
+        # is where a real model would use them. we accept them via **kwargs to
+        # ensure the signature matches what the training engine provides.
+        _ = kwargs.get("padding_mask_BL")
+        _ = kwargs.get("prompt_lengths_B")
         # return empty values for cache and aux_outputs
         return logits, None, []
 
@@ -98,11 +125,14 @@ def toy_training_components(toy_config):
     torch.manual_seed(42)
     pad_token_id = 99
     structural_token_ids = {88, 89}
-    dataset = RepeatingPatternToyDataset(vocab_size=toy_config.model.vocab_dim, max_len=15)
+    mock_tokenizer = MockPromptTokenizer(prompt_len=3)
+    dataset = RepeatingPatternToyDataset(
+        vocab_size=toy_config.model.vocab_dim, max_len=15, prompt_len=mock_tokenizer.prompt_len
+    )
 
     lengths = [len(seq["input_ids"]) for seq in dataset]
     sampler = BucketSampler(lengths, toy_config.data.bucket_boundaries, toy_config.data.batch_size)
-    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, tokenizer=mock_tokenizer)
 
     # create a train loader and a dict of val loaders
     train_loader = DataLoader(dataset, batch_sampler=sampler, collate_fn=collate_fn)
