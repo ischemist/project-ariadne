@@ -1,0 +1,104 @@
+"""
+Usage:
+    uv run scripts/run-planning.py
+"""
+
+from pathlib import Path
+
+import yaml
+
+from directmultistep.data.prompt import SynthesisSpec
+from directmultistep.model.config import ModelConfig
+from directmultistep.planner import SynthesisPlanner
+from directmultistep.training.utils import find_latest_checkpoint
+
+base_dir = Path(__file__).resolve().parent
+
+
+def main() -> None:
+    """
+    user-facing script to run the synthesis planner on a single target.
+    edit the configuration variables in this function to run a prediction.
+    """
+    # --- configuration ---
+    # path to the top-level directory of your training run.
+    # this dir should contain the config.yaml and a checkpoints/ subdir.
+    TRAINING_RUN_DIR = Path("data/logbooks/6x3-0x0-256/")
+
+    # which checkpoint to use. "latest" finds the highest step number automatically.
+    CHECKPOINT_STEP: str | int = "latest"
+
+    # beam search parameters.
+    BEAM_SIZE = 10
+    MAX_NEW_TOKENS = 1024
+    LENGTH_PENALTY = 0.5
+
+    # define the synthesis problem here.
+    spec = SynthesisSpec(
+        target="O=C(C)Oc1ccccc1C(=O)O",  # aspirin
+        route_length=1,
+        required_sms=["CC(=O)OC(C)=O"],
+    )
+    # --- end configuration ---
+
+    print(f"using training run: {TRAINING_RUN_DIR}")
+
+    # 1. resolve checkpoint path
+    checkpoints_root = TRAINING_RUN_DIR / "training" / "checkpoints"
+    if CHECKPOINT_STEP == "latest":
+        print("resolving latest checkpoint...")
+        checkpoint_path = find_latest_checkpoint(checkpoints_root)
+        if checkpoint_path is None:
+            raise FileNotFoundError(f"no checkpoints found in {checkpoints_root}")
+    else:
+        checkpoint_path = checkpoints_root / f"step_{CHECKPOINT_STEP}"
+        if not checkpoint_path.exists():
+            raise FileNotFoundError(f"checkpoint not found: {checkpoint_path}")
+
+    print(f"using checkpoint: {checkpoint_path.name}")
+
+    # 2. load model configuration
+    config_path = TRAINING_RUN_DIR / "config.yaml"
+    print(f"loading model config from: {config_path}")
+    with open(config_path) as f:
+        train_config_dict = yaml.safe_load(f)
+    model_config = ModelConfig.model_validate(train_config_dict["model"])
+
+    # 3. initialize planner
+    print("initializing synthesis planner...")
+    planner = SynthesisPlanner(checkpoint_path=checkpoint_path, model_config=model_config, device="cpu")
+    print("planner ready.")
+
+    # 4. run prediction
+    print("\n" + "=" * 50)
+    print(f"planning for target: {spec.target}")
+    print(f"with spec:\n{spec.to_generation_prompt()}")
+    print("=" * 50 + "\n")
+
+    # this assumes your planner's `predict` method returns a list of `RouteNode`s
+    # after parsing, validation, and filtering, just like in your eval runner.
+    predicted_routes = planner.predict(
+        target_smiles=spec.target,
+        route_length=spec.route_length,
+        required_sms=spec.required_sms,
+        stock=None,
+        beam_size=BEAM_SIZE,
+        max_new_tokens=MAX_NEW_TOKENS,
+        length_penalty=LENGTH_PENALTY,
+    )
+
+    # 5. display results
+    if not predicted_routes:
+        print("--- no valid routes found. ---")
+    else:
+        print(f"--- found {len(predicted_routes)} valid routes ---")
+        for i, route in enumerate(predicted_routes):
+            # assuming RouteNode has a to_sexpr() method
+            print(f"\n--- rank {i + 1} ---")
+            print(route.to_s_expr())
+
+    print("\n... done.")
+
+
+if __name__ == "__main__":
+    main()
