@@ -13,20 +13,8 @@ from directmultistep.data.dataset import (
     StreamedSequenceDataset,
     collate_synthesis_routes,
 )
-from directmultistep.data.io import load_vocab_config
-from directmultistep.data.tokenizer import SExpressionTokenizer
 
 # --- fixtures for streaming dataset tests ---
-
-# --- fixtures for streaming dataset tests ---
-
-
-@pytest.fixture
-def tokenizer():
-    """provides a configured s-expression tokenizer for tests."""
-    tokenizer = SExpressionTokenizer()
-    tokenizer.set_vocab(load_vocab_config("v2_sexp_dms"))
-    return tokenizer
 
 
 @pytest.fixture

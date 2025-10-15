@@ -48,7 +48,8 @@ class DummyModel(nn.Module):
         past_key_values: list[tuple[Tensor, Tensor]] | None = None,
         use_cache: bool = True,
         # attention_mask is needed for the first call
-        padding_mask_BL: Tensor | None = None,
+        padding_mask_BL: Tensor | None = None,  # unused but part of signature
+        prompt_lengths_B: Tensor | None = None,  # unused but part of signature
     ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None]:
         B, L = input_ids_BL.shape
         # get the number of tokens already in the cache
