@@ -36,8 +36,10 @@ def main() -> None:
     # define the synthesis problem here.
     spec = SynthesisSpec(
         target="O=C(C)Oc1ccccc1C(=O)O",  # aspirin
-        route_length=1,
-        required_sms=["CC(=O)OC(C)=O"],
+        # target="CC(=O)OC",
+        # target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
+        route_length=None,  # 1,
+        required_sms=[],  # ["CC(=O)OC(C)=O"],
     )
     # --- end configuration ---
 

@@ -10,13 +10,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.sexpr import Atom, SExpr
 from directmultistep.data.sexpr import List as SExprList
 from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.exceptions import RouteParsingError
-
+from directmultistep.exceptions import InvalidSmilesError, RouteParsingError
+from directmultistep.types import SmilesStr
 
 @dataclass
 class SynthesisSpec:
@@ -29,7 +30,23 @@ class SynthesisSpec:
 
     target: str
     route_length: int | None = None
-    required_sms: list[str] | None = None
+    required_sms: list[str, SmilesStr] | None = None
+
+    def __post_init__(self) -> None:
+        # canonicalize target and smiles if provided
+        try:
+            self.target = canonicalize_smiles(self.target)
+        except InvalidSmilesError as e:
+            raise ValueError(f"Invalid SMILES string: {self.target}") from e
+        if not self.required_sms:
+            return
+        canon_sm = []
+        for sm in self.required_sms:
+            try:
+                canon_sm.append(canonicalize_smiles(sm))
+            except InvalidSmilesError as e:
+                raise ValueError(f"Invalid SMILES string: {sm}") from e
+        self.required_sms = canon_sm
 
     def _build_prefix(self) -> str:
         """build common metadata prefix."""
@@ -90,7 +107,6 @@ class SynthesisSpec:
             missing_sms = required - route_sms
             if missing_sms:
                 errors.append(f"route missing required SMs: {missing_sms}")
-
         return (len(errors) == 0, errors)
 
 
