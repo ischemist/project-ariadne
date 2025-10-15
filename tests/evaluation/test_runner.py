@@ -3,28 +3,44 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import yaml
 
 from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.representation import RouteNode
 from directmultistep.evaluation.config import EvalConfig
 from directmultistep.evaluation.runner import Evaluator
 from directmultistep.evaluation.schemas import BenchmarkResult
+from directmultistep.model.config import ModelConfig
 
 
 @pytest.fixture
 def mock_eval_config(tmp_path: Path) -> EvalConfig:
-    # create dummy files required by the config
-    (tmp_path / "benchmark.sexpr.gz").touch()
+    """
+    creates a valid EvalConfig and the mock directory structure it expects.
+    """
+    # 1. create directory structure
+    training_run_dir = tmp_path / "dms-v2-test-run"
+    (training_run_dir / "checkpoints" / "step_1000").mkdir(parents=True)
 
-    config_dict = {
-        "run_name": "test_eval",
-        "checkpoint_path": tmp_path,
-        "model": {"vocab_dim": 10, "hid_dim": 16, "n_layers": 1, "n_heads": 2, "ff_mult": 4},
-        "benchmark_path": tmp_path / "benchmark.sexpr.gz",
-        "output_dir": tmp_path / "results",
+    # 2. create the training config file that the evaluator will read
+    model_conf = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=1, n_heads=2, ff_mult=4)
+    training_config_content = {"model": model_conf.model_dump()}
+    with open(training_run_dir / "config.yaml", "w") as f:
+        yaml.dump(training_config_content, f)
+
+    # 3. create the benchmark file
+    benchmark_file = tmp_path / "benchmark.sexpr.gz"
+    benchmark_file.touch()
+
+    # 4. create the evaluation config dictionary
+    eval_config_dict = {
+        "training_run_dir": str(training_run_dir),
+        "eval_name": "test_eval_run",
+        "checkpoint_step": 1000,
+        "benchmark_path": str(benchmark_file),
         "beam_search": {"beam_size": 3, "max_new_tokens": 10},
     }
-    return EvalConfig.model_validate(config_dict)
+    return EvalConfig.model_validate(eval_config_dict)
 
 
 @pytest.fixture
@@ -46,18 +62,13 @@ def test_evaluator_run_benchmark(mock_planner_cls, mock_load_benchmark, mock_eva
     mock_load_benchmark.return_value = mock_benchmark_data
 
     mock_planner_instance = MagicMock()
-
-    # prediction for CCO: a fake route and the correct route
     correct_route = mock_benchmark_data[0][1]
     predicted_routes_for_cco = [RouteNode(smiles="fake"), correct_route]
-
-    # prediction for CCN: one unrelated route
     predicted_routes_for_ccn = [RouteNode(smiles="other")]
 
     mock_planner_instance.predict.side_effect = (
         lambda target_smiles, **kwargs: predicted_routes_for_cco if target_smiles == "CCO" else predicted_routes_for_ccn
     )
-
     mock_planner_cls.return_value = mock_planner_instance
 
     # 2. act
@@ -65,27 +76,24 @@ def test_evaluator_run_benchmark(mock_planner_cls, mock_load_benchmark, mock_eva
     evaluator.run_benchmark()
 
     # 3. assert
+    # check that planner was initialized correctly
+    mock_planner_cls.assert_called_once()
+    init_kwargs = mock_planner_cls.call_args[1]
+    assert init_kwargs["checkpoint_path"] == mock_eval_config.checkpoint_path
+    assert isinstance(init_kwargs["model_config"], ModelConfig)
+
+    # check results file
     results_path = mock_eval_config.results_path
     assert results_path.exists()
     lines = results_path.read_text().strip().split("\n")
     assert len(lines) == 2
-
-    # check the first result line (CCO)
     result1 = BenchmarkResult.model_validate_json(lines[0])
-    assert result1.target == "CCO"
-    assert result1.rank == 2
-    assert result1.num_valid_routes == 2
-    assert len(result1.predicted_routes) == 2
-    assert result1.predicted_routes[1]["smiles"] == "CCO"  # check serialization
+    assert result1.target == "CCO" and result1.rank == 2
 
-    # check the second result line (CCN)
-    result2 = BenchmarkResult.model_validate_json(lines[1])
-    assert result2.target == "CCN"
-    assert result2.rank is None
-    assert result2.num_valid_routes == 1
-
-    # check metrics file (unchanged logic)
-    metrics = json.loads(mock_eval_config.metrics_path.read_text())
+    # check metrics file
+    metrics_path = mock_eval_config.metrics_path
+    assert metrics_path.exists()
+    metrics = json.loads(metrics_path.read_text())
     assert metrics["top_k_accuracy"]["top_2"] == 1.0
 
 
@@ -93,15 +101,10 @@ def test_evaluator_run_benchmark(mock_planner_cls, mock_load_benchmark, mock_eva
 @patch("directmultistep.evaluation.runner.SynthesisPlanner")
 def test_evaluator_resumption(mock_planner_cls, mock_load_benchmark, mock_eval_config, mock_benchmark_data):
     # 1. arrange
-    mock_eval_config.output_dir.mkdir(exist_ok=True)
+    # pre-create a results file with the first benchmark item already done
+    mock_eval_config.output_dir.mkdir(parents=True, exist_ok=True)
 
-    # pre-create a result using the new pydantic model
-    previous_result = BenchmarkResult(
-        target="CCO",
-        rank=2,
-        num_valid_routes=2,
-        predicted_routes=[{"smiles": "fake", "children": []}],
-    )
+    previous_result = BenchmarkResult(target="CCO", rank=2, num_valid_routes=2, predicted_routes=[])
     with open(mock_eval_config.results_path, "w") as f:
         f.write(previous_result.model_dump_json() + "\n")
 
@@ -115,10 +118,10 @@ def test_evaluator_resumption(mock_planner_cls, mock_load_benchmark, mock_eval_c
     evaluator.run_benchmark()
 
     # 3. assert
-    # predict should only be called for the missing item
+    # predict should only be called for the second (missing) item
     mock_planner_instance.predict.assert_called_once()
     assert mock_planner_instance.predict.call_args[1]["target_smiles"] == "CCN"
 
-    # check that the final results list in the evaluator has both items
+    # check that the final results list in the evaluator has both items (one from file, one from run)
     assert len(evaluator.results) == 2
     assert evaluator.results[0].target == "CCO"

@@ -4,7 +4,6 @@ import pytest
 from pydantic import ValidationError
 
 from directmultistep.evaluation.config import BeamSearchConfig, EvalConfig
-from directmultistep.model.config import ModelConfig
 
 
 def test_beam_search_config_valid():
@@ -29,47 +28,77 @@ def test_beam_search_config_invalid():
         BeamSearchConfig.model_validate(bad_config)
 
 
-def test_eval_config_valid(tmp_path: Path):
-    # 1. arrange
-    (tmp_path / "bench.jsonl").touch()  # <--- FIX: create the file
-    (tmp_path / "stock.smi").touch()  # <--- FIX: create the file
-    model_conf = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=2, n_heads=2, ff_mult=4)
+def test_eval_config_valid_with_specific_checkpoint(tmp_path: Path):
+    # 1. arrange: create a realistic mock directory structure
+    training_run_dir = tmp_path / "dms-v2-test-run"
+    checkpoints_dir = training_run_dir / "checkpoints"
+    specific_checkpoint = checkpoints_dir / "step_12345"
+    specific_checkpoint.mkdir(parents=True)
+
+    benchmark_file = tmp_path / "benchmark.sexpr.gz"
+    benchmark_file.touch()
+
+    (training_run_dir / "config.yaml").touch()  # needed for model_config_path property
+
     config_dict = {
-        "run_name": "test_run",
-        "checkpoint_path": str(tmp_path / "ckpt"),
-        "model": model_conf.model_dump(),
-        "benchmark_path": str(tmp_path / "bench.jsonl"),
-        "stock_path": str(tmp_path / "stock.smi"),
-        "output_dir": str(tmp_path / "output"),
-        "beam_search": {"beam_size": 5, "max_new_tokens": 50, "length_penalty": 0.5},
+        "training_run_dir": str(training_run_dir),
+        "eval_name": "test_run_specific_ckpt",
+        "checkpoint_step": 12345,
+        "benchmark_path": str(benchmark_file),
+        "beam_search": {"beam_size": 5, "max_new_tokens": 50},
+    }
+
+    # 2. act
+    config = EvalConfig.model_validate(config_dict)
+
+    # 3. assert: check both direct and derived properties
+    assert config.eval_name == "test_run_specific_ckpt"
+    assert config.output_dir == training_run_dir / "evaluations" / "test_run_specific_ckpt"
+    assert config.results_path == config.output_dir / "results.jsonl"
+    assert config.metrics_path == config.output_dir / "metrics.json"
+    assert config.model_config_path == training_run_dir / "config.yaml"
+    assert config.checkpoint_path == specific_checkpoint
+    assert config.beam_search.length_penalty == 0.5  # check default
+
+
+def test_eval_config_resolves_latest_checkpoint(tmp_path: Path):
+    # 1. arrange
+    training_run_dir = tmp_path / "dms-v2-test-run"
+    checkpoints_dir = training_run_dir / "checkpoints"
+    (checkpoints_dir / "step_100").mkdir(parents=True)
+    latest_checkpoint_dir = checkpoints_dir / "step_200"  # this is the latest
+    latest_checkpoint_dir.mkdir()
+
+    benchmark_file = tmp_path / "benchmark.sexpr.gz"
+    benchmark_file.touch()
+
+    config_dict = {
+        "training_run_dir": str(training_run_dir),
+        "eval_name": "test_run_latest_ckpt",
+        "checkpoint_step": "latest",  # explicitly test this feature
+        "benchmark_path": str(benchmark_file),
+        "beam_search": {"beam_size": 10, "max_new_tokens": 100},
     }
 
     # 2. act
     config = EvalConfig.model_validate(config_dict)
 
     # 3. assert
-    assert config.run_name == "test_run"
-    assert config.results_path == tmp_path / "output/test_run_results.jsonl"
-    assert config.metrics_path == tmp_path / "output/test_run_metrics.json"
-    assert config.beam_search.beam_size == 5
+    assert config.checkpoint_step == "latest"
+    # verify the property correctly found the directory with the highest step number
+    assert config.checkpoint_path == latest_checkpoint_dir
 
 
-def test_eval_config_missing_optional_fields(tmp_path: Path):
+def test_eval_config_fails_on_missing_dir(tmp_path: Path):
     # 1. arrange
-    (tmp_path / "bench.jsonl").touch()
-    model_conf = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=2, n_heads=2, ff_mult=4)
     config_dict = {
-        "run_name": "test_run_no_stock",
-        "checkpoint_path": str(tmp_path / "ckpt"),
-        "model": model_conf.model_dump(),
-        "benchmark_path": str(tmp_path / "bench.jsonl"),
-        "output_dir": str(tmp_path / "output"),
-        "beam_search": {"beam_size": 5, "max_new_tokens": 50},  # penalty is optional
+        "training_run_dir": str(tmp_path / "non_existent_run"),  # this dir doesn't exist
+        "eval_name": "wont_work",
+        "benchmark_path": str(tmp_path / "bench.sexpr.gz"),
+        "beam_search": {"beam_size": 5, "max_new_tokens": 50},
     }
+    (tmp_path / "bench.sexpr.gz").touch()
 
-    # 2. act
-    config = EvalConfig.model_validate(config_dict)
-
-    # 3. assert
-    assert config.stock_path is None
-    assert config.beam_search.length_penalty == 0.5  # default value
+    # 2. act & 3. assert
+    with pytest.raises(ValidationError, match="training_run_dir does not exist"):
+        EvalConfig.model_validate(config_dict)
