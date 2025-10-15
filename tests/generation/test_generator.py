@@ -18,7 +18,7 @@ class TestGenerator:
         max_new_tokens = 3
 
         # act
-        outputs, scores = generator.generate(
+        outputs_BsL, scores_Bs = generator.generate(
             input_ids_BL=prompt_ids_BL,
             beam_size=1,
             max_new_tokens=max_new_tokens,
@@ -31,10 +31,10 @@ class TestGenerator:
         # dummy model generates tokens 5, 7, 8 because cache_len is 0, then 2, then 3
         expected_sequence_BL = torch.tensor([[10, 11, 5, 7, 8]], dtype=torch.long)
 
-        assert len(outputs) == 1
-        assert len(outputs[0]) == 1
-        assert torch.equal(outputs[0][0], expected_sequence_BL[0])
-        assert scores.shape == (1, 1)
+        assert len(outputs_BsL) == 1
+        assert len(outputs_BsL[0]) == 1
+        assert torch.equal(outputs_BsL[0][0], expected_sequence_BL[0])
+        assert scores_Bs.shape == (1, 1)
 
     def test_beam_search_causes_beam_swap(self, generator: Generator):
         """
@@ -84,7 +84,7 @@ class TestGenerator:
         prompt_ids_BL = torch.tensor([[10, 11]], dtype=torch.long)
 
         # act
-        outputs, scores = generator.generate(
+        outputs_BsL, scores_Bs = generator.generate(
             input_ids_BL=prompt_ids_BL,
             beam_size=2,
             max_new_tokens=2,
@@ -96,11 +96,11 @@ class TestGenerator:
         # assert
         # The winning sequence should be [10, 11, 8, 9]
         # The other sequence should be   [10, 11, 5, 6]
-        expected_top_sequence = torch.tensor([10, 11, 8, 9], dtype=torch.long)
-        expected_second_sequence = torch.tensor([10, 11, 5, 6], dtype=torch.long)
+        expected_top_sequence_1L = torch.tensor([10, 11, 8, 9], dtype=torch.long)
+        expected_second_sequence_1L = torch.tensor([10, 11, 5, 6], dtype=torch.long)
 
-        assert torch.equal(outputs[0][0], expected_top_sequence)
-        assert torch.equal(outputs[0][1], expected_second_sequence)
+        assert torch.equal(outputs_BsL[0][0], expected_top_sequence_1L)
+        assert torch.equal(outputs_BsL[0][1], expected_second_sequence_1L)
 
     def test_generator_handles_asynchronous_batch_completion(self, generator: Generator):
         """
@@ -137,12 +137,12 @@ class TestGenerator:
             dummy_cache = torch.ones((batch_size, 2, new_cache_len, 4), device=device)
             return logits, [(dummy_cache, dummy_cache)]
 
-        generator.model.forward = async_forward
-        prompt_ids = torch.tensor([[10], [20]], dtype=torch.long)  # B=2, P=1
+        generator.model.forward = async_forward # type: ignore
+        prompt_ids_BL = torch.tensor([[10], [20]], dtype=torch.long)  # B=2, L=1
 
         # act
-        outputs, scores = generator.generate(
-            input_ids_BL=prompt_ids,
+        outputs_BsL, scores_Bs = generator.generate(
+            input_ids_BL=prompt_ids_BL,
             beam_size=1,  # greedy search simplifies the assertion
             max_new_tokens=max_new_tokens,
             eos_token_id=eos_token_id,
@@ -162,8 +162,8 @@ class TestGenerator:
         # token 4: cache_len=3 -> next=8
         expected_seq_1 = torch.tensor([20, 5, 6, 7, 8], dtype=torch.long)
 
-        assert len(outputs) == B
-        assert len(outputs[0]) == 1 and len(outputs[1]) == 1
+        assert len(outputs_BsL) == B
+        assert len(outputs_BsL[0]) == 1 and len(outputs_BsL[1]) == 1
 
-        assert torch.equal(outputs[0][0], expected_seq_0)
-        assert torch.equal(outputs[1][0], expected_seq_1)
+        assert torch.equal(outputs_BsL[0][0], expected_seq_0)
+        assert torch.equal(outputs_BsL[1][0], expected_seq_1)
