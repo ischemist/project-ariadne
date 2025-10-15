@@ -2,6 +2,7 @@ import gzip
 from pathlib import Path
 
 import torch
+from safetensors.torch import load_file as load_safetensors
 
 from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_generation
 from directmultistep.data.representation import RouteNode
@@ -32,11 +33,12 @@ def load_model_for_inference(
     """instantiates a model and loads weights from an accelerate checkpoint file."""
     model = create_model(config)
 
-    model_file = checkpoint_path / "pytorch_model.bin"
+    model_file = checkpoint_path / "model.safetensors"
     if not model_file.exists():
         raise FileNotFoundError(f"model weights not found at {model_file}. ensure checkpoint is valid.")
 
-    state_dict = torch.load(model_file, map_location="cpu")
+    state_dict = load_safetensors(model_file, device="cpu")
+    # state_dict = torch.load(model_file, map_location="cpu", weights_only=False)
 
     unwrapped_state_dict = {}
     for key, value in state_dict.items():

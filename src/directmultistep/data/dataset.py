@@ -20,7 +20,8 @@ from torch.utils.data import Dataset, IterableDataset, Sampler
 from tqdm import tqdm
 
 from directmultistep.data.tokenizer import Tokenizer
-from directmultistep.types import Tensor
+
+type Tensor = torch.Tensor
 
 
 def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) -> dict[str, Tensor]:

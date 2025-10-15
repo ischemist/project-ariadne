@@ -189,10 +189,10 @@ def create_spec_variations(route: RouteNode) -> list[SynthesisSpec]:
     sm_smiles = route.get_deepest_leaf()
     length = route.route_length
     return [
-        SynthesisSpec(target=target),
-        SynthesisSpec(target=target, route_length=length),
-        SynthesisSpec(target=target, required_sms=[sm_smiles]),
-        SynthesisSpec(target=target, route_length=length, required_sms=[sm_smiles]),
+        SynthesisSpec._from_canon_str(target=target),
+        SynthesisSpec._from_canon_str(target=target, route_length=length),
+        SynthesisSpec._from_canon_str(target=target, required_sms=[sm_smiles]),
+        SynthesisSpec._from_canon_str(target=target, route_length=length, required_sms=[sm_smiles]),
     ]
 
 

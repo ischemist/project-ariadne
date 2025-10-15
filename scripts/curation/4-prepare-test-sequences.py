@@ -21,7 +21,11 @@ def main() -> None:
 
     test_files = [
         ("n1-routes-canon.sexpr.gz", "n1"),
+        ("n1-50-routes-canon.sexpr.gz", "n1-50"),
+        ("n1-500-routes-canon.sexpr.gz", "n1-500"),
         ("n5-routes-canon.sexpr.gz", "n5"),
+        ("n5-50-routes-canon.sexpr.gz", "n5-50"),
+        ("n5-500-routes-canon.sexpr.gz", "n5-500"),
     ]
 
     for filename, prefix in test_files:

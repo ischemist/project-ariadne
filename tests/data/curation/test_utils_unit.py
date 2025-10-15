@@ -237,7 +237,7 @@ class TestPreGenerateTrainingSequences:
     def test_generates_correct_sequences_and_manifest(self, tmp_path: Path, monkeypatch):
         # 1. arrange
         monkeypatch.setattr("directmultistep.data.curation.utils.build_training_sequence", lambda r, s: "sequence")
-        routes = [MockRouteNode("A"), MockRouteNode("B")]
+        routes = [MockRouteNode("CCO"), MockRouteNode("c1ccccc1")]
         # the .sexpr.gz suffix is important for the manifest logic
         output_path = tmp_path / "sequences.sexpr.gz"
 

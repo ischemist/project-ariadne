@@ -156,6 +156,12 @@ class Decoder(nn.Module):
         self.final_ln = nn.LayerNorm(hid_dim)
         self.lm_head = nn.Linear(hid_dim, vocab_dim, bias=False)
 
+    @property
+    def device(self) -> torch.device:
+        """returns the device the model's parameters are on."""
+        # this is a robust way to get the device, assuming the model has parameters.
+        return next(self.parameters()).device
+
     def forward(
         self,
         input_ids_BL: Tensor,

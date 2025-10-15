@@ -31,7 +31,7 @@ def test_beam_search_config_invalid():
 def test_eval_config_valid_with_specific_checkpoint(tmp_path: Path):
     # 1. arrange: create a realistic mock directory structure
     training_run_dir = tmp_path / "dms-v2-test-run"
-    checkpoints_dir = training_run_dir / "checkpoints"
+    checkpoints_dir = training_run_dir / "training" / "checkpoints"
     specific_checkpoint = checkpoints_dir / "step_12345"
     specific_checkpoint.mkdir(parents=True)
 
@@ -64,7 +64,7 @@ def test_eval_config_valid_with_specific_checkpoint(tmp_path: Path):
 def test_eval_config_resolves_latest_checkpoint(tmp_path: Path):
     # 1. arrange
     training_run_dir = tmp_path / "dms-v2-test-run"
-    checkpoints_dir = training_run_dir / "checkpoints"
+    checkpoints_dir = training_run_dir / "training" / "checkpoints"
     (checkpoints_dir / "step_100").mkdir(parents=True)
     latest_checkpoint_dir = checkpoints_dir / "step_200"  # this is the latest
     latest_checkpoint_dir.mkdir()

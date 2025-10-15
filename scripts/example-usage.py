@@ -66,7 +66,7 @@ def demonstrate_spec_creation(route: RouteNode) -> SynthesisSpec:
     print(f"  Route length: {spec.route_length}")
     print(f"  Required SMs: {spec.required_sms}")
 
-    custom_spec = SynthesisSpec(target=route.smiles, route_length=route.route_length, required_sms=None)
+    custom_spec = SynthesisSpec.from_str(target=route.smiles, route_length=route.route_length, required_sms=None)
 
     print("\nCustom specification (no SM constraints):")
     print(f"  Target: {custom_spec.target}")
@@ -135,26 +135,27 @@ def demonstrate_validation() -> None:
     print("Demonstrating Constraint Validation")
     print(f"{'-' * 70}")
 
-    route = RouteNode(smiles="CCO", children=(RouteNode(smiles="CC"), RouteNode(smiles="O")))
+    sexpr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    route = RouteNode.from_s_expr(sexpr)
 
     print(f"\nRoute: {route.smiles}")
     print(f"  Uses SMs: {route.starting_materials}")
 
-    spec_valid = SynthesisSpec(target="CCO", required_sms=["CC", "O"])
+    spec_valid = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "O"])
 
     print("\nValidation against spec (required_sms=['CC', 'O']):")
     is_valid, errors = spec_valid.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors if errors else 'None'}")
 
-    spec_invalid = SynthesisSpec(target="CCO", required_sms=["CC", "CO"])
+    spec_invalid = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "CO"])
 
     print("\nValidation against spec (required_sms=['CC', 'CO']):")
     is_valid, errors = spec_invalid.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors}")
 
-    spec_wrong_length = SynthesisSpec(target="CCO", route_length=2, required_sms=["CC", "O"])
+    spec_wrong_length = SynthesisSpec.from_str(target="CCO", route_length=2, required_sms=["CC", "O"])
 
     print("\nValidation against spec (route_length=2):")
     is_valid, errors = spec_wrong_length.validate_route(route)

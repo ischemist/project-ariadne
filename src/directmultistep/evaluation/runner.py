@@ -19,7 +19,7 @@ class Evaluator:
     support for resumption.
     """
 
-    def __init__(self, config: EvalConfig) -> None:
+    def __init__(self, config: EvalConfig, device: str = "cpu") -> None:
         self.config = config
         self.config.output_dir.mkdir(parents=True, exist_ok=True)
         # load model config from the training run directory
@@ -31,6 +31,7 @@ class Evaluator:
         self.planner = SynthesisPlanner(
             checkpoint_path=config.checkpoint_path,
             model_config=model_config,
+            device=device,
         )
         self.stock = load_stock(config.stock_path) if config.stock_path else None
         self.results: list[BenchmarkResult] = []
@@ -66,9 +67,7 @@ class Evaluator:
 
         for spec, ground_truth in tqdm(tasks, desc=f"evaluating '{self.config.eval_name}'"):
             predicted_routes = self.planner.predict(
-                target_smiles=spec.target,
-                route_length=spec.route_length,
-                required_sms=spec.required_sms,
+                specification=spec,
                 stock=self.stock,
                 beam_size=self.config.beam_search.beam_size,
                 max_new_tokens=self.config.beam_search.max_new_tokens,

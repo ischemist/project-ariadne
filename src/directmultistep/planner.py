@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import cast
 
 import torch
 
@@ -11,6 +10,7 @@ from directmultistep.evaluation.postprocessing import filter_and_deduplicate_bea
 from directmultistep.evaluation.utils import load_model_for_inference
 from directmultistep.generation.generator import Generator
 from directmultistep.model.config import ModelConfig
+from directmultistep.types import SmilesStr
 
 
 class SynthesisPlanner:
@@ -51,10 +51,8 @@ class SynthesisPlanner:
     @torch.no_grad()
     def predict(
         self,
-        target_smiles: str,
-        route_length: int | None = None,
-        required_sms: list[str] | None = None,
-        stock: set[str] | None = None,
+        specification: SynthesisSpec,
+        stock: set[SmilesStr] | None = None,
         beam_size: int = 10,
         max_new_tokens: int = 512,
         length_penalty: float = 0.5,
@@ -66,43 +64,39 @@ class SynthesisPlanner:
         an empty list is returned if no valid routes are found.
         """
         # 1. create the synthesis spec and prompt
-        spec = SynthesisSpec(
-            target=target_smiles,
-            route_length=route_length,
-            required_sms=required_sms,
-        )
-        prompt_str = spec.to_generation_prompt()
+        prompt_str = specification.to_generation_prompt()
         encoded_ids = self.tokenizer.encode(prompt_str, add_special_tokens=False)
         prompt_ids = torch.tensor(
             encoded_ids,
             dtype=torch.long,
-            device=cast(torch.device, self.model.device),
+            device=self.model.device,
         ).unsqueeze(0)  # add batch dimension
 
         # 2. generate sequences with the model
-        raw_sequences_tensors, _ = self.generator.generate(
-            input_ids=prompt_ids,
+        raw_sequences_tensors_BsL, _ = self.generator.generate(
+            input_ids_BL=prompt_ids,
             beam_size=beam_size,
             max_new_tokens=max_new_tokens,
             eos_token_id=self.eos_token_id,
             pad_token_id=self.pad_token_id,
             length_penalty=length_penalty,
+            use_tqdm=True,
         )
 
         # the generator returns a list per batch item. we have one item.
-        generated_batch_item = raw_sequences_tensors[0]
+        generated_batch_item_sL = raw_sequences_tensors_BsL[0]
 
         # 3. decode and post-process
         # we need to reconstruct the full sequence string for the parser
         decoded_routes: list[str] = []
-        for seq_tensor in generated_batch_item:
+        for seq_tensor_L in generated_batch_item_sL:
             # seq_tensor includes the prompt. we decode the whole thing.
-            full_sequence_str = self.tokenizer.decode(seq_tensor.tolist(), strip_special_tokens=True)
+            full_sequence_str = self.tokenizer.decode(seq_tensor_L.tolist(), strip_special_tokens=True)
             decoded_routes.append(full_sequence_str)
 
         valid_routes = filter_and_deduplicate_beam(
             generations=decoded_routes,
-            spec=spec,
+            spec=specification,
             stock=stock,
         )
 
