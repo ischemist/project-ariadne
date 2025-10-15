@@ -26,6 +26,7 @@ U: total number of unrolled tokens (B * T).
 s: beam size (number of beams)
 C: total number of candidates per batch item (s * s)
 J: joint candidate pool size (J = C + s, or s*s + s)
+N: total number of sequences in a flattened batch (N = B * s)
 L_prompt: length of the initial prompt/context
 L_gen: length of the generated sequence part
 L_full: full sequence length (L_prompt + L_gen)

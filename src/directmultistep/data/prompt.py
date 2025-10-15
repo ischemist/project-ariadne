@@ -17,7 +17,7 @@ from directmultistep.data.sexpr import List as SExprList
 from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import InvalidSmilesError, RouteParsingError
-from directmultistep.types import SmilesStr
+
 
 @dataclass
 class SynthesisSpec:
@@ -30,7 +30,7 @@ class SynthesisSpec:
 
     target: str
     route_length: int | None = None
-    required_sms: list[str, SmilesStr] | None = None
+    required_sms: list[str] | None = None
 
     def __post_init__(self) -> None:
         # canonicalize target and smiles if provided

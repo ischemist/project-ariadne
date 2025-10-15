@@ -14,12 +14,12 @@ class TestGenerator:
         cache handling, and stopping criteria are working correctly.
         """
         # arrange
-        prompt_ids = torch.tensor([[10, 11]], dtype=torch.long)  # B=1, P=2
+        prompt_ids_BL = torch.tensor([[10, 11]], dtype=torch.long)  # B=1, L=2
         max_new_tokens = 3
 
         # act
         outputs, scores = generator.generate(
-            input_ids_BL=prompt_ids,
+            input_ids_BL=prompt_ids_BL,
             beam_size=1,
             max_new_tokens=max_new_tokens,
             eos_token_id=99,
@@ -29,11 +29,11 @@ class TestGenerator:
 
         # assert
         # dummy model generates tokens 5, 7, 8 because cache_len is 0, then 2, then 3
-        expected_sequence = torch.tensor([[10, 11, 5, 7, 8]], dtype=torch.long)
+        expected_sequence_BL = torch.tensor([[10, 11, 5, 7, 8]], dtype=torch.long)
 
         assert len(outputs) == 1
         assert len(outputs[0]) == 1
-        assert torch.equal(outputs[0][0], expected_sequence[0])
+        assert torch.equal(outputs[0][0], expected_sequence_BL[0])
         assert scores.shape == (1, 1)
 
     def test_beam_search_causes_beam_swap(self, generator: Generator):
@@ -80,12 +80,12 @@ class TestGenerator:
             dummy_cache = torch.ones((B, 2, new_cache_len, 4), device=device)
             return logits, [(dummy_cache, dummy_cache), (dummy_cache, dummy_cache)]
 
-        generator.model.forward = biased_forward
-        prompt_ids = torch.tensor([[10, 11]], dtype=torch.long)
+        generator.model.forward = biased_forward # type: ignore
+        prompt_ids_BL = torch.tensor([[10, 11]], dtype=torch.long)
 
         # act
         outputs, scores = generator.generate(
-            input_ids_BL=prompt_ids,
+            input_ids_BL=prompt_ids_BL,
             beam_size=2,
             max_new_tokens=2,
             eos_token_id=99,
