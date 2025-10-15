@@ -2,8 +2,6 @@ from pathlib import Path
 from typing import cast
 
 import torch
-import yaml
-from pydantic import ValidationError
 
 from directmultistep.data.io import load_vocab_config
 from directmultistep.data.prompt import SynthesisSpec
@@ -11,7 +9,6 @@ from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.evaluation.postprocessing import filter_and_deduplicate_beam
 from directmultistep.evaluation.utils import load_model_for_inference
-from directmultistep.exceptions import ConfigurationError
 from directmultistep.generation.generator import Generator
 from directmultistep.model.config import ModelConfig
 
@@ -25,7 +22,7 @@ class SynthesisPlanner:
     def __init__(
         self,
         checkpoint_path: Path,
-        model_config_path: Path,
+        model_config: ModelConfig,
         vocab_version: str = "v2_sexp_dms",
         device: str | torch.device = "cuda",
     ):
@@ -38,15 +35,7 @@ class SynthesisPlanner:
             vocab_version: the vocabulary version to use (e.g., 'v2_sexp_dms').
             device: the device to run inference on ('cuda' or 'cpu').
         """
-        # 1. load model config
-        try:
-            with open(model_config_path) as f:
-                config_dict = yaml.safe_load(f)
-            model_config = ModelConfig.model_validate(config_dict)
-        except (FileNotFoundError, yaml.YAMLError, ValidationError) as e:
-            raise ConfigurationError(f"failed to load or validate model config at {model_config_path}") from e
-
-        # 2. load model and tokenizer
+        # 1. load model and tokenizer
         self.model = load_model_for_inference(model_config, checkpoint_path, device=device)
         self.tokenizer = SExpressionTokenizer()
         vocab_config = load_vocab_config(vocab_version)

@@ -1,0 +1,54 @@
+import argparse
+import sys
+from pathlib import Path
+
+import yaml
+from pydantic import ValidationError
+
+from directmultistep.evaluation.config import EvalConfig
+from directmultistep.evaluation.runner import Evaluator
+from directmultistep.logging import logger
+
+
+def main() -> None:
+    """
+    main entry point for the benchmark evaluation script.
+    """
+    parser = argparse.ArgumentParser(description="run the benchmark evaluation pipeline from a config file.")
+    parser.add_argument("config_path", type=Path, help="path to the evaluation config yaml file.")
+    args = parser.parse_args()
+    config_path: Path = args.config_path
+
+    logger.info(f"loading evaluation config from: {config_path}")
+    if not config_path.exists():
+        logger.error(f"config file not found: {config_path}")
+        sys.exit(1)
+
+    try:
+        with open(config_path) as f:
+            config_dict = yaml.safe_load(f)
+
+        config = EvalConfig.model_validate(config_dict)
+        logger.info(f"successfully validated config for run: '{config.eval_name}'")
+        logger.info(f"evaluating training run: {config.training_run_dir}")
+        logger.info(f"using checkpoint: {config.checkpoint_path.name}")
+        logger.info(f"saving results to: {config.output_dir}")
+
+        evaluator = Evaluator(config)
+        evaluator.run_benchmark()
+
+        logger.info("benchmark run finished successfully.")
+
+    except (ValidationError, yaml.YAMLError) as e:
+        logger.error(f"error parsing or validating config file:\n{e}")
+        sys.exit(1)
+    except FileNotFoundError as e:
+        logger.error(f"a required file was not found: {e}")
+        sys.exit(1)
+    except Exception as e:
+        logger.error(f"an unexpected error occurred during the evaluation run: {e}", exc_info=True)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

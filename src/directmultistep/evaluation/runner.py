@@ -1,5 +1,6 @@
 import json
 
+import yaml
 from tqdm import tqdm
 
 from directmultistep.data.io import load_stock
@@ -7,6 +8,7 @@ from directmultistep.evaluation import metrics
 from directmultistep.evaluation.config import EvalConfig
 from directmultistep.evaluation.schemas import BenchmarkResult
 from directmultistep.evaluation.utils import load_benchmark
+from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
 
 
@@ -19,9 +21,16 @@ class Evaluator:
 
     def __init__(self, config: EvalConfig) -> None:
         self.config = config
+        self.config.output_dir.mkdir(parents=True, exist_ok=True)
+        # load model config from the training run directory
+        with open(config.model_config_path) as f:
+            train_config_dict = yaml.safe_load(f)
+        # assuming the training config has a 'model' key
+        model_config = ModelConfig.model_validate(train_config_dict["model"])
+
         self.planner = SynthesisPlanner(
             checkpoint_path=config.checkpoint_path,
-            model_config_path=config.output_dir.parent / f"{config.run_name}.yaml",
+            model_config=model_config,
         )
         self.stock = load_stock(config.stock_path) if config.stock_path else None
         self.results: list[BenchmarkResult] = []
@@ -55,7 +64,7 @@ class Evaluator:
 
         tasks = [item for item in benchmark_data if item[0].target not in processed_targets]
 
-        for spec, ground_truth in tqdm(tasks, desc=f"evaluating '{self.config.run_name}'"):
+        for spec, ground_truth in tqdm(tasks, desc=f"evaluating '{self.config.eval_name}'"):
             predicted_routes = self.planner.predict(
                 target_smiles=spec.target,
                 route_length=spec.route_length,

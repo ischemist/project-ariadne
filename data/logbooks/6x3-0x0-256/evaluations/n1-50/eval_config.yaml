@@ -1,0 +1,20 @@
+# path to the root of the training run being evaluated.
+# can be relative. '..' points to 'dms-v2-final-run'
+training_run_dir: "data/logbooks/6x3-0x0-256"
+
+# unique name for this evaluation. used to create the output folder.
+eval_name: "eval_on_uspto-50k"
+
+# which checkpoint to use from the training run.
+checkpoint_step: 200000 # or "latest"
+
+# path to the benchmark file.
+benchmark_path: "data/processed/evaluation/uspto-50k/test-target-only.sexpr.gz"
+
+# (optional) path to a stock file.
+stock_path: null
+
+beam_search:
+  beam_size: 50
+  max_new_tokens: 1200
+  length_penalty: 0.5
