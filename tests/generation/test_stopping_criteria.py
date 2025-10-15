@@ -13,20 +13,20 @@ class TestMaxLengthCriteria:
         # arrange
         pad_token_id = 0
         criteria = MaxLengthCriteria(max_length=10, pad_token_id=pad_token_id)
-        # B=2, S=2, L=12
+        # B=2, s=2, L=12
         # lengths: [[5, 10], [12, 9]]
         seq1 = torch.tensor([0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5])
         seq2 = torch.tensor([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         seq3 = torch.tensor([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
         seq4 = torch.tensor([0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-        input_ids = torch.stack([seq1, seq2, seq3, seq4]).view(2, 2, -1)
+        input_ids_BsL = torch.stack([seq1, seq2, seq3, seq4]).view(2, 2, -1)
 
         # act
-        result = criteria(input_ids, None)
+        result_Bs = criteria(input_ids_BsL, None)
 
         # assert
-        expected = torch.tensor([[False, True], [True, False]])
-        assert torch.equal(result, expected)
+        expected_Bs = torch.tensor([[False, True], [True, False]])
+        assert torch.equal(result_Bs, expected_Bs)
 
 
 @pytest.mark.unit
@@ -39,22 +39,22 @@ class TestStoppingCriteriaList:
         # arrange
         pad_token_id = 0
         criteria_list = StoppingCriteriaList([MaxLengthCriteria(max_length=10, pad_token_id=pad_token_id)])
-        # B=2, S=2, L=12
+        # B=2, s=2, L=12
         # lengths: [[5, 10], [12, 9]]
         seq1 = torch.tensor([0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5])
         seq2 = torch.tensor([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         seq3 = torch.tensor([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
         seq4 = torch.tensor([0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-        input_ids = torch.stack([seq1, seq2, seq3, seq4]).view(2, 2, -1)
+        input_ids_BsL = torch.stack([seq1, seq2, seq3, seq4]).view(2, 2, -1)
         expected_done = torch.tensor([[False, True], [True, False]])
 
         # act
-        is_fully_done = criteria_list(input_ids, None)
+        is_fully_done_Bs = criteria_list(input_ids_BsL, None)
 
         # assert
-        assert not is_fully_done
-        assert criteria_list.done is not None
-        assert torch.equal(criteria_list.done, expected_done)
+        assert not is_fully_done_Bs
+        assert criteria_list.done_Bs is not None
+        assert torch.equal(criteria_list.done_Bs, expected_done)
 
     def test_state_is_updated_incrementally(self):
         """
@@ -65,14 +65,18 @@ class TestStoppingCriteriaList:
         criteria_list = StoppingCriteriaList([MaxLengthCriteria(max_length=5, pad_token_id=pad_token_id)])
 
         # act 1: one beam is length 5 (done), the other is length 4 (not done)
-        input_ids_1 = torch.tensor([[[1, 2, 3, 4, 5, 0], [1, 2, 3, 4, 0, 0]]], dtype=torch.long)  # true lengths: [5, 4]
-        _ = criteria_list(input_ids_1, None)
-        done_after_call_1 = criteria_list.done.clone()
+        input_ids_BsL = torch.tensor(
+            [[[1, 2, 3, 4, 5, 0], [1, 2, 3, 4, 0, 0]]], dtype=torch.long
+        )  # true lengths: [5, 4]
+        _ = criteria_list(input_ids_BsL, None)
+        assert criteria_list.done_Bs is not None
+        done_after_call_1 = criteria_list.done_Bs.clone()
 
         # act 2: the previously not-done beam is now length 6 (done)
         input_ids_2 = torch.tensor([[[1, 2, 3, 4, 5, 0], [1, 2, 3, 4, 5, 6]]], dtype=torch.long)  # true lengths: [5, 6]
         _ = criteria_list(input_ids_2, None)
-        done_after_call_2 = criteria_list.done.clone()
+        assert criteria_list.done_Bs is not None
+        done_after_call_2 = criteria_list.done_Bs.clone()
 
         # assert
         assert torch.equal(done_after_call_1, torch.tensor([[True, False]]))

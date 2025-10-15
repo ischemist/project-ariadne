@@ -121,7 +121,7 @@ class Generator:
                 sequences.reshape(B * S, -1)[:, L:],  # pass only generated part
                 next_logits.view(B, S, -1),
                 sequence_lengths,
-                is_done_override=stopping_criteria.done,
+                is_done_override=stopping_criteria.done_Bs,
             )
 
             next_beam_tokens = process_outputs["next_beam_tokens"]
