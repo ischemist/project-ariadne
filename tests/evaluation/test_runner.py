@@ -67,7 +67,9 @@ def test_evaluator_run_benchmark(mock_planner_cls, mock_load_benchmark, mock_eva
     predicted_routes_for_ccn = [RouteNode(smiles="other")]
 
     mock_planner_instance.predict.side_effect = (
-        lambda target_smiles, **kwargs: predicted_routes_for_cco if target_smiles == "CCO" else predicted_routes_for_ccn
+        lambda specification, **kwargs: predicted_routes_for_cco
+        if specification.target == "CCO"
+        else predicted_routes_for_ccn
     )
     mock_planner_cls.return_value = mock_planner_instance
 
@@ -120,7 +122,7 @@ def test_evaluator_resumption(mock_planner_cls, mock_load_benchmark, mock_eval_c
     # 3. assert
     # predict should only be called for the second (missing) item
     mock_planner_instance.predict.assert_called_once()
-    assert mock_planner_instance.predict.call_args[1]["target_smiles"] == "CCN"
+    assert mock_planner_instance.predict.call_args[1]["specification"].target == "CCN"
 
     # check that the final results list in the evaluator has both items (one from file, one from run)
     assert len(evaluator.results) == 2

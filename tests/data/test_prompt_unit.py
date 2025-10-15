@@ -16,9 +16,43 @@ from directmultistep.exceptions import InvalidSmilesError, RouteParsingError
 
 
 @pytest.mark.unit
+def test_synthesis_spec_from_strings_canonicalizes_smiles():
+    # 1. Arrange
+    non_canonical_target = "OCC"
+    non_canonical_reqs = ["C(C)C", "[Na+].[Cl-]"]
+
+    # 2. Act
+    spec = SynthesisSpec.from_str(target=non_canonical_target, required_sms=non_canonical_reqs)
+
+    # 3. Assert
+    assert spec.target == "CCO"
+    assert spec.required_sms == ["CCC", "[Cl-].[Na+]"]
+
+
+@pytest.mark.unit
+def test_synthesis_spec_from_strings_raises_on_invalid_target():
+    # 1. Arrange
+    invalid_smiles = "this is not a smiles"
+
+    # 2. Act & Assert
+    with pytest.raises(InvalidSmilesError, match=f"Invalid SMILES string: {invalid_smiles}"):
+        SynthesisSpec.from_str(target=invalid_smiles)
+
+
+@pytest.mark.unit
+def test_synthesis_spec_from_strings_raises_on_invalid_required_smiles():
+    # 1. Arrange
+    invalid_smiles = "also not a smiles"
+
+    # 2. Act & Assert
+    with pytest.raises(InvalidSmilesError, match=f"Invalid SMILES string: {invalid_smiles}"):
+        SynthesisSpec.from_str(target="CCO", required_sms=["CCC", invalid_smiles])
+
+
+@pytest.mark.unit
 def test_synthesis_spec_to_generation_prompt_basic():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO")
+    spec = SynthesisSpec.from_str(target="CCO")
 
     # 2. Act
     result = spec.to_generation_prompt()
@@ -31,7 +65,7 @@ def test_synthesis_spec_to_generation_prompt_basic():
 @pytest.mark.unit
 def test_synthesis_spec_to_generation_prompt_with_route_length():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", route_length=2)
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2)
 
     # 2. Act
     result = spec.to_generation_prompt()
@@ -44,7 +78,7 @@ def test_synthesis_spec_to_generation_prompt_with_route_length():
 @pytest.mark.unit
 def test_synthesis_spec_to_generation_prompt_with_required_sms():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", required_sms=["CC", "O"])
+    spec = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "O"])
 
     # 2. Act
     result = spec.to_generation_prompt()
@@ -57,7 +91,7 @@ def test_synthesis_spec_to_generation_prompt_with_required_sms():
 @pytest.mark.unit
 def test_synthesis_spec_to_generation_prompt_full():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", route_length=2, required_sms=["CC", "O"])
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2, required_sms=["CC", "O"])
 
     # 2. Act
     result = spec.to_generation_prompt()
@@ -70,7 +104,7 @@ def test_synthesis_spec_to_generation_prompt_full():
 @pytest.mark.unit
 def test_synthesis_spec_to_training_prefix_basic():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO")
+    spec = SynthesisSpec.from_str(target="CCO")
 
     # 2. Act
     result = spec.to_training_prefix()
@@ -83,7 +117,7 @@ def test_synthesis_spec_to_training_prefix_basic():
 @pytest.mark.unit
 def test_synthesis_spec_to_training_prefix_with_route_length():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", route_length=2)
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2)
 
     # 2. Act
     result = spec.to_training_prefix()
@@ -96,7 +130,7 @@ def test_synthesis_spec_to_training_prefix_with_route_length():
 @pytest.mark.unit
 def test_synthesis_spec_to_training_prefix_with_required_sms():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", required_sms=["CC", "O"])
+    spec = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "O"])
 
     # 2. Act
     result = spec.to_training_prefix()
@@ -109,7 +143,7 @@ def test_synthesis_spec_to_training_prefix_with_required_sms():
 @pytest.mark.unit
 def test_synthesis_spec_to_training_prefix_full():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", route_length=2, required_sms=["CC", "O"])
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2, required_sms=["CC", "O"])
 
     # 2. Act
     result = spec.to_training_prefix()
@@ -122,7 +156,7 @@ def test_synthesis_spec_to_training_prefix_full():
 @pytest.mark.unit
 def test_synthesis_spec_validate_route_valid():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", route_length=1, required_sms=["CC", "O"])
+    spec = SynthesisSpec.from_str(target="CCO", route_length=1, required_sms=["CC", "O"])
     route = RouteNode(
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
@@ -133,13 +167,13 @@ def test_synthesis_spec_validate_route_valid():
 
     # 3. Assert
     assert is_valid is True
-    assert errors == []
+    assert not errors
 
 
 @pytest.mark.unit
 def test_synthesis_spec_validate_route_invalid_target():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO")
+    spec = SynthesisSpec.from_str(target="CCO")
     route = RouteNode(smiles="CC", children=())
 
     # 2. Act
@@ -153,7 +187,7 @@ def test_synthesis_spec_validate_route_invalid_target():
 @pytest.mark.unit
 def test_synthesis_spec_validate_route_invalid_length():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", route_length=2)
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2)
     route = RouteNode(
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
@@ -170,7 +204,7 @@ def test_synthesis_spec_validate_route_invalid_length():
 @pytest.mark.unit
 def test_synthesis_spec_validate_route_invalid_sms():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", required_sms=["CC", "O", "Cl"])
+    spec = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "O", "Cl"])
     route = RouteNode(
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
@@ -187,7 +221,7 @@ def test_synthesis_spec_validate_route_invalid_sms():
 @pytest.mark.unit
 def test_synthesis_spec_validate_route_multiple_errors():
     # 1. Arrange
-    spec = SynthesisSpec(target="CCO", route_length=2, required_sms=["CC", "Cl"])
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2, required_sms=["CC", "Cl"])
     route = RouteNode(
         smiles="CC",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
@@ -211,7 +245,7 @@ def test_build_training_sequence():
         smiles="CCO",
         children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
     )
-    spec = SynthesisSpec(target="CCO", route_length=1, required_sms=["CC", "O"])
+    spec = SynthesisSpec.from_str(target="CCO", route_length=1, required_sms=["CC", "O"])
 
     # 2. Act
     result = build_training_sequence(route, spec)
@@ -233,7 +267,7 @@ def test_infer_spec_from_route():
     result = infer_spec_from_route(route)
 
     # 3. Assert
-    expected = SynthesisSpec(target="CCO", route_length=1, required_sms=["CC", "O"])
+    expected = SynthesisSpec.from_str(target="CCO", route_length=1, required_sms=["CC", "O"])
     assert result == expected
 
 
@@ -252,6 +286,16 @@ def test_parse_synthesis_generation_valid():
     assert result.route.smiles == "CCO"
     assert result.is_valid is True
     assert result.validation_errors == []
+
+
+@pytest.mark.unit
+def test_parse_synthesis_generation_invalid_smiles_in_spec():
+    # 1. Arrange
+    generation = "<sos> (target not-a-smiles) (reaction (mol CCO) (children (leaf (mol CC)))) <eos>"
+
+    # 2. Act & Assert
+    with pytest.raises(InvalidSmilesError, match="Invalid SMILES string"):
+        parse_synthesis_generation(generation)
 
 
 @pytest.mark.unit
@@ -338,37 +382,3 @@ def test_parse_synthesis_generation_non_atom_keyword():
     # Should skip the invalid keyword
     assert result.spec.target == "CCO"
     assert result.route.smiles == "CCO"
-
-
-@pytest.mark.unit
-def test_synthesis_spec_post_init_canonicalizes_smiles():
-    # 1. Arrange
-    non_canonical_target = "OCC"
-    non_canonical_reqs = ["C(C)C", "[Na+].[Cl-]"]
-
-    # 2. Act
-    spec = SynthesisSpec(target=non_canonical_target, required_sms=non_canonical_reqs)
-
-    # 3. Assert
-    assert spec.target == "CCO"
-    assert spec.required_sms == ["CCC", "[Cl-].[Na+]"]
-
-
-@pytest.mark.unit
-def test_synthesis_spec_post_init_raises_on_invalid_target():
-    # 1. Arrange
-    invalid_smiles = "this is not a smiles"
-
-    # 2. Act & Assert
-    with pytest.raises(InvalidSmilesError, match=f"Invalid SMILES string: {invalid_smiles}"):
-        SynthesisSpec(target=invalid_smiles)
-
-
-@pytest.mark.unit
-def test_synthesis_spec_post_init_raises_on_invalid_required_smiles():
-    # 1. Arrange
-    invalid_smiles = "also not a smiles"
-
-    # 2. Act & Assert
-    with pytest.raises(InvalidSmilesError, match=f"Invalid SMILES string: {invalid_smiles}"):
-        SynthesisSpec(target="CCO", required_sms=["CCC", invalid_smiles])

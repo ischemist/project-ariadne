@@ -271,32 +271,20 @@ class TestCanonicalize:
         assert canonical_route.children[0].smiles == "CCO"
         assert canonical_route.children[1].smiles == "CC(C)O"
 
-    def test_canonicalize_empty_smiles(self):
-        """Test canonicalizing a node with empty SMILES."""
-        route = RouteNode(smiles="", children=())
-        canonical_route = route.canonicalize()
-
-        assert canonical_route.smiles == ""
-        assert canonical_route.children == ()
-
     def test_canonicalize_preserves_structure(self):
         """Test that canonicalize preserves the route structure."""
         # Create a nested route
         leaf1 = RouteNode(smiles="CCO", children=())
         leaf2 = RouteNode(smiles="CC(C)O", children=())
-        reaction = RouteNode(smiles="", children=(leaf1, leaf2))
-        root = RouteNode(smiles="CC(C)(C)O", children=(reaction,))
+        root = RouteNode(smiles="CC(C)(C)O", children=(leaf1, leaf2))
 
         canonical_route = root.canonicalize()
 
         # Structure should be preserved
         assert canonical_route.smiles == "CC(C)(C)O"
-        assert len(canonical_route.children) == 1
-        reaction_child = canonical_route.children[0]
-        assert reaction_child.smiles == ""
-        assert len(reaction_child.children) == 2
-        assert reaction_child.children[0].smiles == "CCO"
-        assert reaction_child.children[1].smiles == "CC(C)O"
+        assert len(canonical_route.children) == 2
+        assert canonical_route.children[0].smiles == "CCO"
+        assert canonical_route.children[1].smiles == "CC(C)O"
 
 
 @pytest.mark.unit

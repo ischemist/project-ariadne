@@ -34,12 +34,12 @@ def main() -> None:
     LENGTH_PENALTY = 0.5
 
     # define the synthesis problem here.
-    spec = SynthesisSpec(
+    spec = SynthesisSpec.from_str(
         target="O=C(C)Oc1ccccc1C(=O)O",  # aspirin
         # target="CC(=O)OC",
         # target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
         route_length=None,  # 1,
-        required_sms=[],  # ["CC(=O)OC(C)=O"],
+        required_sms=None,  # ["CC(=O)OC(C)=O"],
     )
     # --- end configuration ---
 
@@ -80,9 +80,7 @@ def main() -> None:
     # this assumes your planner's `predict` method returns a list of `RouteNode`s
     # after parsing, validation, and filtering, just like in your eval runner.
     predicted_routes = planner.predict(
-        target_smiles=spec.target,
-        route_length=spec.route_length,
-        required_sms=spec.required_sms,
+        specification=spec,
         stock=None,
         beam_size=BEAM_SIZE,
         max_new_tokens=MAX_NEW_TOKENS,

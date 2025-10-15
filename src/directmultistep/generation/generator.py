@@ -74,7 +74,9 @@ class Generator:
         padded_input_ids_BL, attention_mask_BL = self._prepare_inputs_for_generation(input_ids_BL, pad_token_id)
 
         outputs = self.model.forward(
-            input_ids_BL=padded_input_ids_BL.to(self.device), padding_mask_BL=attention_mask_BL.to(self.device), use_cache=True
+            input_ids_BL=padded_input_ids_BL.to(self.device),
+            padding_mask_BL=attention_mask_BL.to(self.device),
+            use_cache=True,
         )
         next_logits_BLV, past_key_values = outputs
 
@@ -87,7 +89,9 @@ class Generator:
         scorer.is_done_Bs = next_tokens_Bs == eos_token_id
 
         # prepare initial state for the main loop
-        sequences_BsL = torch.cat([padded_input_ids_BL.unsqueeze(1).expand(B, S, L_prompt), next_tokens_Bs.unsqueeze(-1)], dim=-1)
+        sequences_BsL = torch.cat(
+            [padded_input_ids_BL.unsqueeze(1).expand(B, S, L_prompt), next_tokens_Bs.unsqueeze(-1)], dim=-1
+        )
         if past_key_values is not None:
             past_key_values = [
                 (

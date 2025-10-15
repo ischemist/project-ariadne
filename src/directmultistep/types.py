@@ -1,16 +1,7 @@
 """central definitions for custom type aliases and data structures."""
 
-from typing import TYPE_CHECKING, Any, NewType, TypedDict
+from typing import NewType, TypedDict
 
-# --- tensor types ---
-if TYPE_CHECKING:
-    import torch
-
-    type Tensor = torch.Tensor
-else:
-    type Tensor = Any
-
-type TensorDict = dict[str, Tensor]
 SmilesStr = NewType("SmilesStr", str)
 
 # --- route data structure types ---

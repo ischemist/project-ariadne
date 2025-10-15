@@ -67,9 +67,7 @@ class Evaluator:
 
         for spec, ground_truth in tqdm(tasks, desc=f"evaluating '{self.config.eval_name}'"):
             predicted_routes = self.planner.predict(
-                target_smiles=spec.target,
-                route_length=spec.route_length,
-                required_sms=spec.required_sms,
+                specification=spec,
                 stock=self.stock,
                 beam_size=self.config.beam_search.beam_size,
                 max_new_tokens=self.config.beam_search.max_new_tokens,

@@ -13,7 +13,7 @@ from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.sexpr import Atom, List, SExpr
 from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.exceptions import RouteParsingError
-from directmultistep.types import LegacyRouteDict, RouteDict
+from directmultistep.types import LegacyRouteDict, RouteDict, SmilesStr
 
 
 class PermutationStrategy(Enum):
@@ -28,7 +28,7 @@ class PermutationStrategy(Enum):
 class RouteNode:
     """Immutable, recursive data structure for a synthesis route node."""
 
-    smiles: str
+    smiles: SmilesStr
     children: tuple[RouteNode, ...] = field(default_factory=tuple)
 
     _EQ_ASSUMES_CANONICAL: ClassVar[bool] = True
@@ -66,8 +66,12 @@ class RouteNode:
             return False
 
         # compare smiles directly (assumes canonical)
-        if self.smiles != other.smiles:
-            return False
+        if self._EQ_ASSUMES_CANONICAL:
+            if self.smiles != other.smiles:
+                return False
+        else:
+            if canonicalize_smiles(self.smiles) != canonicalize_smiles(other.smiles):
+                return False
 
         # if both are leaves and smiles match, they are equal
         if not self.children:
@@ -83,7 +87,7 @@ class RouteNode:
         """Construct RouteNode from dictionary with "smiles" and "children" keys."""
         try:
             return cls(
-                smiles=data["smiles"],
+                smiles=SmilesStr(data["smiles"]),
                 children=tuple(cls.from_dict(child) for child in data.get("children", [])),
             )
         except (KeyError, TypeError) as e:
@@ -138,7 +142,7 @@ class RouteNode:
             raise RouteParsingError(f"unknown paroutes node type: {node_type}")
 
     @property
-    def starting_materials(self) -> list[str]:
+    def starting_materials(self) -> list[SmilesStr]:
         """Return a list of SMILES for the starting materials (leaf nodes) in the route."""
         if not self.children:
             return [self.smiles]
@@ -154,7 +158,7 @@ class RouteNode:
             return 0
         return 1 + max(child.route_length for child in self.children)
 
-    def get_deepest_leaf(self) -> str:
+    def get_deepest_leaf(self) -> SmilesStr:
         """
         return smiles of one of the deepest leaf nodes (starting materials).
 
@@ -163,7 +167,7 @@ class RouteNode:
         _, smiles = self._find_deepest_leaf_recursive()
         return smiles
 
-    def _find_deepest_leaf_recursive(self) -> tuple[int, str]:
+    def _find_deepest_leaf_recursive(self) -> tuple[int, SmilesStr]:
         """
         performs a single traversal to find the deepest leaf and its depth.
 
@@ -185,7 +189,7 @@ class RouteNode:
 
     def canonicalize(self) -> RouteNode:
         """Return a new RouteNode with all SMILES canonicalized."""
-        canonical_smiles = canonicalize_smiles(self.smiles) if self.smiles else ""
+        canonical_smiles = canonicalize_smiles(self.smiles)
         canonical_children = tuple(child.canonicalize() for child in self.children)
         return RouteNode(smiles=canonical_smiles, children=canonical_children)
 
@@ -277,7 +281,7 @@ class RouteNode:
         return cls(smiles=smiles, children=tuple(children))
 
     @classmethod
-    def _parse_molecule_tree(cls, tree: SExpr) -> str:
+    def _parse_molecule_tree(cls, tree: SExpr) -> SmilesStr:
         """Parse a molecule from S-expression tree: (mol SMILES)"""
         if not isinstance(tree, List):
             raise RouteParsingError("expected (mol ...) list for molecule, expected 'mol' keyword")
@@ -293,7 +297,7 @@ class RouteNode:
         for element in tree.elements[1:]:
             smiles_parts.append(cls._flatten_to_smiles(element))
 
-        return "".join(smiles_parts)
+        return SmilesStr("".join(smiles_parts))
 
     @classmethod
     def _flatten_to_smiles(cls, tree: SExpr) -> str:

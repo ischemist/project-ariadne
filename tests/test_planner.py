@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import torch
 
+from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.representation import RouteNode
 from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
@@ -92,11 +93,15 @@ def test_synthesis_planner_predict(mock_dependencies):
     mock_dependencies["mock_tokenizer"].decode.side_effect = mock_decode
     mock_dependencies["mock_tokenizer"].encode.return_value = [10, 11]
 
-    # 2. act
-    predicted_routes = planner.predict(
-        target_smiles="CCO",
+    spec = SynthesisSpec(
+        target="CCO",
         route_length=1,
         required_sms=["CC", "O"],
+    )
+
+    # 2. act
+    predicted_routes = planner.predict(
+        specification=spec,
         beam_size=2,
     )
 
@@ -148,8 +153,10 @@ def test_synthesis_planner_predict_with_stock(mock_dependencies):
 
     stock = {"C", "CO"}  # 'N' and 'CC' are not in stock
 
+    spec = SynthesisSpec(target=target_smiles, route_length=1)
+
     # 2. act
-    predicted_routes = planner.predict(target_smiles=target_smiles, stock=stock)
+    predicted_routes = planner.predict(specification=spec, stock=stock)
 
     # 3. assert
     assert len(predicted_routes) == 1

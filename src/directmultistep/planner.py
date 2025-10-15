@@ -50,9 +50,7 @@ class SynthesisPlanner:
     @torch.no_grad()
     def predict(
         self,
-        target_smiles: str,
-        route_length: int | None = None,
-        required_sms: list[str] | None = None,
+        specification: SynthesisSpec,
         stock: set[str] | None = None,
         beam_size: int = 10,
         max_new_tokens: int = 512,
@@ -65,12 +63,7 @@ class SynthesisPlanner:
         an empty list is returned if no valid routes are found.
         """
         # 1. create the synthesis spec and prompt
-        spec = SynthesisSpec(
-            target=target_smiles,
-            route_length=route_length,
-            required_sms=required_sms,
-        )
-        prompt_str = spec.to_generation_prompt()
+        prompt_str = specification.to_generation_prompt()
         encoded_ids = self.tokenizer.encode(prompt_str, add_special_tokens=False)
         prompt_ids = torch.tensor(
             encoded_ids,
@@ -102,7 +95,7 @@ class SynthesisPlanner:
 
         valid_routes = filter_and_deduplicate_beam(
             generations=decoded_routes,
-            spec=spec,
+            spec=specification,
             stock=stock,
         )
 

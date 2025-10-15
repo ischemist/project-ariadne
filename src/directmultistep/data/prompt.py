@@ -17,9 +17,10 @@ from directmultistep.data.sexpr import List as SExprList
 from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import RouteParsingError
+from directmultistep.types import SmilesStr
 
 
-@dataclass
+@dataclass(frozen=True)
 class SynthesisSpec:
     """
     specification for a retrosynthesis problem.
@@ -28,16 +29,44 @@ class SynthesisSpec:
     uses s-expression format with special tokens from SExpressionTokenizer.
     """
 
-    target: str
+    target: SmilesStr
     route_length: int | None = None
-    required_sms: list[str] | None = None
+    required_sms: list[SmilesStr] | None = None
 
-    def __post_init__(self) -> None:
-        # canonicalize target and smiles if provided
-        self.target = canonicalize_smiles(self.target)
-        if not self.required_sms:
-            return
-        self.required_sms = [canonicalize_smiles(sm) for sm in self.required_sms]
+    @classmethod
+    def from_str(
+        cls,
+        target: str,
+        route_length: int | None = None,
+        required_sms: list[str] | None = None,
+    ) -> SynthesisSpec:
+        """
+        create a SynthesisSpec from raw string inputs, with validation.
+        """
+        canon_target = canonicalize_smiles(target)
+
+        canon_reqs: list[SmilesStr] | None = None
+        if required_sms:
+            canon_reqs = [canonicalize_smiles(sm) for sm in required_sms]
+        return cls(
+            target=canon_target,
+            route_length=route_length,
+            required_sms=canon_reqs,
+        )
+
+    @classmethod
+    def _from_canon_str(
+        cls, target: SmilesStr, route_length: int | None = None, required_sms: list[SmilesStr] | None = None
+    ) -> SynthesisSpec:
+        """
+        create a SynthesisSpec from canonical string inputs. An internal method for performance when constructing
+        spec from canonicalized routes
+        """
+        return cls(
+            target=target,
+            route_length=route_length,
+            required_sms=required_sms,
+        )
 
     def _build_prefix(self) -> str:
         """build common metadata prefix."""
@@ -242,7 +271,7 @@ def parse_synthesis_generation(generation: str) -> SynthesisResult:
     required_sms = spec_dict.get("required_sms")
     assert required_sms is None or isinstance(required_sms, list)
 
-    spec = SynthesisSpec(
+    spec = SynthesisSpec.from_str(
         target=str(spec_dict["target"]),
         route_length=route_length,
         required_sms=required_sms,
@@ -255,10 +284,8 @@ def parse_synthesis_generation(generation: str) -> SynthesisResult:
 
 
 if __name__ == "__main__":
-    route = RouteNode(
-        smiles="CCO",
-        children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
-    )
+    sexp = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    route = RouteNode.from_s_expr(sexp)
 
     spec = infer_spec_from_route(route)
     print(f"Spec: {spec}")
