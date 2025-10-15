@@ -53,7 +53,7 @@ def launch_training(config: TrainConfig) -> None:
 
     train_dataset = IndexedSequenceDataset(config.data.train_path, tokenizer)
 
-    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, tokenizer=tokenizer)
     train_lengths = torch.load(config.data.train_path.with_suffix(".sexpr.lengths"))
 
     torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
@@ -151,7 +151,7 @@ def launch_lr_finder(config: TrainConfig) -> None:
     train_dataset = StreamedSequenceDataset(
         config.data.train_file_gz, tokenizer, manifest_path=config.data.train_manifest
     )
-    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id)
+    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, tokenizer=tokenizer)
 
     train_loader = DataLoader(
         train_dataset,

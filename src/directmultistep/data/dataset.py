@@ -19,12 +19,14 @@ import torch
 from torch.utils.data import Dataset, IterableDataset, Sampler
 from tqdm import tqdm
 
-from directmultistep.data.tokenizer import Tokenizer
+from directmultistep.data.tokenizer import PromptAwareTokenizer, Tokenizer
 
 type Tensor = torch.Tensor
 
 
-def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) -> dict[str, Tensor]:
+def collate_synthesis_routes(
+    batch: list[dict[str, Tensor]], pad_token_id: int, tokenizer: PromptAwareTokenizer
+) -> dict[str, Tensor]:
     """
     collate function for batching variable-length sequences.
 
@@ -33,17 +35,24 @@ def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) 
     args:
         batch: list of dicts from dataset __getitem__
         pad_token_id: ID of the pad token for padding
+        tokenizer: the tokenizer instance, needed to find prompt boundaries
 
     returns:
         dict with:
         - "input_ids": tensor of shape (B, T) padded with pad_token_id
         - "attention_mask": tensor of shape (B, T) with 1s for real tokens, 0s for padding
+        - "prompt_lengths": tensor of shape (B,) with the length of the prompt for each sequence
     """
     input_ids_list = [item["input_ids"] for item in batch]
 
+    # find the end of the prompt for each sequence *before* padding
+    prompt_lengths = torch.tensor(
+        [tokenizer.find_prompt_end_index(ids.tolist()) for ids in input_ids_list], dtype=torch.long
+    )
+
     max_len = max(ids.size(0) for ids in input_ids_list)
 
-    padded_ids_list = []
+    padded_ids_list: list[Tensor] = []
     attention_masks_list = []
 
     for input_ids_T in input_ids_list:
@@ -64,6 +73,7 @@ def collate_synthesis_routes(batch: list[dict[str, Tensor]], pad_token_id: int) 
     return {
         "input_ids": input_ids_BT,
         "attention_mask": attention_mask_BT,
+        "prompt_lengths": prompt_lengths,
     }
 
 
