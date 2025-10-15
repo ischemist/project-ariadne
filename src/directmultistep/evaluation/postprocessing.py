@@ -13,7 +13,6 @@ def parse_and_canonicalize(generation_str: str) -> RouteNode | None:
     for now, we'll keep it simple, assuming the generator gives us the route part.
     """
     try:
-        # TODO: clarify if generator output includes spec prefix. assuming not for now.
         result = parse_synthesis_generation(generation_str)
         return result.route.canonicalize()
     except DMSException:

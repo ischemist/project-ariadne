@@ -16,7 +16,7 @@ from directmultistep.data.sexpr import Atom, SExpr
 from directmultistep.data.sexpr import List as SExprList
 from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.exceptions import InvalidSmilesError, RouteParsingError
+from directmultistep.exceptions import RouteParsingError
 
 
 @dataclass
@@ -34,19 +34,10 @@ class SynthesisSpec:
 
     def __post_init__(self) -> None:
         # canonicalize target and smiles if provided
-        try:
-            self.target = canonicalize_smiles(self.target)
-        except InvalidSmilesError as e:
-            raise ValueError(f"Invalid SMILES string: {self.target}") from e
+        self.target = canonicalize_smiles(self.target)
         if not self.required_sms:
             return
-        canon_sm = []
-        for sm in self.required_sms:
-            try:
-                canon_sm.append(canonicalize_smiles(sm))
-            except InvalidSmilesError as e:
-                raise ValueError(f"Invalid SMILES string: {sm}") from e
-        self.required_sms = canon_sm
+        self.required_sms = [canonicalize_smiles(sm) for sm in self.required_sms]
 
     def _build_prefix(self) -> str:
         """build common metadata prefix."""

@@ -12,7 +12,7 @@ from directmultistep.data.prompt import (
     parse_synthesis_generation,
 )
 from directmultistep.data.representation import RouteNode
-from directmultistep.exceptions import RouteParsingError
+from directmultistep.exceptions import InvalidSmilesError, RouteParsingError
 
 
 @pytest.mark.unit
@@ -338,3 +338,37 @@ def test_parse_synthesis_generation_non_atom_keyword():
     # Should skip the invalid keyword
     assert result.spec.target == "CCO"
     assert result.route.smiles == "CCO"
+
+
+@pytest.mark.unit
+def test_synthesis_spec_post_init_canonicalizes_smiles():
+    # 1. Arrange
+    non_canonical_target = "OCC"
+    non_canonical_reqs = ["C(C)C", "[Na+].[Cl-]"]
+
+    # 2. Act
+    spec = SynthesisSpec(target=non_canonical_target, required_sms=non_canonical_reqs)
+
+    # 3. Assert
+    assert spec.target == "CCO"
+    assert spec.required_sms == ["CCC", "[Cl-].[Na+]"]
+
+
+@pytest.mark.unit
+def test_synthesis_spec_post_init_raises_on_invalid_target():
+    # 1. Arrange
+    invalid_smiles = "this is not a smiles"
+
+    # 2. Act & Assert
+    with pytest.raises(InvalidSmilesError, match=f"Invalid SMILES string: {invalid_smiles}"):
+        SynthesisSpec(target=invalid_smiles)
+
+
+@pytest.mark.unit
+def test_synthesis_spec_post_init_raises_on_invalid_required_smiles():
+    # 1. Arrange
+    invalid_smiles = "also not a smiles"
+
+    # 2. Act & Assert
+    with pytest.raises(InvalidSmilesError, match=f"Invalid SMILES string: {invalid_smiles}"):
+        SynthesisSpec(target="CCO", required_sms=["CCC", invalid_smiles])
