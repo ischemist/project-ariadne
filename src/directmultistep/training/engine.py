@@ -218,7 +218,7 @@ def train(
     else:
         next_save_token = float("inf")  # type:ignore
 
-    for _ in progress_bar:
+    while training_state.global_step < max_steps:
         progress_bar.set_description(
             f"training [{training_state.tokens_processed / 1e9:.3f}b / {config.total_tokens_to_train / 1e9:.3f}b tokens]"
         )

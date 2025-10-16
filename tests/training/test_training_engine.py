@@ -141,7 +141,12 @@ def toy_training_components(toy_config):
 
     lengths = [len(seq["input_ids"]) for seq in dataset]
     sampler = BucketSampler(lengths, toy_config.data.bucket_boundaries, toy_config.data.batch_size)
-    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, tokenizer=mock_tokenizer)
+    collate_fn = partial(
+        collate_synthesis_routes,
+        pad_token_id=pad_token_id,
+        tokenizer=mock_tokenizer,
+        bucket_boundaries=toy_config.data.bucket_boundaries,
+    )
     train_loader = DataLoader(dataset, batch_sampler=sampler, collate_fn=collate_fn)
     val_loaders = {
         name: DataLoader(dataset, batch_sampler=sampler, collate_fn=collate_fn) for name in toy_config.data.val_files
