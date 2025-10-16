@@ -7,7 +7,6 @@ import pytest
 import torch
 import torch.nn as nn
 from accelerate import Accelerator
-from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader, Dataset
 
@@ -23,6 +22,8 @@ from directmultistep.training.config import (
 )
 from directmultistep.training.engine import TrainingStateTracker, _compute_moe_aux_loss, find_lr, train
 from directmultistep.training.logging import CSVLogger
+from directmultistep.training.optimizer import Muon
+from directmultistep.training.runner import partition_parameters
 
 # mark all tests in this file as 'integration'
 pytestmark = pytest.mark.integration
@@ -74,22 +75,19 @@ class RepeatingPatternToyDataset(Dataset[dict[str, torch.Tensor]]):
 
 
 class ToyModel(nn.Module):
-    """a tiny model that can learn the toy sequence."""
+    """a tiny model with a 2d 'hidden' layer for muon to optimize."""
 
     def __init__(self, vocab_size: int, d_model: int):
         super().__init__()
-        self.embedding = nn.Embedding(vocab_size, d_model)
-        self.head = nn.Linear(d_model, vocab_size)
+        self.tok_embedding = nn.Embedding(vocab_size, d_model)
+        # this is the layer muon will target
+        self.mlp = nn.Linear(d_model, d_model)
+        self.lm_head = nn.Linear(d_model, vocab_size)
 
     def forward(self, input_ids_BL, **kwargs):
-        """mimics the real model's return signature."""
-        logits = self.head(self.embedding(input_ids_BL))
-        # the toy model doesn't need to care about the mask or prompt, but this
-        # is where a real model would use them. we accept them via **kwargs to
-        # ensure the signature matches what the training engine provides.
-        _ = kwargs.get("padding_mask_BL")
-        _ = kwargs.get("prompt_lengths_B")
-        # return empty values for cache and aux_outputs
+        x = self.tok_embedding(input_ids_BL)
+        x = self.mlp(x)
+        logits = self.lm_head(x)
         return logits, None, []
 
 
@@ -114,14 +112,20 @@ def toy_config(tmp_path) -> TrainConfig:
             bucket_boundaries=[5, 10, 15],
         ),
         model=ModelConfig(vocab_dim=100, hid_dim=8, n_layers=1, n_heads=1, ff_mult=2),
-        optimizer=OptimizerConfig(grad_clip=1.0, lr=1e-2, aux_loss_weight=0.0),
+        optimizer=OptimizerConfig(
+            adam_lrs={"default": 1e-2, "embed": 1e-2, "head": 1e-2},
+            muon_lr=0.1,  # higher lr for toy problem
+            weight_decay=0.0,
+            grad_clip=1.0,
+            aux_loss_weight=0.0,
+        ),
         checkpoint=CheckpointConfig(save_dir=run_dir, save_every_n_steps=None),
     )
 
 
 @pytest.fixture
 def toy_training_components(toy_config):
-    """provides a dict of all objects needed for a modern training run."""
+    """provides components for a training run using the MuonV2 optimizer."""
     torch.manual_seed(42)
     pad_token_id = 99
     structural_token_ids = {88, 89}
@@ -133,15 +137,25 @@ def toy_training_components(toy_config):
     lengths = [len(seq["input_ids"]) for seq in dataset]
     sampler = BucketSampler(lengths, toy_config.data.bucket_boundaries, toy_config.data.batch_size)
     collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, tokenizer=mock_tokenizer)
-
-    # create a train loader and a dict of val loaders
     train_loader = DataLoader(dataset, batch_sampler=sampler, collate_fn=collate_fn)
     val_loaders = {
         name: DataLoader(dataset, batch_sampler=sampler, collate_fn=collate_fn) for name in toy_config.data.val_files
     }
 
     model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
-    optimizer = AdamW(model.parameters(), lr=toy_config.optimizer.lr)
+
+    # partition parameters and create the hybrid optimizer
+    param_groups = partition_parameters(model)  # type:ignore
+    opt_config = toy_config.optimizer
+    for group in param_groups:
+        if group["use_muon"]:
+            group["lr"] = opt_config.muon_lr
+        else:
+            group_name = group.pop("group_name")
+            group["lr"] = opt_config.adam_lrs.get(group_name, opt_config.adam_lrs["default"])
+
+    optimizer = Muon(param_groups)
+
     scheduler = LambdaLR(optimizer, lr_lambda=lambda step: 1.0)
     logger = CSVLogger(log_dir=toy_config.metrics_dir)
     training_state = TrainingStateTracker()
@@ -151,7 +165,7 @@ def toy_training_components(toy_config):
         "model": model,
         "optimizer": optimizer,
         "scheduler": scheduler,
-        "train_loader": train_loader,  # keep original for state restoration
+        "train_loader": train_loader,
         "val_loaders": val_loaders,
         "logger": logger,
         "training_state": training_state,
