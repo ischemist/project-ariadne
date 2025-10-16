@@ -2,7 +2,7 @@ from typing import cast
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
+import torch.nn.functional as torch_F
 
 type Tensor = torch.Tensor
 
@@ -43,7 +43,7 @@ class FFN(nn.Module):
             (silu(linear1(x)) * linear3(x)) @ linear2.t
         """
         # f.silu is the activation function for swiglu
-        return cast(Tensor, self.dropout(self.w2(F.silu(self.w1(x_BLD)) * self.w3(x_BLD))))
+        return cast(Tensor, self.dropout(self.w2(torch_F.silu(self.w1(x_BLD)) * self.w3(x_BLD))))
 
 
 class NoisyTopkRouter(nn.Module):
@@ -77,7 +77,7 @@ class NoisyTopkRouter(nn.Module):
         if self.training:
             noise_logits_BLE = self.noise_linear(x_BLD)
             # Adding scaled unit gaussian noise to the logits
-            noise_BLE = torch.randn_like(logits_BLE) * F.softplus(noise_logits_BLE)
+            noise_BLE = torch.randn_like(logits_BLE) * torch_F.softplus(noise_logits_BLE)
             final_logits_BLE = logits_BLE + noise_BLE
         else:
             final_logits_BLE = logits_BLE
@@ -87,7 +87,7 @@ class NoisyTopkRouter(nn.Module):
 
         # creating a sparse tensor with top-k logits
         sparse_logits_BLE = zeros_BLE.scatter(-1, indices_BLk, top_k_logits_BLE)
-        router_output_BLE = F.softmax(sparse_logits_BLE, dim=-1)
+        router_output_BLE = torch_F.softmax(sparse_logits_BLE, dim=-1)
         return router_output_BLE, indices_BLk
 
 
@@ -138,8 +138,10 @@ class SparseMoE(nn.Module):
     def forward(self, x_BLD: Tensor) -> tuple[Tensor, Tensor]:
         """forward pass of the sparsemoe layer."""
         B, L, D = x_BLD.shape
+        F = self.w1.shape[-1]
         E = self.n_experts
         k = self.top_k
+        U = B * L
 
         # 1. route tokens to get assignments and gates
         gating_output_BLE, indices_BLk = self.router(x_BLD)
@@ -148,7 +150,7 @@ class SparseMoE(nn.Module):
             # 2. during training, apply capacity constraints to prevent overfitting to a few experts.
             U = B * L
             capacity = int((U / E) * self.capacity_factor)
-            expert_mask_UE = F.one_hot(indices_BLk.view(U, k), num_classes=E).any(dim=1)
+            expert_mask_UE = torch_F.one_hot(indices_BLk.view(U, k), num_classes=E).any(dim=1)
             # get the rank of each token for its assigned expert.
             # cumsum gives us the "position in line" for each expert.
             # tokens that exceed capacity will have a rank >= capacity.
@@ -169,23 +171,34 @@ class SparseMoE(nn.Module):
             # 2. during inference, we don't drop tokens. just use the top-k gates.
             gates_BLk = torch.gather(gating_output_BLE, 2, indices_BLk)
 
+        # 3. dispatch tokens and perform expert computation
+
         # select the weights for the top-k experts for each token
         # this is the magic of tensorized indexing.
         # indices_BLk is [B, L, k], w1 is [E, D, F] -> selected_w1 is [B, L, k, D, F]
-        selected_w1 = self.w1[indices_BLk]
-        selected_w2 = self.w2[indices_BLk]
-        selected_w3 = self.w3[indices_BLk]
+        selected_w1_BLkDF = self.w1[indices_BLk]  # shape (B, L, k, D, F)
+        selected_w2_BLkDF = self.w2[indices_BLk]
+        selected_w3_BLkDF = self.w3[indices_BLk]
 
-        # expand input for matmul: [B, L, D] -> [B, L, 1, D]
-        x_BL1D = x_BLD.unsqueeze(2)
+        # now reshape everything to be memory-efficient for bmm.
+        # flatten (B, L, k) into a single dimension (U*k).
+        x_reshaped_Uk_D = x_BLD.unsqueeze(2).expand(-1, -1, k, -1).reshape(U * k, D)
+        w1_reshaped_Uk_DF = selected_w1_BLkDF.reshape(U * k, D, F)
+        w2_reshaped_Uk_FD = selected_w2_BLkDF.reshape(U * k, F, D)
+        w3_reshaped_Uk_DF = selected_w3_BLkDF.reshape(U * k, D, F)
 
-        # einsum does the heavy lifting. it's basically a batched matmul for each
-        # token against its k selected expert weight sets.
-        # (B, L, 1, D) @ (B, L, k, D, F) -> (B, L, k, F)
-        hidden1_BLkF = torch.einsum("blid,blkdf->blkf", x_BL1D, selected_w1)
-        hidden3_BLkF = torch.einsum("blid,blkdf->blkf", x_BL1D, selected_w3)
-        activated_BLkF = F.silu(hidden1_BLkF) * hidden3_BLkF
-        expert_outputs_BLkD = torch.einsum("blkf,blkfd->blkd", activated_BLkF, selected_w2)
+        # perform the matmuls. no more crazy einsums.
+        # (U*k, 1, D) @ (U*k, D, F) -> (U*k, 1, F) -> (U*k, F)
+        hidden1_Uk_F = torch.bmm(x_reshaped_Uk_D.unsqueeze(1), w1_reshaped_Uk_DF).squeeze(1)
+        hidden3_Uk_F = torch.bmm(x_reshaped_Uk_D.unsqueeze(1), w3_reshaped_Uk_DF).squeeze(1)
+
+        activated_Uk_F = torch_F.silu(hidden1_Uk_F) * hidden3_Uk_F
+
+        # (U*k, 1, F) @ (U*k, F, D) -> (U*k, 1, D) -> (U*k, D)
+        expert_outputs_Uk_D = torch.bmm(activated_Uk_F.unsqueeze(1), w2_reshaped_Uk_FD).squeeze(1)
+
+        # now reshape the outputs back to (B, L, k, D)
+        expert_outputs_BLkD = expert_outputs_Uk_D.view(B, L, k, D)
 
         # 4. combine expert outputs
         # weight the outputs by the (masked) gates and sum over the k experts.
