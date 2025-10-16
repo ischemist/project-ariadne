@@ -15,7 +15,7 @@ data:
     target-sm: val-target-sm.sexpr
     target-length-sm: val-target-length-sm.sexpr
   vocab_name: "v3_charwise_sexp_dms"
-  batch_size: 80
+  batch_size: 72
   num_workers: 22
   bucket_boundaries:
     [184, 216, 248, 272, 296, 328, 376, 472, 496, 528, 584, 1200]
