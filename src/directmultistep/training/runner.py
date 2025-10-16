@@ -23,6 +23,10 @@ from directmultistep.training.logging import CSVLogger
 from directmultistep.training.optimizer import Muon
 from directmultistep.training.utils import find_latest_checkpoint, smooth_warmup_and_cosine_decay
 
+torch.set_float32_matmul_precision("high")
+# configure torch compile for dynamic shapes and performance.
+torch._dynamo.config.dynamic_shapes = True
+
 
 def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
     """partitions model parameters into groups for the hybrid muon optimizer."""
