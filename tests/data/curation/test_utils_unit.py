@@ -466,7 +466,7 @@ class TestCreateVocabularyFromSequences:
 
         # --- create dummy files with CORRECTED special tokens ---
         self.create_dummy_seq_file(
-            train_dir / "train1.sexpr.gz",
+            train_dir / "train.sexpr.gz",
             [
                 "<sos> (target CO) (route_length 1) (required_sms O) (reaction (mol CO) (children (leaf C) (leaf O))) <eos>",  # 6 tokens
                 "<sos> (target O) <eos>",  # 4 tokens
