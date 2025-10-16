@@ -25,7 +25,7 @@ type Tensor = torch.Tensor
 
 
 def collate_synthesis_routes(
-    batch: list[dict[str, Tensor]], pad_token_id: int, tokenizer: PromptAwareTokenizer
+    batch: list[dict[str, Tensor]], pad_token_id: int, tokenizer: PromptAwareTokenizer, bucket_boundaries: list[int]
 ) -> dict[str, Tensor]:
     """
     collate function for batching variable-length sequences.
@@ -50,14 +50,19 @@ def collate_synthesis_routes(
         [tokenizer.find_prompt_end_index(ids.tolist()) for ids in input_ids_list], dtype=torch.long
     )
 
-    max_len = max(ids.size(0) for ids in input_ids_list)
+    batch_max_len = max(ids.size(0) for ids in input_ids_list)
+    target_len = batch_max_len
+    for boundary in sorted(bucket_boundaries):
+        if batch_max_len <= boundary:
+            target_len = boundary
+            break
 
     padded_ids_list: list[Tensor] = []
     attention_masks_list = []
 
     for input_ids_T in input_ids_list:
         seq_len = input_ids_T.size(0)
-        pad_len = max_len - seq_len
+        pad_len = target_len - seq_len
 
         padded_ids_T = torch.nn.functional.pad(input_ids_T, (0, pad_len), value=pad_token_id)
         padded_ids_list.append(padded_ids_T)
