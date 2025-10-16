@@ -22,15 +22,22 @@ from directmultistep.types import SmilesStr
 
 
 class PromptVariation(str, Enum):
-    """enumerates the types of prompt conditioning we can use."""
+    """
+    enumerates the types of prompt conditioning we can use.
+    the first value in the tuple is the primary value (the string representation).
+    """
 
-    TARGET = "target"
-    TARGET_LENGTH = "target-length"
-    TARGET_SM = "target-sm"
-    TARGET_LENGTH_SM = "target-length-sm"
+    def __new__(cls, value: str, short_key: str) -> PromptVariation:
+        # the __new__ method is what actually creates the member instance.
+        obj = str.__new__(cls, value)
+        obj._value_ = value
+        obj.short_key = short_key  # type:ignore
+        return obj
 
-    def __str__(self) -> str:
-        return self.value
+    TARGET = ("target", "t")
+    TARGET_LENGTH = ("target-length", "tl")
+    TARGET_SM = ("target-sm", "ts")
+    TARGET_LENGTH_SM = ("target-length-sm", "tls")
 
 
 @dataclass(frozen=True)

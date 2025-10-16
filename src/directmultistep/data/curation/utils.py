@@ -349,9 +349,6 @@ def create_vocabulary_from_sequences(
     n5_files = list((test_seq_folder / "n5").glob("*.sexpr.gz"))
     test_files = n1_files + n5_files
 
-    print(f"{train_files=}")
-    print(f"{val_files=}")
-
     # process splits by calling the helper
     total_train_tokens = _process_split(train_files, is_training_data=True)
     _process_split(val_files, is_training_data=True)  # updates train_seq_lens but not total_train_tokens

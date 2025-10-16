@@ -5,7 +5,7 @@ for evaluation (val.sexpr.gz): generates four non-augmented sequence files.
 for training (train.sexpr.gz): generates one augmented sequence file with all permutations.
 
 usage:
-    uv run scripts/curation/3-prepare-train-eval-sequences.py split_2025-10-09-21-52_seed42
+    uv run scripts/curation/3-prepare-train-eval-sequences.py split_2025-10-16-18-36_seed42 --variations target-length-sm
 """
 
 import argparse
@@ -31,7 +31,7 @@ def main() -> None:
     parser.add_argument(
         "--variations",
         nargs="+",
-        type=PromptVariation,
+        type=PromptVariation,  # type:ignore
         choices=list(PromptVariation),
         default=list(PromptVariation),
         help=(
@@ -44,7 +44,8 @@ def main() -> None:
 
     base_dir = Path(__file__).resolve().parents[2]
     split_path = base_dir / "data" / "processed" / "paroutes" / "splits" / args.split_dir
-    save_path = split_path / "sequences"
+    var_suffix = "-" + "".join(sorted(v.short_key for v in args.variations))
+    save_path = split_path / ("sequences" + var_suffix)
     save_path.mkdir(parents=True, exist_ok=True)
 
     if not split_path.exists():

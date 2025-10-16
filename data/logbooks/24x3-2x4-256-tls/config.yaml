@@ -1,18 +1,18 @@
-run_name: "12x3-0x0-256"
+run_name: "24x3-2x4-256-tls"
 seed: 42
-total_tokens_to_train: 10000000
-log_every_n_tokens: 50
-val_every_n_tokens: 10000
+total_tokens_to_train: 20_000_000_000
+log_every_n_tokens: 100_000_000
+val_every_n_tokens: 100_000_000
 
 data:
-  dataset_folder: "/home/ubuntu/project-ariadne/data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/"
+  dataset_folder: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/splits/split_2025-10-16-18-36_seed42/sequences-tls/"
   train_file: "train-augmented.sexpr"
   val_files:
     target: val-target-only.sexpr
     target-length: val-target-length.sexpr
     target-sm: val-target-sm.sexpr
     target-length-sm: val-target-length-sm.sexpr
-  vocab_name: "v2_sexp_dms"
+  vocab_name: "v3_charwise_sexp_dms"
   batch_size: 128
   num_workers: 22
   bucket_boundaries:
@@ -38,15 +38,15 @@ optimizer:
     head: 3.0e-4
   muon_lr: 0.05
   muon_momentum: 0.95
-  warmup_tokens: 2000
-  decay_tokens: 98000
+  warmup_tokens: 20_000_000
+  decay_tokens: 16_000_000
   decay_factor: 0.1
   weight_decay: 0.1
   grad_clip: 1.0
   aux_loss_weight: 0.01
 
 checkpoint:
-  save_dir: "/home/ubuntu/project-ariadne/data/logbooks/training/"
+  save_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/training/"
   save_every_n_steps: 10000
   keep_last_n: -1
 
