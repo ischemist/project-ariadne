@@ -314,32 +314,43 @@ def create_vocabulary_from_sequences(
     all_seq_lens: list[int] = []
     train_seq_lens: list[int] = []
 
-    train_files = train_seq_folder.glob("*.sexpr.gz")
-    n1_files = (test_seq_folder / "n1").glob("*.sexpr.gz")
-    n5_files = (test_seq_folder / "n5").glob("*.sexpr.gz")
-    test_files = list(n1_files) + list(n5_files)
+    def _process_split(paths: Iterable[Path], *, is_training_data: bool) -> int:
+        """process a file split, returns total tokens in that split."""
+        split_total_tokens = 0
+        for file_path in paths:
+            routes = stream_sequence_from_sexpr(file_path)
+            file_lens: list[int] = []
+            pbar = tqdm(routes, desc=f"processing {file_path.name}", unit="route", dynamic_ncols=True)
+            for sexp in pbar:
+                tokens = tokenizer.tokenize(sexp)
+                token_count = len(tokens)
 
-    for file_path in train_files:
-        routes = stream_sequence_from_sexpr(file_path)
-        file_lens: list[int] = []
-        for train_sexp in tqdm(routes, desc=f"Processing {Path(file_path).name}", unit="route", dynamic_ncols=True):
-            tokens = tokenizer.tokenize(train_sexp)
-            unique_tokens.update(tokens)
-            all_seq_lens.append(len(tokens))
-            train_seq_lens.append(len(tokens))
-            file_lens.append(len(tokens))
+                unique_tokens.update(tokens)
+                all_seq_lens.append(token_count)
+                file_lens.append(token_count)
+                split_total_tokens += token_count
 
-        torch.save(torch.tensor(file_lens, dtype=torch.int32), file_path.with_suffix(".lengths"))
+                if is_training_data:
+                    train_seq_lens.append(token_count)
 
-    for file_path in test_files:
-        routes = stream_sequence_from_sexpr(file_path)
-        file_lens = []
-        for test_sexp in tqdm(routes, desc=f"Processing {Path(file_path).name}", unit="route", dynamic_ncols=True):
-            tokens = tokenizer.tokenize(test_sexp)
-            unique_tokens.update(tokens)
-            all_seq_lens.append(len(tokens))
-            file_lens.append(len(tokens))
-        torch.save(torch.tensor(file_lens, dtype=torch.int32), file_path.with_suffix(".lengths"))
+            torch.save(torch.tensor(file_lens, dtype=torch.int32), file_path.with_suffix(".lengths"))
+        return split_total_tokens
+
+    train_files = list(train_seq_folder.glob("train*.sexpr.gz"))
+    val_files = list(train_seq_folder.glob("val*.sexpr.gz"))
+    n1_files = list((test_seq_folder / "n1").glob("*.sexpr.gz"))
+    n5_files = list((test_seq_folder / "n5").glob("*.sexpr.gz"))
+    test_files = n1_files + n5_files
+
+    print(f"{train_files=}")
+    print(f"{val_files=}")
+
+    # process splits by calling the helper
+    total_train_tokens = _process_split(train_files, is_training_data=True)
+    _process_split(val_files, is_training_data=True)  # updates train_seq_lens but not total_train_tokens
+    _process_split(test_files, is_training_data=False)
+
+    logger.info(f"there are {total_train_tokens:.3e} tokens in the primary training set.")
 
     unique_tokens.add(tokenizer.pad_token)  # training sequences are unpadded
 

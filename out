@@ -1,0 +1,153 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.3, pytest-8.4.2, pluggy-1.6.0 -- /Users/morgunov/Developer/ischemist/project-ariadne/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /Users/morgunov/Developer/ischemist/project-ariadne
+configfile: pyproject.toml
+plugins: mock-3.15.1, timeout-2.4.0, cov-7.0.0
+collecting ... collected 25 items
+
+tests/data/curation/test_utils_unit.py::TestExcludeRoutes::test_excludes_correct_routes PASSED [  4%]
+tests/data/curation/test_utils_unit.py::TestExcludeRoutes::test_handles_no_overlap PASSED [  8%]
+tests/data/curation/test_utils_unit.py::TestExcludeRoutes::test_handles_empty_exclusion_list PASSED [ 12%]
+tests/data/curation/test_utils_unit.py::TestExcludeRoutes::test_enforces_uniqueness_by_default PASSED [ 16%]
+tests/data/curation/test_utils_unit.py::TestExcludeRoutes::test_skips_uniqueness_check_when_disabled PASSED [ 20%]
+tests/data/curation/test_utils_unit.py::TestCreateTrainValSplit::test_creates_versioned_dir_with_manifest_and_correct_files PASSED [ 24%]
+tests/data/curation/test_utils_unit.py::TestPreGenerateTrainingSequences::test_generates_correct_sequences_and_manifest PASSED [ 28%]
+tests/data/curation/test_utils_unit.py::TestPreGenerateEvaluationSequences::test_creates_correct_files_and_manifest PASSED [ 32%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple[16-8-16] PASSED [ 36%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple[17-8-24] PASSED [ 40%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple[23-8-24] PASSED [ 44%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple[24-8-24] PASSED [ 48%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple[0-8-0] PASSED [ 52%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple[15-8-16] PASSED [ 56%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple[15-16-16] PASSED [ 60%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple[17-16-32] PASSED [ 64%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_align_to_multiple_default_m PASSED [ 68%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_choose_bucket_boundaries_basic PASSED [ 72%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_choose_bucket_boundaries_handles_duplicates_in_boundaries PASSED [ 76%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_choose_bucket_boundaries_empty_input PASSED [ 80%]
+tests/data/curation/test_utils_unit.py::TestBucketing::test_create_bucket_boundaries_integration PASSED [ 84%]
+tests/data/curation/test_utils_unit.py::TestCreateVocabularyFromSequences::test_creates_vocabulary_and_metadata_correctly FAILED [ 88%]
+
+=================================== FAILURES ===================================
+_ TestCreateVocabularyFromSequences.test_creates_vocabulary_and_metadata_correctly _
+
+self = <test_utils_unit.TestCreateVocabularyFromSequences object at 0x123ba2350>
+tmp_path = PosixPath('/private/var/folders/2z/njxpk14s29q5v8hzfs1h91fr0000gn/T/pytest-of-morgunov/pytest-442/test_creates_vocabulary_and_me0')
+mocker = <pytest_mock.plugin.MockerFixture object at 0x123fee850>
+
+    def test_creates_vocabulary_and_metadata_correctly(self, tmp_path: Path, mocker):
+        # 1. Arrange
+        # --- setup mocks and paths ---
+        mock_torch_save = mocker.patch("torch.save")
+        train_dir = tmp_path / "train"
+        test_dir = tmp_path / "test"
+        output_path = tmp_path / "vocab.yaml"
+    
+        # --- create dummy files with CORRECTED special tokens ---
+        self.create_dummy_seq_file(
+            train_dir / "train.sexpr.gz",
+            [
+                "<sos> (target CO) (route_length 1) (required_sms O) (reaction (mol CO) (children (leaf C) (leaf O))) <eos>",  # 6 tokens
+                "<sos> (target O) <eos>",  # 4 tokens
+            ],
+        )
+        self.create_dummy_seq_file(test_dir / "n1" / "test_n1.sexpr.gz", ["<sos> (target N) <eos>"])  # 4 tokens
+        self.create_dummy_seq_file(test_dir / "n5" / "test_n5.sexpr.gz", ["<sos> (target S) (mol S) <eos>"])  # 6 tokens
+    
+        # 2. Act
+        create_vocabulary_from_sequences(
+            train_seq_folder=train_dir,
+            test_seq_folder=test_dir,
+            output_path=output_path,
+            version=1.2,
+            description="test vocab",
+        )
+    
+        # 3. Assert
+        # -- vocab file content
+        assert output_path.exists()
+        with output_path.open("r") as f:
+            vocab_data = yaml.safe_load(f)
+    
+        assert vocab_data["version"] == 1.2
+        assert vocab_data["description"] == "test vocab"
+        assert vocab_data["metadata"]["max_sequence_length"] == 34
+    
+        vocab = vocab_data["vocab"]
+        expected_tokens = {
+            "<sos>",
+            "<eos>",
+            "<pad>",
+            "(",
+            "children",
+            "leaf",
+            "mol",
+            "reaction",
+            "required_sms",
+            "route_length",
+            "target",
+            ")",
+            "C",
+            "O",
+            "N",
+            "S",
+            "1",
+        }
+        assert set(vocab.keys()) == expected_tokens
+        # check a few key indices based on the defined sorting order
+        assert vocab["<sos>"] == 0 and vocab["<pad>"] == 2 and vocab["children"] == 5 and vocab["C"] == 13
+    
+        saved_calls = {c.args[1]: c.args[0] for c in mock_torch_save.call_args_list}
+    
+        all_lens_tensor = saved_calls[train_dir / "all-seq-lens.pt"]
+>       assert sorted(all_lens_tensor.tolist()) == sorted([6, 6, 10, 34])
+E       assert [6, 6, 6, 10, 10, 34] == [6, 6, 10, 34]
+E         
+E         At index 2 diff: 6 != 10
+E         Left contains 2 more items, first extra item: 10
+E         
+E         Full diff:
+E           [
+E               6,
+E               6,
+E         +     6,
+E         +     10,
+E               10,
+E               34,
+E           ]
+
+tests/data/curation/test_utils_unit.py:524: AssertionError
+----------------------------- Captured stdout call -----------------------------
+train_files=[PosixPath('/private/var/folders/2z/njxpk14s29q5v8hzfs1h91fr0000gn/T/pytest-of-morgunov/pytest-442/test_creates_vocabulary_and_me0/train/train.sexpr.gz')]
+val_files=[]
+2025-10-16 12:14:24 [INFO] dms: there are 4.000e+01 tokens in the primary training set.
+2025-10-16 12:14:24 [INFO] dms: Created vocabulary with 17 tokens at /private/var/folders/2z/njxpk14s29q5v8hzfs1h91fr0000gn/T/pytest-of-morgunov/pytest-442/test_creates_vocabulary_and_me0/vocab.yaml
+2025-10-16 12:14:24 [INFO] dms: Max sequence length: 34
+----------------------------- Captured stderr call -----------------------------
+processing train.sexpr.gz: 0route [00:00, ?route/s]processing train.sexpr.gz: 2route [00:00, 23831.27route/s]
+processing test_n1.sexpr.gz: 0route [00:00, ?route/s]processing test_n1.sexpr.gz: 1route [00:00, 17848.10route/s]
+processing test_n5.sexpr.gz: 0route [00:00, ?route/s]processing test_n5.sexpr.gz: 1route [00:00, 20763.88route/s]
+Processing test_n1.sexpr.gz: 0route [00:00, ?route/s]Processing test_n1.sexpr.gz: 1route [00:00, 23831.27route/s]
+Processing test_n5.sexpr.gz: 0route [00:00, ?route/s]Processing test_n5.sexpr.gz: 1route [00:00, 22192.08route/s]
+------------------------------ Captured log call -------------------------------
+INFO     dms:utils.py:353 there are 4.000e+01 tokens in the primary training set.
+INFO     dms:utils.py:429 Created vocabulary with 17 tokens at /private/var/folders/2z/njxpk14s29q5v8hzfs1h91fr0000gn/T/pytest-of-morgunov/pytest-442/test_creates_vocabulary_and_me0/vocab.yaml
+INFO     dms:utils.py:430 Max sequence length: 34
+=========================== short test summary info ============================
+FAILED tests/data/curation/test_utils_unit.py::TestCreateVocabularyFromSequences::test_creates_vocabulary_and_metadata_correctly - assert [6, 6, 6, 10, 10, 34] == [6, 6, 10, 34]
+  
+  At index 2 diff: 6 != 10
+  Left contains 2 more items, first extra item: 10
+  
+  Full diff:
+    [
+        6,
+        6,
+  +     6,
+  +     10,
+        10,
+        34,
+    ]
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+========================= 1 failed, 21 passed in 0.04s =========================

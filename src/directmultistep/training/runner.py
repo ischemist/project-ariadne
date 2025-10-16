@@ -77,13 +77,13 @@ def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
     return param_groups
 
 
-def launch_training(config: TrainConfig) -> None:
+def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     """
     sets up and launches the training session from a config object.
     this is the main entry point for the training package.
     """
     # 1. setup accelerator and seed
-    accelerator = Accelerator()
+    accelerator = Accelerator(gradient_accumulation_steps=config.gradient_accumulation_steps)
     torch.manual_seed(config.seed)
 
     training_state = TrainingStateTracker()
@@ -157,12 +157,42 @@ def launch_training(config: TrainConfig) -> None:
 
     optimizer = Muon(param_groups)
 
+    # 4a. calculate step-based schedule from token-based config
+    avg_seq_len = train_lengths.float().mean().item()
+    accelerator.print(f"average sequence length estimated at: {avg_seq_len:.2f}")
+    # global batch size in tokens = per_gpu_batch_size * avg_len * grad_accum * num_gpus
+    gbs_tokens = config.data.batch_size * avg_seq_len * config.gradient_accumulation_steps * accelerator.num_processes
+    accelerator.print(f"global batch size (gbs) in tokens: {gbs_tokens:,.0f}")
+
+    max_steps = int(config.total_tokens_to_train // gbs_tokens)
+    warmup_steps = int(config.optimizer.warmup_tokens // gbs_tokens)
+    decay_steps = int(config.optimizer.decay_tokens // gbs_tokens)
+
+    accelerator.print(f"training schedule: {max_steps=}, {warmup_steps=}, {decay_steps=}")
+    accelerator.print(f"model will train for {max_steps - warmup_steps - decay_steps} steps at min_lr.")
+
+    if dry_run:
+        accelerator.print("\n--- DRY RUN COMPLETE ---")
+        accelerator.print("execution plan based on config:")
+        accelerator.print(f"  - run name: {config.run_name}")
+        accelerator.print(f"  - model vocab size: {config.model.vocab_dim}")
+        accelerator.print(f"  - total tokens to train: {config.total_tokens_to_train:,}")
+        accelerator.print(f"  - global batch size (tokens): {gbs_tokens:,.0f}")
+        accelerator.print(f"  - max steps: {max_steps:,}")
+        accelerator.print(f"  - warmup steps: {warmup_steps:,}")
+        accelerator.print(f"  - decay steps: {decay_steps:,}")
+        accelerator.print(f"  - cooldown steps: {max_steps - warmup_steps - decay_steps:,}")
+        accelerator.print("\nexiting without launching training.")
+        return
+
     lr_schedule_fn = smooth_warmup_and_cosine_decay(
-        warmup_steps=config.optimizer.warmup_steps,
-        decay_steps=config.optimizer.decay_steps,
+        warmup_steps=warmup_steps,
+        decay_steps=decay_steps,
         decay_factor=config.optimizer.decay_factor,
     )
     scheduler = LambdaLR(optimizer, lr_lambda=lr_schedule_fn)
+
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 
     # 5. prepare with accelerator
     model, optimizer, scheduler, train_loader, *prepared_val_loaders = accelerator.prepare(
@@ -193,6 +223,8 @@ def launch_training(config: TrainConfig) -> None:
         structural_token_ids=structural_token_ids,
         logger=logger,
         training_state=training_state,
+        n_params=n_params,
+        max_steps=max_steps,
     )
 
 
