@@ -198,7 +198,7 @@ def generate_golden_dms_tensors() -> None:
     input_tensor = torch.randint(0, config.vocab_dim, (batch_size, seq_len), dtype=torch.long)
 
     with torch.no_grad():
-        output_tensor = model(input_tensor)
+        output_tensor, _, _ = model(input_tensor)
 
     state_dict = model.state_dict()
     prefix = "dms_v2"
@@ -212,6 +212,6 @@ if __name__ == "__main__":
     # generate_golden_rope_tensors()
     # generate_golden_attention_tensors()
     # generate_golden_moe_tensors()
-    generate_golden_decoder_tensors()
-    # generate_golden_dms_tensors()
+    # generate_golden_decoder_tensors()
+    generate_golden_dms_tensors()
     print("...done.")

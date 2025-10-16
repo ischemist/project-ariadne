@@ -275,6 +275,7 @@ def test_moe_decoder_numerical_regression(
     config = moe_decoder_config.copy()
     config["use_abs_pos"] = use_abs_pos
     model = Decoder(**config)
+    model.eval()  # to disable noise in NoisyTopKRouter
     input_ids_BL, padding_mask_BL = dummy_input
 
     suffix = "_abs_pos" if use_abs_pos else ""
