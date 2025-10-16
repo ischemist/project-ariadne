@@ -1,5 +1,4 @@
-from collections.abc import Callable
-from typing import Any, cast, overload
+from typing import Any, cast
 
 import torch
 
@@ -20,12 +19,12 @@ def zeropower_via_newtonschulz5(g: Tensor, steps: int) -> Tensor:
 
     # perform the ns iterations
     for _ in range(steps):
-        a_x = x @ x.mt
+        a_x = x @ x.mT
         b_term = b * a_x + c * a_x @ a_x
         x = a * x + b_term @ x
 
     if g.size(-2) > g.size(-1):
-        x = x.mt
+        x = x.mT
     return cast(Tensor, x)
 
 
@@ -82,15 +81,11 @@ class Muon(torch.optim.Optimizer):
                 group["weight_decay"] = group.get("weight_decay", 0.1)
         super().__init__(param_groups, {})
 
-    @overload
-    def step(self, closure: None = None) -> None: ...
-    @overload
-    def step(self, closure: Callable[[], float]) -> float: ...
     @torch.no_grad()
-    def step(self, closure: Callable[[], float] | None = None) -> float | None:
+    def step(self, closure=None):  # type:ignore
         if closure is not None:
             with torch.enable_grad():  # type: ignore
-                loss = closure()
+                closure()
 
         for group in self.param_groups:
             for p in group["params"]:
@@ -130,4 +125,3 @@ class Muon(torch.optim.Optimizer):
                         group["eps"],
                     )
                     p.add_(update, alpha=-group["lr"])
-        return loss
