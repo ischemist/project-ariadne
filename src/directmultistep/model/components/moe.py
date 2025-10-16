@@ -158,7 +158,7 @@ class SparseMoE(nn.Module):
         # 1. get routing decisions and flatten everything
         router_gates_BLE, top_indices_BLk = self.router(x_BLD)
 
-        flat_indices_Uk = top_indices_BLk.view(-1)  # shape (U * k)
+        flat_indices_Uk = top_indices_BLk.view(-1)
         x_UkD = x_BLD.view(U, D).unsqueeze(1).expand(-1, k, -1).reshape(-1, D)
         flat_gates_Uk = torch.gather(router_gates_BLE.view(U, E), 1, top_indices_BLk.view(U, k)).view(-1)
 
@@ -166,30 +166,37 @@ class SparseMoE(nn.Module):
         sorted_expert_ids, permutation = flat_indices_Uk.sort(0)
         permuted_tokens_UkD = x_UkD[permutation]
         permuted_gates_Uk = flat_gates_Uk[permutation]
+        inverse_permutation = permutation.argsort()
 
-        # 3. apply capacity logic during training
+        # This will hold the outputs for all U*k assignments.
+        # It's initialized to zeros; dropped tokens will have a zero output.
+        gated_permuted_output = torch.zeros_like(permuted_tokens_UkD)
+
+        # 3. determine which tokens to process based on capacity
         if self.training:
             capacity = int((U / E) * self.capacity_factor)
-            tokens_per_expert = torch.bincount(sorted_expert_ids, minlength=E)
+            tokens_per_expert_pre_capacity = torch.bincount(sorted_expert_ids, minlength=E)
 
-            # find the start index of each expert's block in the sorted tensor
             expert_boundaries = torch.cat(
-                [torch.tensor([0], device=sorted_expert_ids.device), tokens_per_expert.cumsum(0)[:-1]]
+                [torch.tensor([0], device=x_BLD.device), tokens_per_expert_pre_capacity.cumsum(0)[:-1]]
             )
+            start_indices_broadcast = torch.repeat_interleave(expert_boundaries, tokens_per_expert_pre_capacity)
+            ranks = torch.arange(len(sorted_expert_ids), device=x_BLD.device) - start_indices_broadcast
 
-            # compute the rank of each token within its expert's queue
-            # since tokens are sorted by expert, this is equivalent to:
-            # arange(total_assignments) - start_index_of_that_assignment's_expert
-            start_indices_broadcast = torch.repeat_interleave(expert_boundaries, tokens_per_expert)
-            ranks = torch.arange(len(sorted_expert_ids), device=sorted_expert_ids.device) - start_indices_broadcast
-
-            # zero out the gates for tokens that exceed capacity
             capacity_mask = ranks < capacity
-            permuted_gates_Uk = permuted_gates_Uk * capacity_mask
+            active_indices = torch.where(capacity_mask)[0]
+        else:
+            # in eval mode, process all tokens
+            active_indices = torch.arange(len(sorted_expert_ids), device=x_BLD.device)
 
-        # 4. process tokens expert by expert on sorted, contiguous blocks
-        tokens_per_expert = torch.bincount(sorted_expert_ids, minlength=E)
-        tokens_split_by_expert = permuted_tokens_UkD.split(tokens_per_expert.tolist())  # type: ignore
+        # 4. filter to only the active assignments for computation
+        active_sorted_expert_ids = sorted_expert_ids[active_indices]
+        active_permuted_tokens = permuted_tokens_UkD[active_indices]
+        active_permuted_gates = permuted_gates_Uk[active_indices]
+
+        # 5. process tokens expert by expert on the smaller, active set
+        tokens_per_expert = torch.bincount(active_sorted_expert_ids, minlength=E)
+        tokens_split_by_expert = active_permuted_tokens.split(tokens_per_expert.tolist())  # type:ignore
 
         expert_outputs = []
         for i in range(E):
@@ -205,14 +212,16 @@ class SparseMoE(nn.Module):
             output = activated @ w2
             expert_outputs.append(output)
 
-        # 5. combine results, apply (potentially masked) gates, and "un-sort"
+        # 6. combine results, apply gates, and scatter back to original positions
         concatenated_outputs = torch.cat(expert_outputs, dim=0)
-        gated_permuted_output = concatenated_outputs * permuted_gates_Uk.unsqueeze(-1)
+        gated_active_output = concatenated_outputs * active_permuted_gates.unsqueeze(-1)
 
-        inverse_permutation = permutation.argsort()
+        # use index_copy_ to place the computed outputs into the correct spots
+        # in the full-size buffer. this is the "scatter" operation.
+        gated_permuted_output.index_copy_(0, active_indices, gated_active_output)
+
+        # 7. un-sort, sum the k expert outputs, and reshape
         output_UkD = gated_permuted_output[inverse_permutation]
-
-        # 6. sum the k expert outputs for each token and reshape
         summed_output_UD = output_UkD.view(U, k, D).sum(dim=1)
         final_output_BLD = self.dropout(summed_output_UD.view(B, L, D))
 
