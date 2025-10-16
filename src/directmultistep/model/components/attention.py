@@ -21,6 +21,7 @@ class MultiHeadAttentionLayer(nn.Module):
         n_heads: int,
         dropout: float,
         attn_bias: bool,
+        context_window: int,
         use_rope: bool = False,
     ):
         super().__init__()
@@ -41,7 +42,7 @@ class MultiHeadAttentionLayer(nn.Module):
 
         self.use_rope = use_rope
         if use_rope:
-            self.rope = RotaryEmbedding(self.head_dim)
+            self.rope = RotaryEmbedding(self.head_dim, max_seq_len=context_window)
 
     def forward(
         self,

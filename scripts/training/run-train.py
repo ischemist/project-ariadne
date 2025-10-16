@@ -1,6 +1,6 @@
 """
 Usage:
-    uv run accelerate launch scripts/training/run-train.py --run-folder 6x3-0x0-256-nersc
+    uv run accelerate launch scripts/training/run-train.py --run-folder 24x3-2x4-256-tls
     uv run scripts/training/run-train.py --run-folder 24x3-2x4-256-tls --dry-run
 """
 

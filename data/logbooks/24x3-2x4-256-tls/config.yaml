@@ -26,7 +26,6 @@ model:
   n_layers: 24
   n_heads: 8
   ff_mult: 3
-  ff_activation: "gelu"
   dropout: 0.1
   attn_bias: false
   n_experts: 4

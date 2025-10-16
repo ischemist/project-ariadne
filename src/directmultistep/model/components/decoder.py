@@ -25,6 +25,7 @@ class TransformerBlock(nn.Module):
         ff_mult: int,
         dropout: float,
         attn_bias: bool,
+        context_window: int,
         ff_bias: bool = False,
     ):
         super().__init__()
@@ -36,6 +37,7 @@ class TransformerBlock(nn.Module):
             dropout=dropout,
             attn_bias=attn_bias,
             use_rope=True,
+            context_window=context_window,
         )
 
         self.mlp: nn.Module = FFN(hid_dim=hid_dim, ff_mult=ff_mult, dropout=dropout, bias=ff_bias)
@@ -69,6 +71,7 @@ class MoETransformerBlock(TransformerBlock):
         n_experts: int,
         top_k: int,
         capacity_factor: float,
+        context_window: int,
     ):
         super().__init__(
             hid_dim=hid_dim,
@@ -76,6 +79,7 @@ class MoETransformerBlock(TransformerBlock):
             ff_mult=ff_mult,
             dropout=dropout,
             attn_bias=attn_bias,
+            context_window=context_window,
         )
         # override the mlp with the moe version
         self.mlp = SparseMoE(
@@ -116,11 +120,11 @@ class Decoder(nn.Module):
         ff_mult: int,
         dropout: float,
         attn_bias: bool,
+        context_window: int,
         n_experts: int = 0,
         top_k: int = 0,
         capacity_factor: float = 1.25,
         use_abs_pos: bool = False,
-        context_window: int = 2048,
     ):
         super().__init__()
         self.tok_embedding = nn.Embedding(vocab_dim, hid_dim)
@@ -143,6 +147,7 @@ class Decoder(nn.Module):
                         n_experts=n_experts,
                         top_k=top_k,
                         capacity_factor=capacity_factor,
+                        context_window=context_window,
                     )
                 )
             else:
@@ -153,6 +158,7 @@ class Decoder(nn.Module):
                         ff_mult=ff_mult,
                         dropout=dropout,
                         attn_bias=attn_bias,
+                        context_window=context_window,
                     )
                 )
         self.layers = nn.ModuleList(layers)

@@ -21,7 +21,7 @@ DROPOUT = 0.1
 def attention_module() -> MultiHeadAttentionLayer:
     """provides a standard mha layer instance."""
     module = MultiHeadAttentionLayer(
-        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=DROPOUT, attn_bias=True, use_rope=False
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=DROPOUT, attn_bias=True, use_rope=False, context_window=128
     )
     module.eval()
     return module
@@ -31,7 +31,7 @@ def attention_module() -> MultiHeadAttentionLayer:
 def attention_module_with_rope() -> MultiHeadAttentionLayer:
     """provides an mha layer instance with rotary embeddings enabled."""
     module = MultiHeadAttentionLayer(
-        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=DROPOUT, attn_bias=True, use_rope=True
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=DROPOUT, attn_bias=True, use_rope=True, context_window=128
     )
     module.eval()
     return module
@@ -51,7 +51,7 @@ def test_init_raises_error_on_indivisible_dims():
     # 2. Act & 3. Assert
     # this should fire a valueerror bc 31 is not divisible by 4.
     with pytest.raises(ModelConfigurationError, match="must be divisible"):
-        MultiHeadAttentionLayer(hid_dim=bad_hid_dim, n_heads=n_heads, dropout=0.0, attn_bias=False)
+        MultiHeadAttentionLayer(hid_dim=bad_hid_dim, n_heads=n_heads, dropout=0.0, attn_bias=False, context_window=128)
 
 
 @pytest.mark.unit
@@ -61,7 +61,9 @@ def test_init_disables_bias_correctly():
     # setting bias to false should mean the linear layers have no bias term.
 
     # 2. Act
-    module = MultiHeadAttentionLayer(hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=False)
+    module = MultiHeadAttentionLayer(
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=False, context_window=128
+    )
 
     # 3. Assert
     assert module.query.bias is None, "query layer shouldn't have a bias"
@@ -207,7 +209,7 @@ def test_numerical_output_is_stable_without_rope(attention_module, golden_tensor
     # re-instantiate the module to ensure weights are freshly initialized from the seed.
     # the fixture is good, but for regression we need PERFECT reproducibility.
     module = MultiHeadAttentionLayer(
-        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=False
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=False, context_window=128
     )
     module.eval()
 
@@ -234,7 +236,9 @@ def test_numerical_output_is_stable_with_rope(attention_module_with_rope, golden
     # again, seed MUST match the generation script.
     torch.manual_seed(42)
 
-    module = MultiHeadAttentionLayer(hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=True)
+    module = MultiHeadAttentionLayer(
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=True, context_window=128
+    )
     module.eval()
 
     golden_file = golden_tensors_path / "attention_rope_golden.pt"

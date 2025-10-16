@@ -12,7 +12,7 @@ def test_rotary_embedding_raises_on_odd_dimension():
 
     # 2. Act & Assert: Should raise ValueError
     with pytest.raises(ModelConfigurationError, match="RoPE dimension K=5 must be even"):
-        RotaryEmbedding(head_dim=head_dim)
+        RotaryEmbedding(head_dim=head_dim, max_seq_len=128)
 
 
 @pytest.mark.unit
@@ -21,7 +21,7 @@ def test_rotary_embedding_accepts_even_dimension():
     head_dim = 4
 
     # 2. Act: Instantiate the module
-    rope = RotaryEmbedding(head_dim=head_dim)
+    rope = RotaryEmbedding(head_dim=head_dim, max_seq_len=128)
 
     # 3. Assert: Should succeed and have correct attributes
     assert rope.head_dim == head_dim
@@ -34,7 +34,7 @@ def test_inv_freq_calculation_matches_expected_values():
     # 1. Arrange: Small dimension for easy verification
     head_dim = 4
     base = 10000
-    rope = RotaryEmbedding(head_dim=head_dim, base=base)
+    rope = RotaryEmbedding(head_dim=head_dim, max_seq_len=128, base=base)
 
     # Expected: 1 / (base^(2i / P)) for i in [0, 1] since head_dim=4, step=2
     expected = torch.tensor(
@@ -54,7 +54,7 @@ def test_inv_freq_calculation_matches_expected_values():
 @pytest.mark.contract
 def test_forward_preserves_query_shape():
     # 1. Arrange: Create RoPE and sample tensors
-    rope = RotaryEmbedding(head_dim=4)
+    rope = RotaryEmbedding(head_dim=4, max_seq_len=128)
     B, H, L, K = 2, 3, 5, 4
     q_BHLK = torch.randn(B, H, L, K)
     k_BHMK = torch.randn(B, H, L, K)  # Same seq length for simplicity
@@ -70,7 +70,7 @@ def test_forward_preserves_query_shape():
 @pytest.mark.contract
 def test_forward_handles_different_sequence_lengths():
     # 1. Arrange: Different seq lengths for q and k
-    rope = RotaryEmbedding(head_dim=4)
+    rope = RotaryEmbedding(head_dim=4, max_seq_len=128)
     B, H, K = 2, 3, 4
     L, M = 5, 7  # Different lengths
     q_BHLK = torch.randn(B, H, L, K)
@@ -87,7 +87,7 @@ def test_forward_handles_different_sequence_lengths():
 @pytest.mark.contract
 def test_forward_handles_batch_and_head_dimensions():
     # 1. Arrange: Various batch and head sizes
-    rope = RotaryEmbedding(head_dim=4)
+    rope = RotaryEmbedding(head_dim=4, max_seq_len=128)
     B, H, L, K = 1, 1, 3, 4  # Minimal
     q_BHLK = torch.randn(B, H, L, K)
     k_BHMK = torch.randn(B, H, L, K)
@@ -111,7 +111,7 @@ def test_forward_handles_batch_and_head_dimensions():
 @pytest.mark.contract
 def test_forward_preserves_dtype():
     # 1. Arrange: Test different dtypes
-    rope = RotaryEmbedding(head_dim=4)
+    rope = RotaryEmbedding(head_dim=4, max_seq_len=128)
     B, H, L, K = 1, 1, 3, 4
 
     for dtype in [torch.float32, torch.float64]:
@@ -129,7 +129,7 @@ def test_forward_preserves_dtype():
 @pytest.mark.contract
 def test_forward_preserves_device():
     # 1. Arrange: CPU tensors (keep fast for contract tests)
-    rope = RotaryEmbedding(head_dim=4)
+    rope = RotaryEmbedding(head_dim=4, max_seq_len=128)
     B, H, L, K = 1, 1, 3, 4
     q_BHLK = torch.randn(B, H, L, K)
     k_BHMK = torch.randn(B, H, L, K)
@@ -142,57 +142,12 @@ def test_forward_preserves_device():
     assert k_rot.device == k_BHMK.device
 
 
-@pytest.mark.contract
-def test_cache_grows_with_longer_sequences():
-    # 1. Arrange: Start with short sequence
-    rope = RotaryEmbedding(head_dim=4)
-    B, H, K = 1, 1, 4
-    q_short = torch.randn(B, H, 3, K)
-    k_short = torch.randn(B, H, 3, K)
-
-    # 2. Act: Forward with short sequence
-    rope(q_short, k_short)
-    cached_len_after_short = rope._seq_len_cached
-
-    # Forward with longer sequence
-    q_long = torch.randn(B, H, 7, K)
-    k_long = torch.randn(B, H, 7, K)
-    rope(q_long, k_long)
-    cached_len_after_long = rope._seq_len_cached
-
-    # 3. Assert: Cache grew
-    assert cached_len_after_long > cached_len_after_short
-    assert cached_len_after_long == 7
-
-
-@pytest.mark.contract
-def test_cache_reuses_for_shorter_sequences():
-    # 1. Arrange: First use longer sequence
-    rope = RotaryEmbedding(head_dim=4)
-    B, H, K = 1, 1, 4
-    q_long = torch.randn(B, H, 10, K)
-    k_long = torch.randn(B, H, 10, K)
-
-    # 2. Act: Forward with long sequence first
-    rope(q_long, k_long)
-    cached_len_after_long = rope._seq_len_cached
-
-    # Then shorter sequence
-    q_short = torch.randn(B, H, 5, K)
-    k_short = torch.randn(B, H, 5, K)
-    rope(q_short, k_short)
-    cached_len_after_short = rope._seq_len_cached
-
-    # 3. Assert: Cache didn't shrink, still has capacity for longer sequences
-    assert cached_len_after_short == cached_len_after_long
-
-
 @pytest.mark.regression
 def test_rope_rotation_matches_reference_implementation(golden_tensors_path):
     # 1. Arrange: Load golden tensors and recreate same conditions
     golden = torch.load(golden_tensors_path / "rope_golden.pt", weights_only=True)
 
-    rope = RotaryEmbedding(head_dim=64, base=10000)
+    rope = RotaryEmbedding(head_dim=64, max_seq_len=128, base=10000)
     q_BHLK = golden["q_input"]
     k_BHMK = golden["k_input"]
 
@@ -210,7 +165,7 @@ def test_rope_relative_position_invariance():
     # given the same content vectors and relative distance.
     torch.manual_seed(123)
     B, H, K = 1, 1, 64
-    rope = RotaryEmbedding(head_dim=K)
+    rope = RotaryEmbedding(head_dim=K, max_seq_len=128)
 
     # Create ONE query vector and ONE key vector
     q_vec = torch.randn(B, H, 1, K)
@@ -255,8 +210,8 @@ def test_rope_relative_position_invariance():
 def test_different_base_values_produce_different_frequencies():
     # 1. Arrange: Two RoPE instances with different bases
     head_dim = 4
-    rope1 = RotaryEmbedding(head_dim=head_dim, base=10000)
-    rope2 = RotaryEmbedding(head_dim=head_dim, base=50000)
+    rope1 = RotaryEmbedding(head_dim=head_dim, max_seq_len=128, base=10000)
+    rope2 = RotaryEmbedding(head_dim=head_dim, max_seq_len=128, base=50000)
 
     # 2. Act: Get inv_freq buffers
     freq1 = rope1.inv_freq
@@ -269,7 +224,7 @@ def test_different_base_values_produce_different_frequencies():
 @pytest.mark.contract
 def test_zero_length_sequence_handling():
     # 1. Arrange: Zero length sequences
-    rope = RotaryEmbedding(head_dim=4)
+    rope = RotaryEmbedding(head_dim=4, max_seq_len=128)
     B, H, K = 1, 1, 4
     q_BHLK = torch.randn(B, H, 0, K)  # L=0
     k_BHMK = torch.randn(B, H, 0, K)  # M=0
@@ -293,7 +248,7 @@ def test_zero_length_sequence_handling():
 def test_rope_norm_preservation():
     # 1. Arrange: A rotation must not change a vector's L2 norm.
     torch.manual_seed(42)
-    rope = RotaryEmbedding(head_dim=64)
+    rope = RotaryEmbedding(head_dim=64, max_seq_len=128)
     B, H, L, K = 2, 4, 10, 64
     x = torch.randn(B, H, L, K)
 
@@ -310,7 +265,7 @@ def test_rope_norm_preservation():
 def test_rope_is_identity_at_position_zero():
     # 1. Arrange: RoPE at position 0 should be a no-op.
     torch.manual_seed(42)
-    rope = RotaryEmbedding(head_dim=64)
+    rope = RotaryEmbedding(head_dim=64, max_seq_len=128)
     B, H, L, K = 2, 4, 10, 64
     q = torch.randn(B, H, L, K)
     k = torch.randn(B, H, L, K)
@@ -328,7 +283,7 @@ def test_rope_with_explicit_position_ids():
     # 1. Arrange: Test non-contiguous positions for a single query token,
     # simulating a step in autoregressive generation.
     torch.manual_seed(42)
-    rope = RotaryEmbedding(head_dim=64)
+    rope = RotaryEmbedding(head_dim=64, max_seq_len=128)
     B, H, L, K = 1, 1, 1, 64
     q_vec = torch.randn(B, H, L, K)
     k_vec = torch.randn(B, H, L, K)  # Dummy key, needed for signature
@@ -357,7 +312,7 @@ def test_rope_kv_cache_scenario():
     # 1. Arrange: Simulate a generation step with a KV cache.
     # Query is one token at the current position, keys are all previous tokens.
     torch.manual_seed(42)
-    rope = RotaryEmbedding(head_dim=64)
+    rope = RotaryEmbedding(head_dim=64, max_seq_len=128)
     B, H, K = 1, 1, 64
 
     current_pos = 50

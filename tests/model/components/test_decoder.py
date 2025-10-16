@@ -22,7 +22,7 @@ def test_transformer_block_contract():
     # 1. arrange
     B, L, D, H = 2, 7, 16, 2
     head_dim = D // H
-    block = TransformerBlock(hid_dim=D, n_heads=H, ff_mult=4, dropout=0.0, attn_bias=False)
+    block = TransformerBlock(hid_dim=D, n_heads=H, ff_mult=4, dropout=0.0, attn_bias=False, context_window=128)
     x_BLD = torch.randn(B, L, D)
     mask_B1LL = torch.ones(B, 1, L, L, dtype=torch.bool)
 
@@ -51,6 +51,7 @@ def test_moe_transformer_block_contract():
         ff_mult=4,
         dropout=0.0,
         attn_bias=False,
+        context_window=128,
         n_experts=4,
         top_k=2,
         capacity_factor=1.25,
@@ -195,12 +196,13 @@ def test_transformer_block_with_kv_cache_contract(block_class):
             ff_mult=4,
             dropout=0.0,
             attn_bias=False,
+            context_window=128,
             n_experts=4,
             top_k=2,
             capacity_factor=1.25,
         )
     else:
-        block = block_class(hid_dim=D, n_heads=H, ff_mult=4, dropout=0.0, attn_bias=False)
+        block = block_class(hid_dim=D, n_heads=H, ff_mult=4, dropout=0.0, attn_bias=False, context_window=128)
 
     # new input is just one token
     x_BLD = torch.randn(B, new_len, D)
