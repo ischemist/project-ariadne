@@ -1,3 +1,5 @@
+from typing import cast
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -6,33 +8,42 @@ type Tensor = torch.Tensor
 
 
 class FFN(nn.Module):
-    """Positionwise feedforward layer.
+    """SwiGLU Positionwise feedforward layer.
 
     Applies a two-layer feedforward network to the input.
+    implements the swiglu activation function from https://arxiv.org/abs/2002.05202
     """
 
-    def __init__(self, hid_dim: int, ff_mult: int, ff_activation: nn.Module, dropout: float, bias: bool = True):
+    def __init__(self, hid_dim: int, ff_mult: int, dropout: float, bias: bool = True):
         """Initializes the PositionwiseFeedforwardLayer.
 
         Args:
             hid_dim: The hidden dimension size (D).
             ff_mult: The feed-forward expansion factor.
-            ff_activation: The activation function.
             dropout: The dropout rate.
+            bias: whether to use bias in the linear layers.
         """
         super().__init__()
 
-        self.fc_1 = nn.Linear(hid_dim, ff_mult * hid_dim, bias=bias)
-        self.activ = ff_activation
-        self.fc_2 = nn.Linear(hid_dim * ff_mult, hid_dim, bias=bias)
+        # ff_dim calculation from llama paper (appendix a)
+        ff_dim = int(2 * (ff_mult * hid_dim) / 3)
+        self.w1 = nn.Linear(hid_dim, ff_dim, bias=bias)
+        self.w2 = nn.Linear(ff_dim, hid_dim, bias=bias)
+        self.w3 = nn.Linear(hid_dim, ff_dim, bias=bias)
 
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x_BLD: Tensor) -> Tensor:
-        """Forward pass of the PositionwiseFeedforwardLayer"""
-        x_BLF = self.dropout(self.activ(self.fc_1(x_BLD)))
-        x_BLD = self.fc_2(x_BLF)
-        return x_BLD
+        """
+        Forward pass with SwiGLU activation.ArithmeticError
+
+        the core idea is to change the ffn from a simple
+            linear -> activation -> linear
+        to a gated structure:
+            (silu(linear1(x)) * linear3(x)) @ linear2.t
+        """
+        # f.silu is the activation function for swiglu
+        return cast(Tensor, self.dropout(self.w2(F.silu(self.w1(x_BLD)) * self.w3(x_BLD))))
 
 
 class NoisyTopkRouter(nn.Module):
@@ -92,7 +103,6 @@ class SparseMoE(nn.Module):
         n_experts: int,
         top_k: int,
         ff_mult: int,
-        ff_activation: nn.Module,
         dropout: float,
         capacity_factor: float,
     ):
@@ -103,26 +113,23 @@ class SparseMoE(nn.Module):
             n_experts: The number of experts (E).
             top_k: The number of top experts to route to (k).
             ff_mult: The feed-forward expansion factor.
-            ff_activation: The activation function type.
             dropout: The dropout rate.
             capacity_factor: The capacity factor for each expert.
         """
         super().__init__()
         self.router = NoisyTopkRouter(hid_dim, n_experts, top_k)
 
-        ff_dim = hid_dim * ff_mult
+        ff_dim = int(2 * (ff_mult * hid_dim) / 3)
         self.w1 = nn.Parameter(torch.empty(n_experts, hid_dim, ff_dim))
-        self.b1 = nn.Parameter(torch.empty(n_experts, ff_dim))
         self.w2 = nn.Parameter(torch.empty(n_experts, ff_dim, hid_dim))
-        self.b2 = nn.Parameter(torch.empty(n_experts, hid_dim))
+        self.w3 = nn.Parameter(torch.empty(n_experts, hid_dim, ff_dim))
 
         for i in range(n_experts):
             nn.init.kaiming_uniform_(self.w1[i])
-            nn.init.zeros_(self.b1[i])
             nn.init.kaiming_uniform_(self.w2[i])
-            nn.init.zeros_(self.b2[i])
+            nn.init.kaiming_uniform_(self.w3[i])
 
-        self.activ = ff_activation
+        self.dropout = nn.Dropout(dropout)
 
         self.n_experts = n_experts
         self.top_k = top_k
@@ -166,9 +173,8 @@ class SparseMoE(nn.Module):
         # this is the magic of tensorized indexing.
         # indices_BLk is [B, L, k], w1 is [E, D, F] -> selected_w1 is [B, L, k, D, F]
         selected_w1 = self.w1[indices_BLk]
-        selected_b1 = self.b1[indices_BLk]
         selected_w2 = self.w2[indices_BLk]
-        selected_b2 = self.b2[indices_BLk]
+        selected_w3 = self.w3[indices_BLk]
 
         # expand input for matmul: [B, L, D] -> [B, L, 1, D]
         x_BL1D = x_BLD.unsqueeze(2)
@@ -176,14 +182,14 @@ class SparseMoE(nn.Module):
         # einsum does the heavy lifting. it's basically a batched matmul for each
         # token against its k selected expert weight sets.
         # (B, L, 1, D) @ (B, L, k, D, F) -> (B, L, k, F)
-        hidden_BLkF = torch.einsum("blnd,blkdf->blkf", x_BL1D, selected_w1) + selected_b1
-        activated_BLkF = self.activ(hidden_BLkF)
-        # (B, L, k, F) @ (B, L, k, F, D) -> (B, L, k, D)
-        expert_outputs_BLkD = torch.einsum("blkf,blkfd->blkd", activated_BLkF, selected_w2) + selected_b2
+        hidden1_BLkF = torch.einsum("blid,blkdf->blkf", x_BL1D, selected_w1)
+        hidden3_BLkF = torch.einsum("blid,blkdf->blkf", x_BL1D, selected_w3)
+        activated_BLkF = F.silu(hidden1_BLkF) * hidden3_BLkF
+        expert_outputs_BLkD = torch.einsum("blkf,blkfd->blkd", activated_BLkF, selected_w2)
 
         # 4. combine expert outputs
         # weight the outputs by the (masked) gates and sum over the k experts.
         weighted_outputs_BLkD = expert_outputs_BLkD * gates_BLk.unsqueeze(-1)
-        final_output_BLD = weighted_outputs_BLkD.sum(dim=2)
+        final_output_BLD = self.dropout(weighted_outputs_BLkD.sum(dim=2))
 
         return final_output_BLD, gating_output_BLE

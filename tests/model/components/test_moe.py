@@ -1,6 +1,5 @@
 import pytest
 import torch
-import torch.nn as nn
 
 from directmultistep.model.components.moe import FFN, NoisyTopkRouter, SparseMoE
 
@@ -15,7 +14,6 @@ def moe_config():
         "n_experts": 4,
         "top_k": 2,
         "ff_mult": 2,
-        "ff_activation": nn.GELU(),
         "dropout": 0.0,
         "capacity_factor": 1.25,
         "batch_size": 8,
@@ -43,7 +41,6 @@ class TestFFN:
         ffn = FFN(
             hid_dim=moe_config["hid_dim"],
             ff_mult=moe_config["ff_mult"],
-            ff_activation=moe_config["ff_activation"],
             dropout=moe_config["dropout"],
         )
         expected_shape = dummy_input_bld.shape
@@ -106,7 +103,6 @@ class TestSparseMoE:
             n_experts=moe_config["n_experts"],
             top_k=moe_config["top_k"],
             ff_mult=moe_config["ff_mult"],
-            ff_activation=moe_config["ff_activation"],
             dropout=moe_config["dropout"],
             capacity_factor=moe_config["capacity_factor"],
         )
@@ -134,7 +130,6 @@ class TestSparseMoE:
             n_experts=n_experts,
             top_k=top_k,
             ff_mult=2,
-            ff_activation=nn.GELU(),
             dropout=0.0,
             capacity_factor=capacity_factor,
         )
@@ -167,7 +162,6 @@ class TestSparseMoE:
             n_experts=8,
             top_k=2,
             ff_mult=4,
-            ff_activation=nn.GELU(),
             dropout=0.0,
             capacity_factor=1.25,
         )
@@ -200,7 +194,6 @@ class TestSparseMoE:
             n_experts=n_experts,
             top_k=top_k,
             ff_mult=2,
-            ff_activation=nn.GELU(),
             dropout=0.0,
             capacity_factor=capacity_factor,
         )

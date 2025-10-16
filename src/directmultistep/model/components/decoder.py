@@ -23,14 +23,13 @@ class TransformerBlock(nn.Module):
         hid_dim: int,
         n_heads: int,
         ff_mult: int,
-        ff_activation: nn.Module,
         dropout: float,
         attn_bias: bool,
-        ff_bias: bool = True,
+        ff_bias: bool = False,
     ):
         super().__init__()
-        self.ln_1 = nn.LayerNorm(hid_dim)
-        self.ln_2 = nn.LayerNorm(hid_dim)
+        self.ln_1 = nn.RMSNorm(hid_dim)
+        self.ln_2 = nn.RMSNorm(hid_dim)
         self.attention = MultiHeadAttentionLayer(
             hid_dim=hid_dim,
             n_heads=n_heads,
@@ -39,9 +38,7 @@ class TransformerBlock(nn.Module):
             use_rope=True,
         )
 
-        self.mlp: nn.Module = FFN(
-            hid_dim=hid_dim, ff_mult=ff_mult, ff_activation=ff_activation, dropout=dropout, bias=ff_bias
-        )
+        self.mlp: nn.Module = FFN(hid_dim=hid_dim, ff_mult=ff_mult, dropout=dropout, bias=ff_bias)
         self.dropout = nn.Dropout(dropout)
 
     def forward(
@@ -67,7 +64,6 @@ class MoETransformerBlock(TransformerBlock):
         hid_dim: int,
         n_heads: int,
         ff_mult: int,
-        ff_activation: nn.Module,
         dropout: float,
         attn_bias: bool,
         n_experts: int,
@@ -78,7 +74,6 @@ class MoETransformerBlock(TransformerBlock):
             hid_dim=hid_dim,
             n_heads=n_heads,
             ff_mult=ff_mult,
-            ff_activation=ff_activation,
             dropout=dropout,
             attn_bias=attn_bias,
         )
@@ -88,7 +83,6 @@ class MoETransformerBlock(TransformerBlock):
             n_experts=n_experts,
             top_k=top_k,
             ff_mult=ff_mult,
-            ff_activation=ff_activation,
             dropout=dropout,
             capacity_factor=capacity_factor,
         )
@@ -120,7 +114,6 @@ class Decoder(nn.Module):
         n_layers: int,
         n_heads: int,
         ff_mult: int,
-        ff_activation: str,
         dropout: float,
         attn_bias: bool,
         n_experts: int = 0,
@@ -137,9 +130,6 @@ class Decoder(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.scale = torch.sqrt(torch.FloatTensor([hid_dim]))
 
-        # look up the activation module from the string
-        activation_module = activation_dict[ff_activation]
-
         layers: list[nn.Module] = []
         for _ in range(n_layers):
             if n_experts > 0:
@@ -148,7 +138,6 @@ class Decoder(nn.Module):
                         hid_dim=hid_dim,
                         n_heads=n_heads,
                         ff_mult=ff_mult,
-                        ff_activation=activation_module,
                         dropout=dropout,
                         attn_bias=attn_bias,
                         n_experts=n_experts,
@@ -162,14 +151,13 @@ class Decoder(nn.Module):
                         hid_dim=hid_dim,
                         n_heads=n_heads,
                         ff_mult=ff_mult,
-                        ff_activation=activation_module,
                         dropout=dropout,
                         attn_bias=attn_bias,
                     )
                 )
         self.layers = nn.ModuleList(layers)
 
-        self.final_ln = nn.LayerNorm(hid_dim)
+        self.final_ln = nn.RMSNorm(hid_dim)
         self.lm_head = nn.Linear(hid_dim, vocab_dim, bias=False)
 
     @property
