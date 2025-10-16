@@ -92,7 +92,6 @@ def decoder_config() -> dict:
         "n_layers": 2,
         "n_heads": 2,
         "ff_mult": 4,
-        "ff_activation": "gelu",
         "dropout": 0.0,
         "attn_bias": False,
         "context_window": 2048,

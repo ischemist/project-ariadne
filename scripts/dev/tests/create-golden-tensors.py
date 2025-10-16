@@ -6,7 +6,6 @@ Usage:
 from pathlib import Path
 
 import torch
-import torch.nn as nn
 
 from directmultistep.model import create_model
 from directmultistep.model.components.attention import MultiHeadAttentionLayer
@@ -93,7 +92,6 @@ def generate_golden_moe_tensors() -> None:
         n_experts=8,
         top_k=2,
         ff_mult=4,
-        ff_activation=nn.GELU(),
         dropout=0.0,
         capacity_factor=1.25,
     )
@@ -101,7 +99,7 @@ def generate_golden_moe_tensors() -> None:
     # 2. Act: run the forward pass
     model.eval()
     with torch.no_grad():
-        output_tensor = model(input_tensor)
+        output_tensor, _gates = model(input_tensor)
 
     # 3. Save: store the artifacts
     input_path = output_dir / "moe_input.pt"
@@ -131,7 +129,6 @@ def generate_golden_decoder_tensors() -> None:
             "n_layers": 2,
             "n_heads": 2,
             "ff_mult": 4,
-            "ff_activation": "gelu",
             "dropout": 0.0,
             "attn_bias": False,
             "context_window": 2048,
@@ -179,15 +176,7 @@ def generate_golden_decoder_tensors() -> None:
 def generate_golden_dms_tensors() -> None:
     torch.manual_seed(42)
 
-    config = ModelConfig(
-        vocab_dim=512,
-        hid_dim=64,
-        n_layers=3,
-        n_heads=4,
-        ff_mult=2,
-        ff_activation="gelu",
-        dropout=0.5,
-    )
+    config = ModelConfig(vocab_dim=512, hid_dim=64, n_layers=3, n_heads=4, ff_mult=2, dropout=0.5, context_window=2048)
 
     model = create_model(config)
     model.eval()
@@ -212,6 +201,6 @@ if __name__ == "__main__":
     # generate_golden_rope_tensors()
     # generate_golden_attention_tensors()
     # generate_golden_moe_tensors()
-    # generate_golden_decoder_tensors()
+    generate_golden_decoder_tensors()
     generate_golden_dms_tensors()
     print("...done.")

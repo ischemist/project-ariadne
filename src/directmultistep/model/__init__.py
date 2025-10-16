@@ -17,7 +17,6 @@ def create_model(config: ModelConfig) -> DirectMultiStepV2:
         n_layers=config.n_layers,
         n_heads=config.n_heads,
         ff_mult=config.ff_mult,
-        ff_activation=config.ff_activation,
         dropout=config.dropout,
         attn_bias=config.attn_bias,
         n_experts=config.n_experts,

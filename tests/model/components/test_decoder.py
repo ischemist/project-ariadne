@@ -22,7 +22,7 @@ def test_transformer_block_contract():
     # 1. arrange
     B, L, D, H = 2, 7, 16, 2
     head_dim = D // H
-    block = TransformerBlock(hid_dim=D, n_heads=H, ff_mult=4, ff_activation=nn.GELU(), dropout=0.0, attn_bias=False)
+    block = TransformerBlock(hid_dim=D, n_heads=H, ff_mult=4, dropout=0.0, attn_bias=False)
     x_BLD = torch.randn(B, L, D)
     mask_B1LL = torch.ones(B, 1, L, L, dtype=torch.bool)
 
@@ -49,7 +49,6 @@ def test_moe_transformer_block_contract():
         hid_dim=D,
         n_heads=H,
         ff_mult=4,
-        ff_activation=nn.GELU(),
         dropout=0.0,
         attn_bias=False,
         n_experts=4,
@@ -164,17 +163,6 @@ def test_decoder_forward_with_kv_cache_contract(decoder_config: dict):
 
 
 @pytest.mark.contract
-def test_decoder_raises_on_invalid_activation(decoder_config: dict):
-    # 1. arrange
-    bad_config = decoder_config.copy()
-    bad_config["ff_activation"] = "not_a_real_activation_bro"
-
-    # 2. act & 3. assert
-    with pytest.raises(KeyError):
-        _ = Decoder(**bad_config)
-
-
-@pytest.mark.contract
 @pytest.mark.parametrize("use_abs_pos", [True, False])
 def test_decoder_instantiation_abs_pos_toggle(decoder_config: dict, use_abs_pos: bool):
     # 1. arrange
@@ -205,7 +193,6 @@ def test_transformer_block_with_kv_cache_contract(block_class):
             hid_dim=D,
             n_heads=H,
             ff_mult=4,
-            ff_activation=nn.GELU(),
             dropout=0.0,
             attn_bias=False,
             n_experts=4,
@@ -213,7 +200,7 @@ def test_transformer_block_with_kv_cache_contract(block_class):
             capacity_factor=1.25,
         )
     else:
-        block = block_class(hid_dim=D, n_heads=H, ff_mult=4, ff_activation=nn.GELU(), dropout=0.0, attn_bias=False)
+        block = block_class(hid_dim=D, n_heads=H, ff_mult=4, dropout=0.0, attn_bias=False)
 
     # new input is just one token
     x_BLD = torch.randn(B, new_len, D)

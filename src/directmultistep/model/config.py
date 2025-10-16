@@ -1,5 +1,3 @@
-from typing import Literal
-
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -13,7 +11,6 @@ class ModelConfig(BaseModel):
     n_heads: int = Field(..., gt=0)
     ff_mult: int = Field(..., gt=0)
     context_window: int = Field(2048, gt=0)
-    ff_activation: Literal["gelu", "relu"] = "gelu"
     dropout: float = Field(default=0.1, ge=0.0, le=1.0)
     attn_bias: bool = False
     use_abs_pos: bool = False
