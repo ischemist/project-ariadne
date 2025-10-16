@@ -260,7 +260,7 @@ def train(
                         "lr": scheduler.get_last_lr()[0],
                         "tokens_processed": training_state.tokens_processed,
                         "routes_processed": training_state.routes_processed,
-                        "flops_g": training_state.flops_processed / 1e9,  # gigaflops
+                        "flops": training_state.flops_processed,
                     }
                     progress_bar.set_postfix({"loss": avg_loss})
 

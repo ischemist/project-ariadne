@@ -8,7 +8,7 @@ conf = ModelConfig(
     n_heads=8,
     ff_mult=3,
     n_experts=4,
-    top_k=3,
+    top_k=2,
     context_window=2048,
 )
 
