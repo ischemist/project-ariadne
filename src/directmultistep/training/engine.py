@@ -23,6 +23,7 @@ class TrainingStateTracker:
         self.global_step = 0
         self.tokens_processed = 0
         self.routes_processed = 0
+        self.flops_processed = 0
 
     def state_dict(self) -> dict[str, int]:
         """returns the state as a dictionary."""
@@ -30,6 +31,7 @@ class TrainingStateTracker:
             "global_step": self.global_step,
             "tokens_processed": self.tokens_processed,
             "routes_processed": self.routes_processed,
+            "flops_processed": self.flops_processed,
         }
 
     def load_state_dict(self, state_dict: dict[str, int]) -> None:
@@ -37,6 +39,7 @@ class TrainingStateTracker:
         self.global_step = state_dict.get("global_step", 0)
         self.tokens_processed = state_dict.get("tokens_processed", 0)
         self.routes_processed = state_dict.get("routes_processed", 0)
+        self.flops_processed = state_dict.get("flops_processed", 0)
 
 
 def _compute_moe_aux_loss(aux_outputs: list[Tensor]) -> Tensor:
@@ -186,14 +189,16 @@ def train(
     structural_token_ids: set[int],
     logger: CSVLogger,
     training_state: TrainingStateTracker,
+    max_steps: int,
+    n_params: int,
 ) -> None:
     """the main training engine, driven by `max_steps`."""
     model.train()
 
     progress_bar = tqdm(
-        range(training_state.global_step, config.max_steps),
+        range(training_state.global_step, max_steps),
         initial=training_state.global_step,
-        total=config.max_steps,
+        total=max_steps,
         disable=not accelerator.is_local_main_process,
         desc="training",
         dynamic_ncols=True,
@@ -203,6 +208,9 @@ def train(
     data_iterator = iter(train_loader)
 
     for _ in progress_bar:
+        progress_bar.set_description(
+            f"training [{training_state.tokens_processed / 1e9:.3f}b / {config.total_tokens_to_train / 1e9:.3f}b tokens]"
+        )
         try:
             batch = next(data_iterator)
         except StopIteration:
@@ -234,6 +242,9 @@ def train(
                 training_state.routes_processed += routes_in_batch
                 tokens_in_batch = batch["attention_mask"].sum().item() * accelerator.num_processes
                 training_state.tokens_processed += int(tokens_in_batch)
+                flops_per_token = 6 * n_params
+                flops_this_step = int(flops_per_token * tokens_in_batch)
+                training_state.flops_processed += flops_this_step
 
                 if training_state.global_step % config.log_every_n_steps == 0:
                     avg_loss = loss_accumulator / config.log_every_n_steps
@@ -244,6 +255,7 @@ def train(
                         "lr": scheduler.get_last_lr()[0],
                         "tokens_processed": training_state.tokens_processed,
                         "routes_processed": training_state.routes_processed,
+                        "flops_g": training_state.flops_processed / 1e9,  # gigaflops
                     }
                     progress_bar.set_postfix({"loss": avg_loss})
 

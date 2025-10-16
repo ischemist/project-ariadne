@@ -101,7 +101,8 @@ def toy_config(tmp_path) -> TrainConfig:
     return TrainConfig(
         run_name="test_run",
         log_every_n_steps=1,
-        max_steps=100,  # default max steps, can be overridden
+        total_tokens_to_train=10000,  # default budget, can be ignored by tests
+        gradient_accumulation_steps=1,
         val_every_n_steps=10,  # default validation frequency
         data=DataConfig(
             dataset_folder=".",
@@ -115,6 +116,8 @@ def toy_config(tmp_path) -> TrainConfig:
         optimizer=OptimizerConfig(
             adam_lrs={"default": 1e-2, "embed": 1e-2, "head": 1e-2},
             muon_lr=0.1,  # higher lr for toy problem
+            warmup_tokens=500,
+            decay_tokens=8000,
             weight_decay=0.0,
             grad_clip=1.0,
             aux_loss_weight=0.0,
@@ -179,7 +182,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
     # 1. arrange
     components = toy_training_components
     config = components["config"]
-    config.max_steps = 20
+    max_steps_for_test = 20
     accelerator = Accelerator(cpu=True)
 
     model, opt, sched, tl, *vls = accelerator.prepare(
@@ -190,6 +193,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
         *components["val_loaders"].values(),
     )
     val_loaders = dict(zip(components["val_loaders"].keys(), vls, strict=False))
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 
     # 2. act
     train(
@@ -204,6 +208,8 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
         training_state=components["training_state"],
+        max_steps=max_steps_for_test,
+        n_params=n_params,
     )
 
     # 3. assert
@@ -226,7 +232,7 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
     components = toy_training_components
     config = components["config"]
     config.checkpoint.save_every_n_steps = 3
-    config.max_steps = 5
+    max_steps_for_test = 5
     accelerator = Accelerator(cpu=True)
 
     model, opt, sched, tl, *vls = accelerator.prepare(
@@ -237,6 +243,7 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
         *components["val_loaders"].values(),
     )
     val_loaders = dict(zip(components["val_loaders"].keys(), vls, strict=False))
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 
     # 2. act
     train(
@@ -251,6 +258,8 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
         training_state=components["training_state"],
+        max_steps=max_steps_for_test,
+        n_params=n_params,
     )
 
     # 3. assert
@@ -265,7 +274,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
     components = toy_training_components
     config = components["config"]
     config.checkpoint.save_every_n_steps = 5
-    config.max_steps = 5
+    max_steps_for_test = 5
 
     accel1 = Accelerator(cpu=True)
     model1, opt1, sched1, tl1, *vls1 = accel1.prepare(
@@ -276,6 +285,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         *components["val_loaders"].values(),
     )
     accel1.register_for_checkpointing(components["training_state"])
+    n_params = sum(p.numel() for p in model1.parameters() if p.requires_grad)
 
     train(
         config=config,
@@ -289,13 +299,15 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
         training_state=components["training_state"],
+        max_steps=max_steps_for_test,
+        n_params=n_params,
     )
 
     checkpoint_path = config.checkpoint_dir / "step_5"
     assert checkpoint_path.exists()
 
     # ---- phase 2: resume from the checkpoint ----
-    config.max_steps = 10
+    max_steps_for_test = 10
     accel2 = Accelerator(cpu=True)
     resumed_state = TrainingStateTracker()
     resume_logger = CSVLogger(log_dir=config.metrics_dir)
@@ -330,6 +342,8 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         structural_token_ids=components["structural_token_ids"],
         logger=resume_logger,
         training_state=resumed_state,
+        max_steps=max_steps_for_test,
+        n_params=n_params,
     )
 
     # 3. assert
@@ -347,7 +361,7 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
     components = toy_training_components
     config = components["config"]
     config.val_every_n_steps = 5
-    config.max_steps = 7
+    max_steps_for_test = 7
     accelerator = Accelerator(cpu=True)
 
     model, opt, sched, tl, *vls = accelerator.prepare(
@@ -358,6 +372,7 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
         *components["val_loaders"].values(),
     )
     val_loaders = dict(zip(components["val_loaders"].keys(), vls, strict=False))
+    n_params = sum(p.numel() for p in model.parameters())
 
     # 2. act
     train(
@@ -372,6 +387,8 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
         training_state=components["training_state"],
+        max_steps=max_steps_for_test,
+        n_params=n_params,
     )
 
     # 3. assert

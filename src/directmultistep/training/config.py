@@ -42,9 +42,9 @@ class OptimizerConfig(BaseModel):
     muon_lr: float = 0.05
     muon_momentum: float = 0.95
 
-    warmup_steps: int = 2000
-    decay_steps: int = 100000
-    decay_factor: float = 0.1
+    warmup_tokens: int = 200_000_000  # 200m tokens for warmup
+    decay_tokens: int = 12_000_000_000  # decay over 12b tokens, then hold min_lr
+    decay_factor: float = 0.1  # min_lr is 10% of max_lr
     weight_decay: float = 0.1  # per Moonshoot (https://arxiv.org/abs/2502.16982)
     grad_clip: float = 1.0
     aux_loss_weight: float = 0.01
@@ -70,9 +70,11 @@ class LRFinderConfig(BaseModel):
 class TrainConfig(BaseModel):
     run_name: str
     seed: int = 42
-    max_steps: int = 100_000
+    total_tokens_to_train: int = 15_000_000_000  # ~20 epochs of 740M tokens
     log_every_n_steps: int = 100
     val_every_n_steps: int = 10000
+
+    gradient_accumulation_steps: int = 1
 
     data: DataConfig
     model: ModelConfig

@@ -23,6 +23,7 @@ def main() -> None:
         required=True,
         help="path to the run folder.",
     )
+    parser.add_argument("--dry-run", action="store_true", help="run in dry mode")
     args = parser.parse_args()
 
     # load config from yaml
@@ -33,7 +34,7 @@ def main() -> None:
     config = TrainConfig.model_validate(config_dict)
 
     # launch the training session
-    launch_training(config)
+    launch_training(config, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":
