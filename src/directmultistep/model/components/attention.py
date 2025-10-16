@@ -49,7 +49,7 @@ class MultiHeadAttentionLayer(nn.Module):
         query_BLD: Tensor,
         key_BMD: Tensor,
         value_BMD: Tensor,
-        mask_B11M: Tensor | None = None,
+        mask_B1LM: Tensor | None = None,
         past_key_value: tuple[Tensor, Tensor] | None = None,
     ) -> tuple[Tensor, tuple[Tensor, Tensor]]:
         """
@@ -104,12 +104,12 @@ class MultiHeadAttentionLayer(nn.Module):
 
         # during generation with a kv cache, L=1 and M > 1, so is_causal would be false.
         # the mask must be constructed correctly by the top-level model component.
-        use_internal_causal_mask = mask_B11M is None
+        use_internal_causal_mask = mask_B1LM is None
         attn_output_BHLK = F.scaled_dot_product_attention(
             query=Q_BHLK,
             key=K_BHMK,
             value=V_BHMK,
-            attn_mask=mask_B11M if not use_internal_causal_mask else None,
+            attn_mask=mask_B1LM if not use_internal_causal_mask else None,
             dropout_p=self.dropout.p if self.training else 0.0,
             is_causal=use_internal_causal_mask,
         )

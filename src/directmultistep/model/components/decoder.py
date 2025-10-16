@@ -201,7 +201,9 @@ class Decoder(nn.Module):
 
         # 3. combine with padding mask
         combined_mask_BLL = padding_mask_BL.unsqueeze(1) & final_causal_mask_BLL
-        attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
+        # attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
+        attn_mask_B1LL = torch.zeros(B, 1, L, L, device=device, dtype=torch.float32)
+        attn_mask_B1LL.masked_fill_(~combined_mask_BLL.unsqueeze(1), -torch.inf)
 
         tok_emb_BLD = self.tok_embedding(input_ids_BL) * self.scale.to(device)
         if self.use_abs_pos:
