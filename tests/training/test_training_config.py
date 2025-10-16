@@ -15,7 +15,8 @@ from directmultistep.training.config import (
 def test_data_config_derives_correct_paths():
     # arrange: added bucket_boundaries to satisfy the model
     config = DataConfig(
-        dataset_folder="/tmp/dataset",
+        logbook_dir=Path("/tmp/logbook"),
+        dataset_dir=Path("/tmp/dataset"),
         train_file="train.sexpr",
         val_files={"val": "val.sexpr.gz"},
         vocab_name="v1",
@@ -41,7 +42,8 @@ def test_train_config_derives_correct_paths():
     config = TrainConfig(
         run_name="test-run-123",
         data=DataConfig(
-            dataset_folder="/tmp/folder",
+            logbook_dir=Path("/tmp/logbook"),
+            dataset_dir=Path("/tmp/folder"),
             train_file="train.sexpr.gz",
             val_files={"val": "val.sexpr.gz"},
             vocab_name="",
@@ -51,8 +53,8 @@ def test_train_config_derives_correct_paths():
         optimizer=OptimizerConfig(),
         checkpoint=CheckpointConfig(save_dir=Path("/tmp/runs")),
     )
-    expected_checkpoint_dir = Path("/tmp/runs/test-run-123/checkpoints")
-    expected_metrics_dir = Path("/tmp/runs/test-run-123/metrics")
+    expected_checkpoint_dir = Path("/tmp/logbook/test-run-123/training/checkpoints")
+    expected_metrics_dir = Path("/tmp/logbook/test-run-123/training/metrics")
 
     # 2. act: access the properties being tested.
     checkpoint_dir = config.checkpoint_dir

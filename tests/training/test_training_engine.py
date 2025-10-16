@@ -1,6 +1,7 @@
 import csv
 import math
 from functools import partial
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -103,9 +104,10 @@ def toy_config(tmp_path) -> TrainConfig:
         log_every_n_tokens=1,
         total_tokens_to_train=10000,  # default budget, can be ignored by tests
         gradient_accumulation_steps=1,
-        val_every_n_tokens=10,  # default validation frequency
+        val_every_n_tokens=100_000,
         data=DataConfig(
-            dataset_folder=".",
+            logbook_dir=tmp_path / "logbook",
+            dataset_dir=Path("."),
             train_file="",
             val_files={"val_set_1": ""},
             vocab_name="",
@@ -122,7 +124,7 @@ def toy_config(tmp_path) -> TrainConfig:
             grad_clip=1.0,
             aux_loss_weight=0.0,
         ),
-        checkpoint=CheckpointConfig(save_dir=run_dir, save_every_n_steps=None),
+        checkpoint=CheckpointConfig(save_dir=run_dir, save_every_n_tokens=None),
     )
 
 
@@ -227,11 +229,11 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
 
 
 def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
-    """verifies checkpoints are saved at the correct step interval."""
+    """verifies checkpoints are saved based on token count."""
     # 1. arrange
     components = toy_training_components
     config = components["config"]
-    config.checkpoint.save_every_n_steps = 3
+    config.checkpoint.save_every_n_tokens = 150  # a value we'll cross mid-run
     max_steps_for_test = 5
     accelerator = Accelerator(cpu=True)
 
@@ -263,17 +265,21 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
     )
 
     # 3. assert
-    checkpoint_dir = config.checkpoint_dir
-    assert (checkpoint_dir / "step_3").exists()
-    assert not (checkpoint_dir / "step_5").exists()
+    saved_checkpoints = list(config.checkpoint_dir.glob("tokens_*"))
+    # with batch tokens ~44, we expect to cross 150 tokens around step 4.
+    # we should have exactly one checkpoint by step 5.
+    assert len(saved_checkpoints) == 1, f"expected exactly one checkpoint, got {len(saved_checkpoints)}"
+    saved_token_count = int(saved_checkpoints[0].name.split("_")[1])
+    # the checkpoint should be saved right after crossing the boundary.
+    assert 150 <= saved_token_count < 200  # 150 + ~50 max tokens in a batch
 
 
 def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_components):
-    """verifies resuming continues from the correct global step and data batch."""
-    # ---- phase 1: run and stop, creating a checkpoint ----
+    """verifies checkpoints are saved based on token count."""
+    # 1. arrange
     components = toy_training_components
     config = components["config"]
-    config.checkpoint.save_every_n_steps = 5
+    config.checkpoint.save_every_n_tokens = 160  # a value crossed on the last step of this run
     max_steps_for_test = 5
 
     accel1 = Accelerator(cpu=True)
@@ -303,8 +309,12 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         n_params=n_params,
     )
 
-    checkpoint_path = config.checkpoint_dir / "step_5"
-    assert checkpoint_path.exists()
+    checkpoint_dir = config.checkpoint_dir
+    saved_checkpoints = list(checkpoint_dir.glob("tokens_*"))
+    assert len(saved_checkpoints) > 0, "expected at least one checkpoint to be saved"
+    token_counts = [int(p.name.split("_")[1]) for p in saved_checkpoints]
+    latest_checkpoint_path = checkpoint_dir / f"tokens_{max(token_counts)}"
+    assert latest_checkpoint_path.exists()
 
     # ---- phase 2: resume from the checkpoint ----
     max_steps_for_test = 10
@@ -312,7 +322,6 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
     resumed_state = TrainingStateTracker()
     resume_logger = CSVLogger(log_dir=config.metrics_dir)
 
-    # use a NEW train loader instance to ensure state is loaded, not just reused
     tl2 = DataLoader(
         components["train_loader"].dataset,
         batch_sampler=components["train_loader"].batch_sampler,
@@ -327,7 +336,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         *components["val_loaders"].values(),
     )
     accel2.register_for_checkpointing(resumed_state)
-    accel2.load_state(str(checkpoint_path))
+    accel2.load_state(str(latest_checkpoint_path))
     assert resumed_state.global_step == 5
 
     train(
