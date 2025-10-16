@@ -142,64 +142,78 @@ class SparseMoE(nn.Module):
 
     def forward(self, x_BLD: Tensor) -> tuple[Tensor, Tensor]:
         """
-        forward pass using an expert-by-expert iteration to guarantee memory safety.
-        this avoids materializing a giant (U*k, D, F) tensor of weights.
+        forward pass for sparse moe using token dispatching with capacity factor.
+
+        this is a memory-efficient and compile-friendly implementation that avoids
+        both naive python loops and materializing giant intermediate weight tensors.
+        it works by sorting all token-expert assignments, dropping those that
+        exceed capacity during training, processing them expert-by-expert
+        on contiguous token blocks, and then un-sorting the results.
         """
         B, L, D = x_BLD.shape
         E = self.n_experts
         k = self.top_k
         U = B * L
 
-        # 1. route tokens and get gates.
-        gating_output_BLE, indices_BLk = self.router(x_BLD)
-        indices_Uk = indices_BLk.view(U, k)
-        x_UD = x_BLD.view(U, D)
+        # 1. get routing decisions and flatten everything
+        router_gates_BLE, top_indices_BLk = self.router(x_BLD)
 
-        # 2. apply capacity logic during training to get final, possibly masked, gates.
+        flat_indices_Uk = top_indices_BLk.view(-1)  # shape (U * k)
+        x_UkD = x_BLD.view(U, D).unsqueeze(1).expand(-1, k, -1).reshape(-1, D)
+        flat_gates_Uk = torch.gather(router_gates_BLE.view(U, E), 1, top_indices_BLk.view(U, k)).view(-1)
+
+        # 2. create a permutation to sort all (U*k) assignments by expert id
+        sorted_expert_ids, permutation = flat_indices_Uk.sort(0)
+        permuted_tokens_UkD = x_UkD[permutation]
+        permuted_gates_Uk = flat_gates_Uk[permutation]
+
+        # 3. apply capacity logic during training
         if self.training:
             capacity = int((U / E) * self.capacity_factor)
-            expert_mask_UE = torch_F.one_hot(indices_Uk, num_classes=E).any(dim=1)
-            token_rank_per_expert_UE = torch.cumsum(expert_mask_UE, dim=0) - 1
-            rank_for_assignment_Uk = torch.gather(token_rank_per_expert_UE, 1, indices_Uk)
-            capacity_mask_Uk = rank_for_assignment_Uk < capacity
-            gates_for_assignment_Uk = torch.gather(gating_output_BLE.view(U, E), 1, indices_Uk)
-            final_gates_Uk = gates_for_assignment_Uk * capacity_mask_Uk
-        else:
-            final_gates_Uk = torch.gather(gating_output_BLE.view(U, E), 1, indices_Uk)
+            tokens_per_expert = torch.bincount(sorted_expert_ids, minlength=E)
 
-        # 3. iterate over experts to process tokens in a memory-efficient way.
-        final_output_UD = torch.zeros_like(x_UD)
+            # find the start index of each expert's block in the sorted tensor
+            expert_boundaries = torch.cat(
+                [torch.tensor([0], device=sorted_expert_ids.device), tokens_per_expert.cumsum(0)[:-1]]
+            )
+
+            # compute the rank of each token within its expert's queue
+            # since tokens are sorted by expert, this is equivalent to:
+            # arange(total_assignments) - start_index_of_that_assignment's_expert
+            start_indices_broadcast = torch.repeat_interleave(expert_boundaries, tokens_per_expert)
+            ranks = torch.arange(len(sorted_expert_ids), device=sorted_expert_ids.device) - start_indices_broadcast
+
+            # zero out the gates for tokens that exceed capacity
+            capacity_mask = ranks < capacity
+            permuted_gates_Uk = permuted_gates_Uk * capacity_mask
+
+        # 4. process tokens expert by expert on sorted, contiguous blocks
+        tokens_per_expert = torch.bincount(sorted_expert_ids, minlength=E)
+        tokens_split_by_expert = permuted_tokens_UkD.split(tokens_per_expert.tolist())  # type: ignore
+
+        expert_outputs = []
         for i in range(E):
-            # find which token assignments were routed to this expert (i).
-            # `token_indices` are the indices (from 0 to U-1) of the tokens.
-            # `k_indices` are which of the k choices (from 0 to k-1) this was.
-            token_indices, k_indices = torch.where(indices_Uk == i)
+            tokens_for_expert = tokens_split_by_expert[i]
+            if tokens_for_expert.numel() == 0:
+                expert_outputs.append(torch.empty(0, D, device=x_BLD.device, dtype=x_BLD.dtype))
+                continue
 
-            if token_indices.numel() == 0:
-                continue  # no tokens for this expert, skip.
-
-            # gather the specific tokens and their corresponding gates for this expert.
-            tokens_for_expert = x_UD[token_indices]
-            gates_for_expert = final_gates_Uk[token_indices, k_indices]
-
-            # get this expert's weights. CRUCIALLY, we only load ONE expert's weights
-            # into memory at a time.
             w1, w2, w3 = self.w1[i], self.w2[i], self.w3[i]
-
-            # perform the computation for this batch of tokens.
             hidden1 = tokens_for_expert @ w1
             hidden3 = tokens_for_expert @ w3
             activated = torch_F.silu(hidden1) * hidden3
-            expert_output = activated @ w2
+            output = activated @ w2
+            expert_outputs.append(output)
 
-            # apply gates.
-            gated_output = expert_output * gates_for_expert.unsqueeze(1)
+        # 5. combine results, apply (potentially masked) gates, and "un-sort"
+        concatenated_outputs = torch.cat(expert_outputs, dim=0)
+        gated_permuted_output = concatenated_outputs * permuted_gates_Uk.unsqueeze(-1)
 
-            # scatter-add the results back to the correct positions in the output tensor.
-            # `index_add_` is a memory-safe way to handle this accumulation.
-            final_output_UD.index_add_(0, token_indices, gated_output)
+        inverse_permutation = permutation.argsort()
+        output_UkD = gated_permuted_output[inverse_permutation]
 
-        # 4. reshape back to original shape and apply dropout.
-        final_output_BLD = self.dropout(final_output_UD.view(B, L, D))
+        # 6. sum the k expert outputs for each token and reshape
+        summed_output_UD = output_UkD.view(U, k, D).sum(dim=1)
+        final_output_BLD = self.dropout(summed_output_UD.view(B, L, D))
 
-        return final_output_BLD, gating_output_BLE
+        return final_output_BLD, router_gates_BLE
