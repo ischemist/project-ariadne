@@ -52,7 +52,7 @@ class OptimizerConfig(BaseModel):
 
 class CheckpointConfig(BaseModel):
     save_dir: Path = Path("runs")
-    save_every_n_steps: int | None = 5000  # save every N steps
+    save_every_n_tokens: int | None = 100_000_000  # save every 100M tokens
     keep_last_n: int = 3  # keep only the last 3 checkpoints
 
     resume_from: str | None = None

@@ -231,7 +231,7 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
     # 1. arrange
     components = toy_training_components
     config = components["config"]
-    config.checkpoint.save_every_n_steps = 3
+    config.checkpoint.save_every_n_tokens = 100
     max_steps_for_test = 5
     accelerator = Accelerator(cpu=True)
 
@@ -273,7 +273,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
     # ---- phase 1: run and stop, creating a checkpoint ----
     components = toy_training_components
     config = components["config"]
-    config.checkpoint.save_every_n_steps = 5
+    config.checkpoint.save_every_n_tokens = 5
     max_steps_for_test = 5
 
     accel1 = Accelerator(cpu=True)

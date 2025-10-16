@@ -207,8 +207,16 @@ def train(
     loss_accumulator = 0.0
     data_iterator = iter(train_loader)
     steps_since_last_log = 0
-    next_log_token = config.log_every_n_tokens
-    next_val_token = config.val_every_n_tokens
+
+    def get_next_milestone(current: int, interval: int) -> int:
+        return (current // interval) * interval + interval
+
+    next_log_token = get_next_milestone(training_state.tokens_processed, config.log_every_n_tokens)
+    next_val_token = get_next_milestone(training_state.tokens_processed, config.val_every_n_tokens)
+    if config.checkpoint.save_every_n_tokens:
+        next_save_token = get_next_milestone(training_state.tokens_processed, config.checkpoint.save_every_n_tokens)
+    else:
+        next_save_token = float("inf")  # type:ignore
 
     for _ in progress_bar:
         progress_bar.set_description(
@@ -275,12 +283,11 @@ def train(
                     next_log_token += config.log_every_n_tokens
 
                 # checkpointing
-                if (
-                    config.checkpoint.save_every_n_steps
-                    and training_state.global_step % config.checkpoint.save_every_n_steps == 0
-                ):
+                if training_state.tokens_processed >= next_save_token:
                     accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
                     accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
+                    if config.checkpoint.save_every_n_tokens:
+                        next_save_token += config.checkpoint.save_every_n_tokens
 
     accelerator.print("max_steps reached. training complete.")
 
