@@ -15,7 +15,7 @@ import yaml
 from tqdm import tqdm
 
 from directmultistep.data.io import stream_routes_from_sexpr, stream_sequence_from_sexpr
-from directmultistep.data.prompt import SynthesisSpec, build_training_sequence
+from directmultistep.data.prompt import PromptVariation, SynthesisSpec, build_training_sequence
 from directmultistep.data.representation import PermutationStrategy, RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import ConfigurationError, FileIOError, VocabularyError
@@ -183,20 +183,31 @@ def create_train_val_split(
     return output_dir
 
 
-def create_spec_variations(route: RouteNode) -> list[SynthesisSpec]:
-    """creates multiple conditioning specs for a single route."""
+def create_spec_variations(route: RouteNode, variations: Iterable[PromptVariation]) -> list[SynthesisSpec]:
+    """creates multiple conditioning specs for a single route based on the provided variations."""
     target = route.smiles
     sm_smiles = route.get_deepest_leaf()
     length = route.route_length
-    return [
-        SynthesisSpec._from_canon_str(target=target),
-        SynthesisSpec._from_canon_str(target=target, route_length=length),
-        SynthesisSpec._from_canon_str(target=target, required_sms=[sm_smiles]),
-        SynthesisSpec._from_canon_str(target=target, route_length=length, required_sms=[sm_smiles]),
-    ]
+
+    specs = []
+    for variation in variations:
+        match variation:
+            case PromptVariation.TARGET:
+                specs.append(SynthesisSpec._from_canon_str(target=target))
+            case PromptVariation.TARGET_LENGTH:
+                specs.append(SynthesisSpec._from_canon_str(target=target, route_length=length))
+            case PromptVariation.TARGET_SM:
+                specs.append(SynthesisSpec._from_canon_str(target=target, required_sms=[sm_smiles]))
+            case PromptVariation.TARGET_LENGTH_SM:
+                specs.append(
+                    SynthesisSpec._from_canon_str(target=target, route_length=length, required_sms=[sm_smiles])
+                )
+    return specs
 
 
-def pre_generate_training_sequences(routes: Iterable[RouteNode], output_path: Path) -> None:
+def pre_generate_training_sequences(
+    routes: Iterable[RouteNode], variations: list[PromptVariation], output_path: Path
+) -> None:
     """
     processes routes and writes all training sequence variations to a gzipped file.
     also creates a .manifest.json file with metadata about the generated sequences.
@@ -212,7 +223,7 @@ def pre_generate_training_sequences(routes: Iterable[RouteNode], output_path: Pa
             augmented_routes = [route.get_single_permutation(s) for s in strategies] + [route]
             route_count += 1
             for aug_route in augmented_routes:
-                specs = create_spec_variations(aug_route)
+                specs = create_spec_variations(aug_route, variations)
                 for spec in specs:
                     sequence = build_training_sequence(aug_route, spec)
                     f.write(sequence + "\n")
@@ -228,7 +239,7 @@ def pre_generate_training_sequences(routes: Iterable[RouteNode], output_path: Pa
         "total_sequences": sequence_count,
         "augmentation_details": {
             "permutation_strategies": [s.name for s in strategies] + ["none"],
-            "spec_variations_per_route": 4,  # from create_spec_variations
+            "spec_variations_used": [v.value for v in variations],
         },
         "sequence_file": output_path.name,
     }
@@ -253,12 +264,8 @@ def pre_generate_evaluation_sequences(
     output_dir.mkdir(parents=True, exist_ok=True)
     routes = stream_routes_from_sexpr(input_routes_path)
 
-    output_filenames = (
-        f"{output_prefix}-target-only.sexpr.gz",
-        f"{output_prefix}-target-length.sexpr.gz",
-        f"{output_prefix}-target-sm.sexpr.gz",
-        f"{output_prefix}-target-length-sm.sexpr.gz",
-    )
+    variations_to_generate = list(PromptVariation)
+    output_filenames = [f"{output_prefix}-{v.value}.sexpr.gz" for v in variations_to_generate]
     n_routes = 0
 
     with ExitStack() as stack:
@@ -267,11 +274,11 @@ def pre_generate_evaluation_sequences(
         ]
 
         for route in tqdm(routes, desc=f"generating sequences for '{output_prefix}'", dynamic_ncols=True):
-            specs = create_spec_variations(route)
+            specs = create_spec_variations(route, variations_to_generate)
             n_routes += 1
-            for i, spec in enumerate(specs):
+            for spec, f_out in zip(specs, output_files, strict=True):
                 sequence = build_training_sequence(route, spec)
-                output_files[i].write(sequence + "\n")
+                f_out.write(sequence + "\n")
 
     # create the manifest file for this set of evaluation files
     manifest_path = output_dir / f"{output_prefix}.manifest.json"

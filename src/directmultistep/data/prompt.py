@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import Enum
 
 from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.representation import RouteNode
@@ -18,6 +19,18 @@ from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import RouteParsingError
 from directmultistep.types import SmilesStr
+
+
+class PromptVariation(str, Enum):
+    """enumerates the types of prompt conditioning we can use."""
+
+    TARGET = "target"
+    TARGET_LENGTH = "target-length"
+    TARGET_SM = "target-sm"
+    TARGET_LENGTH_SM = "target-length-sm"
+
+    def __str__(self) -> str:
+        return self.value
 
 
 @dataclass(frozen=True)

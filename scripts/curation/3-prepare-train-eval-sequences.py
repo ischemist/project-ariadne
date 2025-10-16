@@ -16,6 +16,7 @@ from directmultistep.data.curation.utils import (
     pre_generate_training_sequences,
 )
 from directmultistep.data.io import stream_routes_from_sexpr
+from directmultistep.data.prompt import PromptVariation
 from directmultistep.exceptions import FileIOError
 from directmultistep.logging import logger
 
@@ -26,6 +27,18 @@ def main() -> None:
         "split_dir",
         type=str,
         help="split directory name (e.g., split_2025-10-09-21-52_seed42).",
+    )
+    parser.add_argument(
+        "--variations",
+        nargs="+",
+        type=PromptVariation,
+        choices=list(PromptVariation),
+        default=list(PromptVariation),
+        help=(
+            "which prompt variations to use for the training set. "
+            "provide one or more from the available choices. "
+            "defaults to using all four."
+        ),
     )
     args = parser.parse_args()
 
@@ -52,7 +65,7 @@ def main() -> None:
     try:
         train_output_path = save_path / "train-augmented.sexpr.gz"
         routes = stream_routes_from_sexpr(train_path)
-        pre_generate_training_sequences(routes=routes, output_path=train_output_path)
+        pre_generate_training_sequences(routes=routes, variations=args.variations, output_path=train_output_path)
         logger.info("training sequence generation complete.")
 
         pre_generate_evaluation_sequences(

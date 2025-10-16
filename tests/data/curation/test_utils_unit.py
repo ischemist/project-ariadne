@@ -18,6 +18,7 @@ from directmultistep.data.curation.utils import (
     pre_generate_evaluation_sequences,
     pre_generate_training_sequences,
 )
+from directmultistep.data.prompt import PromptVariation
 from directmultistep.exceptions import VocabularyError
 
 
@@ -242,7 +243,7 @@ class TestPreGenerateTrainingSequences:
         output_path = tmp_path / "sequences.sexpr.gz"
 
         # 2. act
-        pre_generate_training_sequences(routes, output_path)
+        pre_generate_training_sequences(routes, list(PromptVariation), output_path)
 
         # 3. assert
         # --- assert sequence file content ---
@@ -272,7 +273,7 @@ class TestPreGenerateTrainingSequences:
             "DEEPEST_ONLY",
             "none",
         ]
-        assert manifest["augmentation_details"]["spec_variations_per_route"] == 4
+        assert len(manifest["augmentation_details"]["spec_variations_used"]) == 4
 
 
 @pytest.mark.unit
@@ -308,7 +309,7 @@ class TestPreGenerateEvaluationSequences:
         # 3. Assert
         # --- assert file creation and content ---
         expected_filenames = [
-            "val-target-only.sexpr.gz",  # fixed this for you
+            "val-target.sexpr.gz",
             "val-target-length.sexpr.gz",
             "val-target-sm.sexpr.gz",
             "val-target-length-sm.sexpr.gz",
