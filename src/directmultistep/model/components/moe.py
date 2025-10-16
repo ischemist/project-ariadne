@@ -125,14 +125,14 @@ class SparseMoE(nn.Module):
         self.router = NoisyTopkRouter(hid_dim, n_experts, top_k)
 
         ff_dim = int(2 * (ff_mult * hid_dim) / 3)
-        self.w1 = nn.Parameter(torch.empty(n_experts, hid_dim, ff_dim))
-        self.w2 = nn.Parameter(torch.empty(n_experts, ff_dim, hid_dim))
-        self.w3 = nn.Parameter(torch.empty(n_experts, hid_dim, ff_dim))
+        self.w1 = nn.ParameterList([nn.Parameter(torch.empty(hid_dim, ff_dim)) for _ in range(n_experts)])
+        self.w2 = nn.ParameterList([nn.Parameter(torch.empty(ff_dim, hid_dim)) for _ in range(n_experts)])
+        self.w3 = nn.ParameterList([nn.Parameter(torch.empty(hid_dim, ff_dim)) for _ in range(n_experts)])
 
-        for i in range(n_experts):
-            nn.init.kaiming_uniform_(self.w1[i])
-            nn.init.kaiming_uniform_(self.w2[i])
-            nn.init.kaiming_uniform_(self.w3[i])
+        for p1, p2, p3 in zip(self.w1, self.w2, self.w3, strict=True):
+            nn.init.kaiming_uniform_(p1)
+            nn.init.kaiming_uniform_(p2)
+            nn.init.kaiming_uniform_(p3)
 
         self.dropout = nn.Dropout(dropout)
 

@@ -58,12 +58,6 @@ def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
         # check if it's a 2d weight in a transformer block
         elif p.ndim == 2 and any(muon_name in name for muon_name in muon_param_names):
             muon_params.append(p)
-        # moe experts are 3d (E, D, F) but we treat each expert matrix as a 2d param
-        elif p.ndim == 3 and "mlp.w" in name:
-            # unbind the (E, D, F) tensor into E tensors of (D, F)
-            # and add each to the muon group
-            for expert_weight in p: # p is (E, D, F), expert_weight is (D, F)
-                muon_params.append(expert_weight)
         else:
             # everything else (biases, layernorm weights) goes to adam
             adam_params_default.append(p)
@@ -113,7 +107,12 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
 
     train_dataset = IndexedSequenceDataset(config.data.train_path, tokenizer)
 
-    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, bucket_boundaries=config.data.bucket_boundaries, tokenizer=tokenizer)
+    collate_fn = partial(
+        collate_synthesis_routes,
+        pad_token_id=pad_token_id,
+        bucket_boundaries=config.data.bucket_boundaries,
+        tokenizer=tokenizer,
+    )
     train_lengths = torch.load(config.data.train_path.with_suffix(".sexpr.lengths"))
 
     torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
