@@ -5,7 +5,8 @@ log_every_n_tokens: 100_000_000
 val_every_n_tokens: 100_000_000
 
 data:
-  dataset_folder: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/splits/split_2025-10-16-18-36_seed42/sequences-tls/"
+  logbook_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/training/"
+  dataset_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/splits/split_2025-10-16-18-36_seed42/sequences-tls/"
   train_file: "train-augmented.sexpr"
   val_files:
     target: val-target-only.sexpr
@@ -46,8 +47,7 @@ optimizer:
   aux_loss_weight: 0.01
 
 checkpoint:
-  save_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/training/"
-  save_every_n_steps: 10000
+  save_every_n_tokens: 100_000_000
   keep_last_n: -1
 
 lr_finder:

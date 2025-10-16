@@ -6,7 +6,8 @@ from directmultistep.model.config import ModelConfig
 
 
 class DataConfig(BaseModel):
-    dataset_folder: str
+    logbook_dir: Path
+    dataset_dir: Path
     train_file: str
     val_files: dict[str, str]
     vocab_name: str
@@ -17,23 +18,23 @@ class DataConfig(BaseModel):
 
     @property
     def train_path(self) -> Path:
-        return Path(self.dataset_folder) / self.train_file
+        return self.dataset_dir / self.train_file
 
     @property
     def train_file_gz(self) -> Path:
-        return Path(self.dataset_folder) / (self.train_file + ".gz")
+        return self.dataset_dir / (self.train_file + ".gz")
 
     @property
     def val_paths(self) -> dict[str, Path]:
-        return {name: Path(self.dataset_folder) / path for name, path in self.val_files.items()}
+        return {name: self.dataset_dir / path for name, path in self.val_files.items()}
 
     @property
     def train_manifest(self) -> Path:
-        return Path(self.dataset_folder) / "train-augmented.manifest.json"
+        return self.dataset_dir / "train-augmented.manifest.json"
 
     @property
     def val_manifest(self) -> Path:
-        return Path(self.dataset_folder) / "val.manifest.json"
+        return Path(self.dataset_dir) / "val.manifest.json"
 
 
 class OptimizerConfig(BaseModel):
@@ -84,11 +85,11 @@ class TrainConfig(BaseModel):
 
     @property
     def checkpoint_dir(self) -> Path:
-        return self.checkpoint.save_dir / self.run_name / "checkpoints"
+        return self.data.logbook_dir / self.run_name / "training" / "checkpoints"
 
     @property
     def metrics_dir(self) -> Path:
-        return self.checkpoint.save_dir / self.run_name / "metrics"
+        return self.data.logbook_dir / self.run_name / "training" / "metrics"
 
 
 if __name__ == "__main__":

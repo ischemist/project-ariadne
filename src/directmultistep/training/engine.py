@@ -284,8 +284,8 @@ def train(
 
                 # checkpointing
                 if training_state.tokens_processed >= next_save_token:
-                    accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
-                    accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
+                    accelerator.print(f"tokens processed {training_state.tokens_processed}: saving checkpoint...")
+                    accelerator.save_state(str(config.checkpoint_dir / f"tokens_{training_state.tokens_processed}"))
                     if config.checkpoint.save_every_n_tokens:
                         next_save_token += config.checkpoint.save_every_n_tokens
 
