@@ -206,6 +206,9 @@ def train(
 
     loss_accumulator = 0.0
     data_iterator = iter(train_loader)
+    steps_since_last_log = 0
+    next_log_token = config.log_every_n_tokens
+    next_val_token = config.val_every_n_tokens
 
     for _ in progress_bar:
         progress_bar.set_description(
@@ -236,6 +239,7 @@ def train(
 
         if accelerator.sync_gradients:
             training_state.global_step += 1
+            steps_since_last_log += 1
 
             if accelerator.is_main_process:
                 routes_in_batch = batch["input_ids"].size(0) * accelerator.num_processes
@@ -246,8 +250,9 @@ def train(
                 flops_this_step = int(flops_per_token * tokens_in_batch)
                 training_state.flops_processed += flops_this_step
 
-                if training_state.global_step % config.log_every_n_steps == 0:
-                    avg_loss = loss_accumulator / config.log_every_n_steps
+                if training_state.tokens_processed >= next_log_token:
+                    # prevent division by zero if a log happens on the first step
+                    avg_loss = loss_accumulator / max(1, steps_since_last_log)
                     logs = {
                         "step": training_state.global_step,
                         "train_loss": avg_loss,
@@ -259,16 +264,15 @@ def train(
                     }
                     progress_bar.set_postfix({"loss": avg_loss})
 
-                    if (
-                        training_state.global_step > 0
-                        and config.val_every_n_steps
-                        and (training_state.global_step % config.val_every_n_steps == 0)
-                    ):
+                    if training_state.tokens_processed >= next_val_token:
                         accelerator.print(f"\nstep {training_state.global_step}: running validation...")
                         val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
                         logs.update(val_metrics)
+                        next_val_token += config.val_every_n_tokens
                     logger.log(logs)
                     loss_accumulator = 0.0
+                    steps_since_last_log = 0
+                    next_log_token += config.log_every_n_tokens
 
                 # checkpointing
                 if (

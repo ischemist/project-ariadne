@@ -100,10 +100,10 @@ def toy_config(tmp_path) -> TrainConfig:
     run_dir = tmp_path / "runs"
     return TrainConfig(
         run_name="test_run",
-        log_every_n_steps=1,
+        log_every_n_tokens=1,
         total_tokens_to_train=10000,  # default budget, can be ignored by tests
         gradient_accumulation_steps=1,
-        val_every_n_steps=10,  # default validation frequency
+        val_every_n_tokens=10,  # default validation frequency
         data=DataConfig(
             dataset_folder=".",
             train_file="",
@@ -360,7 +360,7 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
     # 1. arrange
     components = toy_training_components
     config = components["config"]
-    config.val_every_n_steps = 5
+    config.val_every_n_tokens = 200
     max_steps_for_test = 7
     accelerator = Accelerator(cpu=True)
 
@@ -397,14 +397,15 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
     with open(log_file) as f:
         logs = list(csv.DictReader(f))
 
-    # find the log entry for the validation step
-    val_log_entry = next((row for row in logs if row.get("step") == str(config.val_every_n_steps)), None)
-    assert val_log_entry is not None, f"no log entry found for step {config.val_every_n_steps}"
-
     # check that both total and semantic losses are logged for the validation set
     val_set_name = list(config.data.val_files.keys())[0]
     total_loss_key = f"val_loss_total/{val_set_name}"
     semantic_loss_key = f"val_loss_semantic/{val_set_name}"
+
+    # find the log entry for the validation step
+    val_log_entries = [row for row in logs if total_loss_key in row and row[total_loss_key]]
+    assert len(val_log_entries) == 1, "expected exactly one validation log entry for this test run"
+    val_log_entry = val_log_entries[0]
 
     assert total_loss_key in val_log_entry
     assert val_log_entry[total_loss_key] != ""

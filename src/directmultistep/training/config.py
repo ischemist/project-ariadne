@@ -71,8 +71,8 @@ class TrainConfig(BaseModel):
     run_name: str
     seed: int = 42
     total_tokens_to_train: int = 15_000_000_000  # ~20 epochs of 740M tokens
-    log_every_n_steps: int = 100
-    val_every_n_steps: int = 10000
+    log_every_n_tokens: int = 200_000_000  # log every 200m tokens
+    val_every_n_tokens: int = 5_000_000_000  # validate every 5b tokens
 
     gradient_accumulation_steps: int = 1
 
