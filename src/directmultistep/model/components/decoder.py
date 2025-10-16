@@ -29,8 +29,8 @@ class TransformerBlock(nn.Module):
         ff_bias: bool = True,
     ):
         super().__init__()
-        self.ln_1 = nn.LayerNorm(hid_dim)
-        self.ln_2 = nn.LayerNorm(hid_dim)
+        self.ln_1 = nn.RMSNorm(hid_dim)
+        self.ln_2 = nn.RMSNorm(hid_dim)
         self.attention = MultiHeadAttentionLayer(
             hid_dim=hid_dim,
             n_heads=n_heads,
@@ -169,7 +169,7 @@ class Decoder(nn.Module):
                 )
         self.layers = nn.ModuleList(layers)
 
-        self.final_ln = nn.LayerNorm(hid_dim)
+        self.final_ln = nn.RMSNorm(hid_dim)
         self.lm_head = nn.Linear(hid_dim, vocab_dim, bias=False)
 
     @property
