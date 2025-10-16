@@ -37,11 +37,15 @@ class DataConfig(BaseModel):
 
 
 class OptimizerConfig(BaseModel):
-    lr: float = 3e-4
+    # adam-specific lrs. use 'default' for params not in other groups.
+    adam_lrs: dict[str, float] = {"default": 3e-4, "embed": 6e-4, "head": 3e-4}
+    muon_lr: float = 0.05
+    muon_momentum: float = 0.95
+
     warmup_steps: int = 2000
     decay_steps: int = 100000
     decay_factor: float = 0.1
-    weight_decay: float = 0.01
+    weight_decay: float = 0.1  # per Moonshoot (https://arxiv.org/abs/2502.16982)
     grad_clip: float = 1.0
     aux_loss_weight: float = 0.01
 
