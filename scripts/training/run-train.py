@@ -1,7 +1,7 @@
 """
 Usage:
     uv run accelerate launch scripts/training/run-train.py --run-folder 6x3-0x0-256-nersc
-    uv run scripts/training/run-train.py --run-folder 6x3-0x0-256
+    uv run scripts/training/run-train.py --run-folder 24x3-2x4-256-tls --dry-run
 """
 
 import argparse
@@ -27,7 +27,7 @@ def main() -> None:
     args = parser.parse_args()
 
     # load config from yaml
-    with open(base_dir / "data" / "logbooks" / "training" / args.run_folder / "config.yaml") as f:
+    with open(base_dir / "data" / "logbooks" / args.run_folder / "config.yaml") as f:
         config_dict = yaml.safe_load(f)
 
     # validate and build the config object

@@ -9,7 +9,7 @@ data:
   dataset_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/splits/split_2025-10-16-18-36_seed42/sequences-tls/"
   train_file: "train-augmented.sexpr"
   val_files:
-    target: val-target-only.sexpr
+    target: val-target.sexpr
     target-length: val-target-length.sexpr
     target-sm: val-target-sm.sexpr
     target-length-sm: val-target-length-sm.sexpr
