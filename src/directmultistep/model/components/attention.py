@@ -98,6 +98,8 @@ class MultiHeadAttentionLayer(nn.Module):
             pos_ids_q = torch.arange(cache_len, cache_len + L, device=Q_BHLK.device).unsqueeze(0)
             pos_ids_k = torch.arange(0, K_BHMK.shape[2], device=K_BHMK.device).unsqueeze(0)
             Q_BHLK, K_BHMK = self.rope(Q_BHLK, K_BHMK, position_ids_q=pos_ids_q, position_ids_k=pos_ids_k)
+            Q_BHLK = Q_BHLK.contiguous()
+            K_BHMK = K_BHMK.contiguous()
 
         # 4. compute attention using fused, memory-efficient implementation
         # F.sdpa handles causal masking and dropout internally.
