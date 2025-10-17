@@ -67,8 +67,10 @@ def _load_run_data(metrics_dir: Path) -> dict[str, list[Any]]:
 
     data: dict[str, list[Any]] = defaultdict(list)
     # create dedicated x-axis and metadata for each potential y-axis
-    routes_processed_map: dict[str, list[int]] = defaultdict(list)
+    routes_map: dict[str, list[int]] = defaultdict(list)
     steps_map: dict[str, list[int]] = defaultdict(list)
+    tokens_map: dict[str, list[int]] = defaultdict(list)
+    flops_map: dict[str, list[int]] = defaultdict(list)
 
     for log_file in log_files:
         with open(log_file, newline="") as f:
@@ -77,25 +79,35 @@ def _load_run_data(metrics_dir: Path) -> dict[str, list[Any]]:
                 try:
                     routes = int(row["routes_processed"])
                     step = int(row["step"])
+                    tokens = int(row["tokens_processed"])
+                    flops = int(row["flops"])
                     for key, value in row.items():
                         if value:
                             if key == "lr":
                                 data["lr"].append(float(value))
-                                routes_processed_map["lr"].append(routes)
+                                routes_map["lr"].append(routes)
                                 steps_map["lr"].append(step)
+                                tokens_map["lr"].append(tokens)
+                                flops_map["lr"].append(flops)
                             elif "loss" in key:
                                 data[key].append(float(value))
-                                routes_processed_map[key].append(routes)
+                                routes_map[key].append(routes)
                                 steps_map[key].append(step)
+                                tokens_map[key].append(tokens)
+                                flops_map[key].append(flops)
 
                 except (ValueError, KeyError, TypeError):
                     continue
 
-    # merge the routes and steps maps back into the main data dict
-    for key, routes_list in routes_processed_map.items():
-        data[f"{key}_routes"] = routes_list
-    for key, steps_list in steps_map.items():
-        data[f"{key}_steps"] = steps_list
+    # merge the metadata maps back into the main data dict
+    for key, val_list in routes_map.items():
+        data[f"{key}_routes"] = val_list
+    for key, val_list in steps_map.items():
+        data[f"{key}_steps"] = val_list
+    for key, val_list in tokens_map.items():
+        data[f"{key}_tokens"] = val_list
+    for key, val_list in flops_map.items():
+        data[f"{key}_flops"] = val_list
 
     return data
 
@@ -157,7 +169,9 @@ HOVER_LOSS = (
     "----------------<br>"
     "<b>Step</b>: %{customdata[0]:,}<br>"
     "<b>Routes</b>: %{customdata[1]:,}<br>"
-    "<b>Loss</b>: %{customdata[2]:.4f}<extra></extra>"
+    "<b>Tokens</b>: %{customdata[2]:,}<br>"
+    "<b>FLOPS</b>: %{customdata[3]:.3e}<br>"
+    "<b>Loss</b>: %{customdata[4]:.4f}<extra></extra>"
 )
 
 HOVER_LR = (
@@ -165,7 +179,9 @@ HOVER_LR = (
     "----------------<br>"
     "<b>Step</b>: %{customdata[0]:,}<br>"
     "<b>Routes</b>: %{customdata[1]:,}<br>"
-    "<b>LR</b>: %{customdata[2]:.3e}<extra></extra>"
+    "<b>Tokens</b>: %{customdata[2]:,}<br>"
+    "<b>FLOPS</b>: %{customdata[3]:.3e}<br>"
+    "<b>LR</b>: %{customdata[4]:.3e}<extra></extra>"
 )
 
 
@@ -220,10 +236,22 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
     fig = make_subplots(rows=2, cols=1, subplot_titles=("Loss", "Learning Rate"), vertical_spacing=0.15)
     is_detailed_plot = plot_config.get("style", "") == "detailed"
 
+    # --- x-axis configuration ---
+    x_axis_metric = plot_config.get("x_axis_metric", "flops")
+    x_axis_map = {
+        "routes": ("routes", "Routes Processed"),
+        "tokens": ("tokens", "Tokens Processed"),
+        "flops": ("flops", "FLOPS"),
+    }
+    if x_axis_metric not in x_axis_map:
+        print(f"  (warning) invalid x_axis_metric '{x_axis_metric}'. defaulting to 'flops'.")
+        x_axis_metric = "flops"
+    data_key_suffix, x_axis_title = x_axis_map[x_axis_metric]
+
     for i, run_config in enumerate(plot_config["runs"]):
         run_name = run_config["name"]
         display_name = run_config.get("display_name", run_name)
-        metrics_dir = logbook_dir / run_name / "metrics"
+        metrics_dir = logbook_dir / run_name / "training" / "metrics"
         try:
             run_data = _load_run_data(metrics_dir)
         except FileNotFoundError as e:
@@ -240,6 +268,11 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
                 print(f"  (warning) metric '{csv_column}' not found for run '{run_name}'. skipping.")
                 continue
 
+            x_data_key = f"{csv_column}_{data_key_suffix}"
+            if x_data_key not in run_data:
+                print(f"  (warning) x-axis data '{x_data_key}' not found for run '{run_name}'. skipping.")
+                continue
+
             # 1. arrange
             style = metric_config.get("style", {})
             color_group = style.get("color_group", "train")
@@ -247,14 +280,20 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
             color = palette[i % len(palette)]
             line_color = color.to_rgba_str(style["opacity"]) if "opacity" in style else color.hex_code
             custom_data = np.stack(
-                [run_data[f"{csv_column}_steps"], run_data[f"{csv_column}_routes"], run_data[csv_column]],
+                [
+                    run_data[f"{csv_column}_steps"],
+                    run_data[f"{csv_column}_routes"],
+                    run_data[f"{csv_column}_tokens"],
+                    run_data[f"{csv_column}_flops"],
+                    run_data[csv_column],  # the loss value
+                ],
                 axis=-1,
             )
 
             # 2. act
             fig.add_trace(
                 go.Scatter(
-                    x=run_data[f"{csv_column}_routes"],
+                    x=run_data[x_data_key],
                     y=run_data[csv_column],
                     mode=style.get("mode"),
                     name=f"{display_name} - {metric_config['display_name']}",
@@ -274,11 +313,21 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
 
         # plot learning rate
         if "lr" in run_data:
+            lr_x_data_key = f"lr_{data_key_suffix}"
             lr_color = COLOR_MAP["train"][i % len(COLOR_MAP["train"])]
-            lr_custom_data = np.stack([run_data["lr_steps"], run_data["lr_routes"], run_data["lr"]], axis=-1)
+            lr_custom_data = np.stack(
+                [
+                    run_data["lr_steps"],
+                    run_data["lr_routes"],
+                    run_data["lr_tokens"],
+                    run_data["lr_flops"],
+                    run_data["lr"],
+                ],
+                axis=-1,
+            )
             fig.add_trace(
                 go.Scatter(
-                    x=run_data["lr_routes"],
+                    x=run_data[lr_x_data_key],
                     y=run_data["lr"],
                     mode="lines",
                     name=f"{display_name} - LR",
@@ -293,9 +342,9 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
             )
 
     # 3. assert (well, style)
-    x_axis_type = plot_config.get("x_scale", "log")
+    x_axis_type = plot_config.get("x_axis_scale", "log")
     if x_axis_type not in ["linear", "log"]:
-        print(f"  (warning) invalid x_scale '{x_axis_type}'. defaulting to 'log'.")
+        print(f"  (warning) invalid x_axis_scale '{x_axis_type}'. defaulting to 'log'.")
         x_axis_type = "log"
 
     y_axis_type_loss = plot_config.get("y_scale_loss", "log")
@@ -321,8 +370,8 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
     fig.update_yaxes(title_text="Learning Rate", row=2, col=1, autorange=True)
 
     # the x-axis for both plots is configurable
-    fig.update_xaxes(title_text="Routes Processed", type=x_axis_type, row=1, col=1, autorange=True)
-    fig.update_xaxes(title_text="Routes Processed", type=x_axis_type, row=2, col=1, autorange=True)
+    fig.update_xaxes(title_text=x_axis_title, type=x_axis_type, row=1, col=1, autorange=True)
+    fig.update_xaxes(title_text=x_axis_title, type=x_axis_type, row=2, col=1, autorange=True)
 
     Styler(dark_mode=True).apply_style(fig)
 

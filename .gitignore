@@ -46,4 +46,4 @@ data/logbooks/**/plots/
 data/logbooks/**/evaluations/**/*.jsonl
 data/logbooks/**/archived-*/
 data/logbooks/g1-runs/
-data/analysis/plots/*.html
+data/analysis/plots/**/*.html

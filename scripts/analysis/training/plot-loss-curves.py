@@ -19,7 +19,7 @@ def main() -> None:
     args = parser.parse_args()
 
     data_dir = base_dir / "data"
-    logbook_dir = data_dir / "logbooks" / "training"
+    logbook_dir = data_dir / "logbooks"
     plot_dir = data_dir / "analysis" / "plots"
     plot_dir.mkdir(parents=True, exist_ok=True)
 
