@@ -55,10 +55,10 @@ def main() -> None:
                 f"starting evaluation ({i + 1}/{len(checkpoints_to_run)}) for checkpoint: {checkpoint_info.path.name}"
             )
 
-        evaluator = Evaluator(
-            config, checkpoint_path=checkpoint_info.path, token_count=checkpoint_info.tokens, device=args.device
-        )
-        evaluator.run_benchmark()
+            evaluator = Evaluator(
+                config, checkpoint_path=checkpoint_info.path, token_count=checkpoint_info.tokens, device=args.device
+            )
+            evaluator.run_benchmark()
 
         logger.info("benchmark run finished successfully.")
 

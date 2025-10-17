@@ -3,7 +3,30 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from directmultistep.evaluation.config import BeamSearchConfig, EvalConfig
+from directmultistep.evaluation.config import (
+    BeamSearchConfig,
+    CheckpointSelectionConfig,
+    EvalConfig,
+)
+
+
+@pytest.fixture
+def mock_logbook_dir(tmp_path: Path) -> Path:
+    """creates a mock logbook directory with checkpoints for testing."""
+    logbook_dir = tmp_path / "dms-v2-test-run"
+    checkpoints_dir = logbook_dir / "training" / "checkpoints"
+    checkpoints_dir.mkdir(parents=True)
+
+    # create some checkpoint directories with the new 'tokens_' naming
+    (checkpoints_dir / "tokens_1000").mkdir()
+    (checkpoints_dir / "tokens_2000").mkdir()
+    (checkpoints_dir / "tokens_3000").mkdir()
+    (checkpoints_dir / "not_a_checkpoint").mkdir()  # should be ignored
+
+    # create a dummy training config
+    (logbook_dir / "config.yaml").touch()
+
+    return logbook_dir
 
 
 def test_beam_search_config_valid():
@@ -28,22 +51,33 @@ def test_beam_search_config_invalid():
         BeamSearchConfig.model_validate(bad_config)
 
 
-def test_eval_config_valid_with_specific_checkpoint(tmp_path: Path):
-    # 1. arrange: create a realistic mock directory structure
-    logbook_dir = tmp_path / "dms-v2-test-run"
-    checkpoints_dir = logbook_dir / "training" / "checkpoints"
-    specific_checkpoint = checkpoints_dir / "tokens_12345"
-    specific_checkpoint.mkdir(parents=True)
+@pytest.mark.unit
+def test_checkpoint_selection_config_validation():
+    # 1. arrange
+    # mode 'specific' requires tokens
+    with pytest.raises(ValidationError, match="mode 'specific' requires a non-empty list for 'tokens'"):
+        CheckpointSelectionConfig(mode="specific")
 
+    # mode 'sweep' requires every_n
+    with pytest.raises(ValidationError, match="mode 'sweep' requires a positive integer for 'every_n'"):
+        CheckpointSelectionConfig(mode="sweep")
+
+    # these should be valid
+    assert CheckpointSelectionConfig(mode="specific", tokens=[1000])
+    assert CheckpointSelectionConfig(mode="sweep", every_n=2)
+    assert CheckpointSelectionConfig(mode="latest")
+
+
+@pytest.mark.unit
+def test_resolve_checkpoints_latest_mode(mock_logbook_dir: Path, tmp_path: Path):
+    # 1. arrange
     benchmark_file = tmp_path / "benchmark.sexpr.gz"
     benchmark_file.touch()
 
-    (logbook_dir / "config.yaml").touch()  # needed for model_config_path property
-
     config_dict = {
-        "logbook_dir": str(logbook_dir),
-        "eval_name": "test_run_specific_ckpt",
-        "checkpoint_tokens": 12345,
+        "logbook_dir": str(mock_logbook_dir),
+        "eval_name": "test_latest",
+        "checkpoints": {"mode": "latest"},
         "benchmark_path": str(benchmark_file),
         "beam_search": {"beam_size": 5, "max_new_tokens": 50},
     }
@@ -51,45 +85,63 @@ def test_eval_config_valid_with_specific_checkpoint(tmp_path: Path):
     # 2. act
     config = EvalConfig.model_validate(config_dict)
 
-    # 3. assert: check both direct and derived properties
-    assert config.eval_name == "test_run_specific_ckpt"
-    assert config.output_dir == logbook_dir / "evaluations" / "test_run_specific_ckpt"
-    assert config.results_path == config.output_dir / "results.jsonl"
-    assert config.metrics_path == config.output_dir / "metrics.json"
-    assert config.model_config_path == logbook_dir / "config.yaml"
-    assert config.checkpoint_path == specific_checkpoint
-    assert config.beam_search.length_penalty == 0.5  # check default
+    # 3. assert
+    resolved = config.resolve_checkpoints()
+    assert len(resolved) == 1
+    assert resolved[0].tokens == 3000
+    assert resolved[0].path.name == "tokens_3000"
 
 
-def test_eval_config_resolves_latest_checkpoint(tmp_path: Path):
+@pytest.mark.unit
+def test_resolve_checkpoints_specific_mode(mock_logbook_dir: Path, tmp_path: Path):
     # 1. arrange
-    logbook_dir = tmp_path / "dms-v2-test-run"
-    checkpoints_dir = logbook_dir / "training" / "checkpoints"
-    (checkpoints_dir / "step_100").mkdir(parents=True)
-    latest_checkpoint_dir = checkpoints_dir / "step_200"  # this is the latest
-    latest_checkpoint_dir.mkdir()
-
     benchmark_file = tmp_path / "benchmark.sexpr.gz"
     benchmark_file.touch()
 
     config_dict = {
-        "logbook_dir": str(logbook_dir),
-        "eval_name": "test_run_latest_ckpt",
-        "checkpoint_tokens": "latest",  # explicitly test this feature
+        "logbook_dir": str(mock_logbook_dir),
+        "eval_name": "test_specific",
+        "checkpoints": {"mode": "specific", "tokens": [1000, 3000, 9999]},  # 9999 doesn't exist
         "benchmark_path": str(benchmark_file),
-        "beam_search": {"beam_size": 10, "max_new_tokens": 100},
+        "beam_search": {"beam_size": 5, "max_new_tokens": 50},
     }
 
     # 2. act
     config = EvalConfig.model_validate(config_dict)
+    resolved = config.resolve_checkpoints()
+
+    assert len(resolved) == 2
+    assert {ci.tokens for ci in resolved} == {1000, 3000}
+    assert resolved[0].tokens == 1000  # check they are sorted
+    assert resolved[1].tokens == 3000
+
+
+@pytest.mark.unit
+def test_resolve_checkpoints_sweep_mode(mock_logbook_dir: Path, tmp_path: Path):
+    # 1. arrange
+    benchmark_file = tmp_path / "benchmark.sexpr.gz"
+    benchmark_file.touch()
+    config_dict = {
+        "logbook_dir": str(mock_logbook_dir),
+        "eval_name": "test_sweep",
+        "checkpoints": {"mode": "sweep", "every_n": 2},
+        "benchmark_path": str(benchmark_file),
+        "beam_search": {"beam_size": 5, "max_new_tokens": 50},
+    }
+
+    # 2. act
+    config = EvalConfig.model_validate(config_dict)
+    resolved = config.resolve_checkpoints()
 
     # 3. assert
-    assert config.checkpoint_tokens == "latest"
-    # verify the property correctly found the directory with the highest step number
-    assert config.checkpoint_path == latest_checkpoint_dir
+    # checkpoints are 1000, 2000, 3000. every_n=2 should pick 1000 and 3000.
+    assert len(resolved) == 2
+    assert resolved[0].tokens == 1000
+    assert resolved[1].tokens == 3000
 
 
-def test_eval_config_fails_on_missing_dir(tmp_path: Path):
+@pytest.mark.unit
+def test_eval_config_fails_on_missing_logbook_dir(tmp_path: Path):
     # 1. arrange
     config_dict = {
         "logbook_dir": str(tmp_path / "non_existent_run"),  # this dir doesn't exist
@@ -102,3 +154,19 @@ def test_eval_config_fails_on_missing_dir(tmp_path: Path):
     # 2. act & 3. assert
     with pytest.raises(ValidationError, match="logbook_dir does not exist"):
         EvalConfig.model_validate(config_dict)
+
+
+@pytest.mark.unit
+def test_resolve_checkpoints_fails_on_missing_checkpoints_dir(tmp_path: Path):
+    # 1. arrange
+    logbook_dir = tmp_path / "run_with_no_checkpoints"
+    logbook_dir.mkdir()
+    config = EvalConfig(
+        logbook_dir=logbook_dir,
+        eval_name="test",
+        benchmark_path=__file__,  # dummy path
+        beam_search=BeamSearchConfig(beam_size=1, max_new_tokens=1),
+    )
+    # 2. act & 3. assert
+    with pytest.raises(FileNotFoundError, match="checkpoints directory not found"):
+        config.resolve_checkpoints()
