@@ -43,7 +43,7 @@ collectors/
 
 data/logbooks/**/training/
 data/logbooks/**/plots/
-data/logbooks/**/evaluations/**/*.jsonl
+data/logbooks/**/evaluations/**/*.json*
 data/logbooks/**/archived-*/
 data/logbooks/g1-runs/
 data/analysis/plots/**/*.html

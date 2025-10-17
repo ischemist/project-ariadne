@@ -39,6 +39,7 @@ usage() {
     echo "    -u    upload training data (${DATA_TO_UPLOAD})"
     echo "    -m    download metrics (from data/logbooks/**/training/metrics)"
     echo "    -c    download checkpoints (from data/logbooks/**/training/checkpoints)"
+    echo "    -e    download evaluations (from data/logbooks/**/evaluations)"
     echo "    -h    show this help message"
     echo
     echo "  example: ./scripts/remote/sync.sh -m"
@@ -48,19 +49,21 @@ usage() {
 UPLOAD=false
 DOWNLOAD_METRICS=false
 DOWNLOAD_CHECKPOINTS=false
+DOWNLOAD_EVALUATIONS=false
 
-while getopts "umch" opt; do
+while getopts "umceh" opt; do
   case $opt in
     u) UPLOAD=true ;;
     m) DOWNLOAD_METRICS=true ;;
     c) DOWNLOAD_CHECKPOINTS=true ;;
+    e) DOWNLOAD_EVALUATIONS=true ;;
     h) usage; exit 0 ;;
     \?) usage; exit 1 ;;
   esac
 done
 
-if ! $UPLOAD && ! $DOWNLOAD_METRICS && ! $DOWNLOAD_CHECKPOINTS; then
-    echo -e "${YELLOW}no action specified. use -u, -m, or -c.${NC}"
+if ! $UPLOAD && ! $DOWNLOAD_METRICS && ! $DOWNLOAD_CHECKPOINTS && ! $DOWNLOAD_EVALUATIONS; then
+    echo -e "${YELLOW}no action specified. use -u, -m, -c, or -e.${NC}"
     usage
     exit 1
 fi
@@ -87,7 +90,7 @@ if $UPLOAD; then
     echo
 fi
 
-if $DOWNLOAD_METRICS || $DOWNLOAD_CHECKPOINTS; then
+if $DOWNLOAD_METRICS || $DOWNLOAD_CHECKPOINTS || $DOWNLOAD_EVALUATIONS; then
     REMOTE_SRC="${REMOTE_PROJECT_ROOT}/data/logbooks/"
     LOCAL_DEST="${PROJECT_ROOT}/data/logbooks/"
     mkdir -p "$LOCAL_DEST"
@@ -96,7 +99,7 @@ if $DOWNLOAD_METRICS || $DOWNLOAD_CHECKPOINTS; then
 
     # use an array for filter opts, it's more robust
     filter_opts=()
-    if $DOWNLOAD_METRICS && ! $DOWNLOAD_CHECKPOINTS; then
+    if $DOWNLOAD_METRICS && ! $DOWNLOAD_CHECKPOINTS && ! $DOWNLOAD_EVALUATIONS; then
         echo -e "${CYAN}--- downloading metrics ONLY ---${NC}"
         # the pattern: include parent dirs, include the target, exclude everything else.
         filter_opts+=(--include='*/')
@@ -105,15 +108,22 @@ if $DOWNLOAD_METRICS || $DOWNLOAD_CHECKPOINTS; then
         filter_opts+=(--include='*/training/metrics/**')
         filter_opts+=(--exclude='*')
 
-    elif ! $DOWNLOAD_METRICS && $DOWNLOAD_CHECKPOINTS; then
+    elif ! $DOWNLOAD_METRICS && $DOWNLOAD_CHECKPOINTS && ! $DOWNLOAD_EVALUATIONS; then
         echo -e "${CYAN}--- downloading checkpoints ONLY ---${NC}"
         filter_opts+=(--include='*/')
         filter_opts+=(--include='*/training/')
         filter_opts+=(--include='*/training/checkpoints/**')
         filter_opts+=(--exclude='*')
 
-    else # both are true
-        echo -e "${CYAN}--- downloading metrics AND checkpoints (and everything else) ---${NC}"
+    elif ! $DOWNLOAD_METRICS && ! $DOWNLOAD_CHECKPOINTS && $DOWNLOAD_EVALUATIONS; then
+        echo -e "${CYAN}--- downloading evaluations ONLY ---${NC}"
+        filter_opts+=(--include='*/')
+        filter_opts+=(--include='*/evaluations/**')
+        filter_opts+=(--exclude='*')
+
+    else # multiple download types selected
+        echo -e "${CYAN}--- downloading multiple artifact types (syncing all run data) ---${NC}"
+
         # no filters needed, sync everything
     fi
 

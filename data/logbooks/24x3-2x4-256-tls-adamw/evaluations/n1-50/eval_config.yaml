@@ -4,7 +4,8 @@ benchmark_path: "data/processed/paroutes/test_sequences/n1-50/n1-50-target-lengt
 stock_path: "data/datasets/paroutes/n1-stock.txt"
 
 checkpoints:
-  mode: "latest"
+  mode: "sweep"
+  every_n: 1
 
 beam_search:
   beam_size: 50
