@@ -166,28 +166,20 @@ SUFFIX_MAP = {
 
 HOVER_LOSS = (
     "<b>%{fullData.name}</b><br>"
-    # "----------------<br>"
-    # "<b>Step</b>: %{customdata[0]:,}<br>"
-    # "<b>Routes</b>: %{customdata[1]:,}<br>"
-    # "<b>Tokens</b>: %{customdata[2]:,}<br>"
-    # "<b>FLOPS</b>: %{customdata[3]:.3e}<br>"
-    # "<b>Loss</b>: %{customdata[4]:.4f}<extra></extra>"
-    "Loss: %{y:.4f}<br>"
-    "Step: %{customdata[0]:,}<br>"
-    "Routes: %{customdata[1]:,}<br>"
-    "Tokens: %{customdata[2]:,}<br>"
-    "FLOPs: %{customdata[3]:.3e}"
-    "<extra></extra>"
-)
-
-HOVER_LR = (
-    "<b>%{fullData.name}</b><br>"
-    "----------------<br>"
     "<b>Step</b>: %{customdata[0]:,}<br>"
     "<b>Routes</b>: %{customdata[1]:,}<br>"
     "<b>Tokens</b>: %{customdata[2]:,}<br>"
     "<b>FLOPS</b>: %{customdata[3]:.3e}<br>"
-    "<b>LR</b>: %{customdata[4]:.3e}<extra></extra>"
+    "<b>Loss</b>: %{customdata[4]:.4f}<extra></extra>"
+)
+
+HOVER_LR = (
+    "<b>%{fullData.name}</b><br>"
+    "<b>Step</b>: %{customdata[0]:,}<br>"
+    "<b>Routes</b>: %{customdata[1]:,}<br>"
+    "<b>Tokens</b>: %{customdata[2]:,}<br>"
+    "<b>FLOPS</b>: %{customdata[3]:.3e}<br>"
+    "<b>LR</b>: %{customdata[4]:.3e}"
 )
 
 
@@ -362,7 +354,7 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
         title_text=plot_config.get("title", "Loss Curves"),
         margin=dict(l=50, r=50, t=80, b=50),
         legend=dict(yanchor="top", y=0.99, xanchor="right", x=0.99),
-        hovermode="x unified",
+        hovermode="closest",
     )
     # the y-axis for loss is now configurable
     fig.update_yaxes(

@@ -12,6 +12,7 @@ class DataConfig(BaseModel):
     val_files: dict[str, str]
     vocab_name: str
     batch_size: int = 32
+    val_batch_size: int = 32
     num_workers: int = 4
 
     bucket_boundaries: list[int]

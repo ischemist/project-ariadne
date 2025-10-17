@@ -131,7 +131,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     for name, path in config.data.val_paths.items():
         val_dataset = IndexedSequenceDataset(path, tokenizer)
         val_lengths = torch.load(path.with_suffix(".sexpr.lengths"))
-        val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
+        val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.val_batch_size)
         val_loaders[name] = DataLoader(
             val_dataset,
             batch_sampler=val_sampler,
