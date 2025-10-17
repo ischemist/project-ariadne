@@ -44,8 +44,8 @@ class Generator:
         for layer_past in past_key_values:
             reordered_past.append(
                 (
-                    layer_past[0].index_select(0, beam_idx),
-                    layer_past[1].index_select(0, beam_idx),
+                    layer_past[0].index_select(0, beam_idx).contiguous(),
+                    layer_past[1].index_select(0, beam_idx).contiguous(),
                 )
             )
         return reordered_past
