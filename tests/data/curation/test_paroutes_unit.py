@@ -7,12 +7,105 @@ from pathlib import Path
 
 import pytest
 
-from directmultistep.data.curation.paroutes import (
-    process_paroutes_file,
-)
+from directmultistep.data.curation.paroutes import _extract_patent_ids_from_paroutes_dict, process_paroutes_file
 from directmultistep.data.io import load_routes_from_sexpr
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import DMSException, FileFormatError, FileIOError
+
+
+@pytest.mark.unit
+class TestPatentExtraction:
+    def test_extract_patent_ids_single_patent(self, paroutes_route_1):
+        """tests that all reaction steps from the same patent are collected into a set of size 1."""
+        # 1. arrange
+        # this fixture contains two reaction nodes, both from 'US20150051201A1'
+        expected = {"US20150051201A1"}
+
+        # 2. act
+        result = _extract_patent_ids_from_paroutes_dict(paroutes_route_1)
+
+        # 3. assert
+        assert result == expected
+
+    def test_extract_patent_ids_mixed_patents(self):
+        """tests that mixed patent ids are correctly identified."""
+        # 1. arrange
+        route_data = {
+            "smiles": "TARGET",
+            "type": "mol",
+            "children": [
+                {
+                    "type": "reaction",
+                    "metadata": {"ID": "PATENT_A;0;1"},
+                    "children": [
+                        {"smiles": "A", "type": "mol"},
+                        {
+                            "smiles": "B",
+                            "type": "mol",
+                            "children": [
+                                {
+                                    "type": "reaction",
+                                    "metadata": {"ID": "PATENT_B;0;2"},
+                                    "children": [{"smiles": "C", "type": "mol"}],
+                                }
+                            ],
+                        },
+                    ],
+                }
+            ],
+        }
+        expected = {"PATENT_A", "PATENT_B"}
+
+        # 2. act
+        result = _extract_patent_ids_from_paroutes_dict(route_data)
+
+        # 3. assert
+        assert result == expected
+
+    def test_extract_patent_ids_no_id_present(self):
+        """tests that routes with missing metadata or ID keys are handled gracefully."""
+        # 1. arrange
+        route_data = {
+            "smiles": "TARGET",
+            "type": "mol",
+            "children": [
+                {
+                    "type": "reaction",
+                    "metadata": {"some_other_key": "value"},
+                    "children": [{"smiles": "A", "type": "mol"}],
+                }
+            ],
+        }
+        expected = set()
+
+        # 2. act
+        result = _extract_patent_ids_from_paroutes_dict(route_data)
+
+        # 3. assert
+        assert result == expected
+
+    def test_extract_patent_ids_leaf_node(self):
+        """tests that a leaf molecule node with no reactions returns an empty set."""
+        # 1. arrange
+        route_data = {"smiles": "LEAF", "type": "mol", "in_stock": True}
+        expected = set()
+
+        # 2. act
+        result = _extract_patent_ids_from_paroutes_dict(route_data)
+
+        # 3. assert
+        assert result == expected
+
+    def test_extract_patent_ids_on_real_data(self, paroutes_routes: list[dict]):
+        """uses the full conftest fixture to check against real data."""
+        # 1. arrange
+        expected_patents = ["US20150051201A1", "US08242133B2"]
+        assert len(paroutes_routes) == len(expected_patents), "test is out of sync with fixture"
+
+        # 2. act & 3. assert
+        for i, route_data in enumerate(paroutes_routes):
+            patent_ids = _extract_patent_ids_from_paroutes_dict(route_data)
+            assert patent_ids == {expected_patents[i]}
 
 
 @pytest.mark.unit

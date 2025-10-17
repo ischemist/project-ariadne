@@ -4,7 +4,7 @@ Script to process paroutes data files.
 Usage:
     uv run scripts/curation/paroutes/process-paroutes.py <input_files> [--output-dir <output_dir>]
 
-    uv run scripts/curation/paroutes/process-paroutes.py all-routes.json.gz
+    uv run scripts/curation/paroutes/process-paroutes.py n1-routes.json.gz --require-single-patent
 
 """
 
@@ -27,6 +27,11 @@ def main() -> None:
         default=Path("data/processed/paroutes"),
         help="Output directory for processed files (default: data/datasets/paroutes)",
     )
+    parser.add_argument(
+        "--require-single-patent",
+        action="store_true",
+        help="Only process routes where all reaction steps originate from a single patent.",
+    )
 
     args = parser.parse_args()
 
@@ -40,11 +45,15 @@ def main() -> None:
             logger.error(f"Input file '{input_path}' does not exist")
             continue
 
-        output_path = args.output_dir / (input_path.with_suffix("").stem + "-canon.sexpr.gz")
+        suffix = "-canon"
+        if args.require_single_patent:
+            suffix += "-single-patent"
+
+        output_path = args.output_dir / (input_path.with_suffix("").stem + suffix + ".sexpr.gz")
 
         logger.info(f"Processing {input_path} -> {output_path}")
         try:
-            process_paroutes_file(input_path, output_path)
+            process_paroutes_file(input_path, output_path, require_single_patent=args.require_single_patent)
             logger.info(f"Successfully processed {input_path}")
         except Exception as e:
             logger.error(f"Error processing {input_path}: {e}")
