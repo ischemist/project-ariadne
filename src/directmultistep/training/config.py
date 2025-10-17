@@ -38,6 +38,8 @@ class DataConfig(BaseModel):
 
 
 class OptimizerConfig(BaseModel):
+    use_muon: bool = True
+
     # adam-specific lrs. use 'default' for params not in other groups.
     adam_lrs: dict[str, float] = {"default": 3e-4, "embed": 6e-4, "head": 3e-4}
     muon_lr: float = 0.05

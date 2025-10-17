@@ -3,6 +3,7 @@ from typing import Any
 
 import torch
 from accelerate import Accelerator
+from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 
@@ -141,24 +142,32 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
 
     # 4. build model, optimizer, and scheduler
     model = create_model(config.model)
-    param_groups = partition_parameters(model)
-    opt_config = config.optimizer
+    optimizer: torch.optim.Optimizer
+    if config.optimizer.use_muon:
+        param_groups = partition_parameters(model)
+        opt_config = config.optimizer
 
-    # configure lrs for each adam group
-    for group in param_groups:
-        if not group["use_muon"]:
-            group_name = group.pop("group_name")
-            group["lr"] = opt_config.adam_lrs.get(group_name, opt_config.adam_lrs["default"])
-            group["weight_decay"] = opt_config.weight_decay
+        # configure lrs for each adam group
+        for group in param_groups:
+            if not group["use_muon"]:
+                group_name = group.pop("group_name")
+                group["lr"] = opt_config.adam_lrs.get(group_name, opt_config.adam_lrs["default"])
+                group["weight_decay"] = opt_config.weight_decay
 
-    # configure muon group
-    for group in param_groups:
-        if group["use_muon"]:
-            group["lr"] = opt_config.muon_lr
-            group["weight_decay"] = opt_config.weight_decay
-            group["momentum"] = opt_config.muon_momentum
+        # configure muon group
+        for group in param_groups:
+            if group["use_muon"]:
+                group["lr"] = opt_config.muon_lr
+                group["weight_decay"] = opt_config.weight_decay
+                group["momentum"] = opt_config.muon_momentum
 
-    optimizer = Muon(param_groups)
+        optimizer = Muon(param_groups)
+    else:
+        optimizer = AdamW(
+            model.parameters(),
+            lr=config.optimizer.adam_lrs["default"],
+            weight_decay=config.optimizer.weight_decay,
+        )
 
     # 4a. calculate step-based schedule from token-based config
     avg_seq_len = train_lengths.float().mean().item()
