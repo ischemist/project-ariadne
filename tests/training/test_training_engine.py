@@ -179,6 +179,7 @@ def toy_training_components(toy_config):
         "val_loaders": val_loaders,
         "logger": logger,
         "training_state": training_state,
+        "sampler": sampler,
         "pad_token_id": pad_token_id,
         "structural_token_ids": structural_token_ids,
     }
@@ -239,7 +240,7 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
     components = toy_training_components
     config = components["config"]
     config.checkpoint.save_every_n_tokens = 150  # a value we'll cross mid-run
-    max_steps_for_test = 5
+    max_steps_for_test = 5  # 44 tk/batch = 220 tokens
     accelerator = Accelerator(cpu=True)
 
     model, opt, sched, tl, *vls = accelerator.prepare(

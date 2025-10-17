@@ -204,8 +204,8 @@ def train(
         dynamic_ncols=True,
     )
 
-    loss_accumulator = 0.0
     data_iterator = iter(train_loader)
+    loss_accumulator = 0.0
     steps_since_last_log = 0
 
     def get_next_milestone(current: int, interval: int) -> int:
@@ -219,77 +219,76 @@ def train(
         next_save_token = float("inf")  # type:ignore
 
     while training_state.global_step < max_steps:
-        for batch in train_loader:
-            progress_bar.set_description(
-                f"training [{training_state.tokens_processed / 1e9:.3f}b / {config.total_tokens_to_train / 1e9:.3f}b tokens]"
-            )
-            try:
-                batch = next(data_iterator)
-            except StopIteration:
-                # dataloader exhausted, restart it for the next epoch of data
-                data_iterator = iter(train_loader)
-                batch = next(data_iterator)
+        progress_bar.set_description(
+            f"training [{training_state.tokens_processed / 1e9:.3f}b / {config.total_tokens_to_train / 1e9:.3f}b tokens]"
+        )
+        try:
+            batch = next(data_iterator)
+        except StopIteration:
+            # dataloader exhausted, restart it for the next epoch of data
+            data_iterator = iter(train_loader)
+            batch = next(data_iterator)
 
-            with accelerator.accumulate(model):
-                logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
-                ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
-                aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
-                loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
-                loss_accumulator += ce_loss.item()
+        with accelerator.accumulate(model):
+            logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
+            ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
+            aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
+            loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
+            loss_accumulator += ce_loss.item()
 
-                accelerator.backward(loss)
+            accelerator.backward(loss)
 
-                if accelerator.sync_gradients and config.optimizer.grad_clip > 0:
-                    accelerator.clip_grad_norm_(model.parameters(), config.optimizer.grad_clip)
+            if accelerator.sync_gradients and config.optimizer.grad_clip > 0:
+                accelerator.clip_grad_norm_(model.parameters(), config.optimizer.grad_clip)
 
-                optimizer.step()
-                scheduler.step()
-                optimizer.zero_grad()
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
 
-            if accelerator.sync_gradients:
-                training_state.global_step += 1
-                steps_since_last_log += 1
-                progress_bar.update(1)
+        if accelerator.sync_gradients:
+            training_state.global_step += 1
+            steps_since_last_log += 1
+            progress_bar.update(1)
 
-                if accelerator.is_main_process:
-                    routes_in_batch = batch["input_ids"].size(0) * accelerator.num_processes
-                    training_state.routes_processed += routes_in_batch
-                    tokens_in_batch = batch["attention_mask"].sum().item() * accelerator.num_processes
-                    training_state.tokens_processed += int(tokens_in_batch)
-                    flops_per_token = 6 * n_params
-                    flops_this_step = int(flops_per_token * tokens_in_batch)
-                    training_state.flops_processed += flops_this_step
+            if accelerator.is_main_process:
+                routes_in_batch = batch["input_ids"].size(0) * accelerator.num_processes
+                training_state.routes_processed += routes_in_batch
+                tokens_in_batch = batch["attention_mask"].sum().item() * accelerator.num_processes
+                training_state.tokens_processed += int(tokens_in_batch)
+                flops_per_token = 6 * n_params
+                flops_this_step = int(flops_per_token * tokens_in_batch)
+                training_state.flops_processed += flops_this_step
 
-                    if training_state.tokens_processed >= next_log_token:
-                        # prevent division by zero if a log happens on the first step
-                        avg_loss = loss_accumulator / max(1, steps_since_last_log)
-                        logs = {
-                            "step": training_state.global_step,
-                            "train_loss": avg_loss,
-                            "train_aux_loss": aux_loss.item() if aux_loss is not None else 0.0,
-                            "lr": scheduler.get_last_lr()[0],
-                            "tokens_processed": training_state.tokens_processed,
-                            "routes_processed": training_state.routes_processed,
-                            "flops": training_state.flops_processed,
-                        }
-                        progress_bar.set_postfix({"loss": avg_loss})
+                if training_state.tokens_processed >= next_log_token:
+                    # prevent division by zero if a log happens on the first step
+                    avg_loss = loss_accumulator / max(1, steps_since_last_log)
+                    logs = {
+                        "step": training_state.global_step,
+                        "train_loss": avg_loss,
+                        "train_aux_loss": aux_loss.item() if aux_loss is not None else 0.0,
+                        "lr": scheduler.get_last_lr()[0],
+                        "tokens_processed": training_state.tokens_processed,
+                        "routes_processed": training_state.routes_processed,
+                        "flops": training_state.flops_processed,
+                    }
+                    progress_bar.set_postfix({"loss": avg_loss})
 
-                        if training_state.tokens_processed >= next_val_token:
-                            accelerator.print(f"\nstep {training_state.global_step}: running validation...")
-                            val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
-                            logs.update(val_metrics)
-                            next_val_token += config.val_every_n_tokens
-                        logger.log(logs)
-                        loss_accumulator = 0.0
-                        steps_since_last_log = 0
-                        next_log_token += config.log_every_n_tokens
+                    if training_state.tokens_processed >= next_val_token:
+                        accelerator.print(f"\nstep {training_state.global_step}: running validation...")
+                        val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
+                        logs.update(val_metrics)
+                        next_val_token += config.val_every_n_tokens
+                    logger.log(logs)
+                    loss_accumulator = 0.0
+                    steps_since_last_log = 0
+                    next_log_token += config.log_every_n_tokens
 
-                    # checkpointing
-                    if training_state.tokens_processed >= next_save_token:
-                        accelerator.print(f"tokens processed {training_state.tokens_processed}: saving checkpoint...")
-                        accelerator.save_state(str(config.checkpoint_dir / f"tokens_{training_state.tokens_processed}"))
-                        if config.checkpoint.save_every_n_tokens:
-                            next_save_token += config.checkpoint.save_every_n_tokens
+                # checkpointing
+                if training_state.tokens_processed >= next_save_token:
+                    accelerator.print(f"tokens processed {training_state.tokens_processed}: saving checkpoint...")
+                    accelerator.save_state(str(config.checkpoint_dir / f"tokens_{training_state.tokens_processed}"))
+                    if config.checkpoint.save_every_n_tokens:
+                        next_save_token += config.checkpoint.save_every_n_tokens
 
     accelerator.print("max_steps reached. training complete.")
 
