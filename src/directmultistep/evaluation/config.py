@@ -1,9 +1,33 @@
+import re
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, FilePath, model_validator
 
-from directmultistep.training.utils import find_latest_checkpoint
+
+class CheckpointInfo(BaseModel):
+    """a simple container for a checkpoint's path and token count."""
+
+    path: Path
+    tokens: int
+
+
+class CheckpointSelectionConfig(BaseModel):
+    """configures which checkpoint(s) to evaluate."""
+
+    mode: Literal["specific", "latest", "sweep"] = "latest"
+    # for mode='specific', provide a list of token counts
+    tokens: list[int] | None = None
+    # for mode='sweep', evaluate every Nth checkpoint
+    every_n: int | None = Field(None, gt=0)
+
+    @model_validator(mode="after")
+    def check_params_for_mode(self) -> "CheckpointSelectionConfig":
+        if self.mode == "specific" and not self.tokens:
+            raise ValueError("mode 'specific' requires a non-empty list for 'tokens'.")
+        if self.mode == "sweep" and (self.every_n is None or self.every_n <= 0):
+            raise ValueError("mode 'sweep' requires a positive integer for 'every_n'.")
+        return self
 
 
 class BeamSearchConfig(BaseModel):
@@ -16,8 +40,9 @@ class EvalConfig(BaseModel):
     logbook_dir: Path
     # unique name for this evaluation run
     eval_name: str
-    # which checkpoint to use. "latest" will be resolved automatically.
-    checkpoint_tokens: int | Literal["latest"] = "latest"
+
+    # configure which checkpoint(s) to run
+    checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)
 
     benchmark_path: FilePath
     stock_path: FilePath | None = None
@@ -30,29 +55,40 @@ class EvalConfig(BaseModel):
         return self.logbook_dir / "evaluations" / self.eval_name
 
     @property
-    def results_path(self) -> Path:
-        return self.output_dir / "results.jsonl"
-
-    @property
-    def metrics_path(self) -> Path:
-        return self.output_dir / "metrics.json"
-
-    @property
     def model_config_path(self) -> Path:
         """infers the path to the training config."""
         return self.logbook_dir / "config.yaml"
 
-    @property
-    def checkpoint_path(self) -> Path:
-        """infers the path to the specific checkpoint directory."""
+    def resolve_checkpoints(self) -> list[CheckpointInfo]:
+        """finds all checkpoint paths to evaluate based on the selection config.""" ""
         checkpoints_root = self.logbook_dir / "training" / "checkpoints"
-        if self.checkpoint_tokens == "latest":
-            latest = find_latest_checkpoint(checkpoints_root)
-            if latest is None:
-                raise FileNotFoundError(f"no checkpoints found in {checkpoints_root}")
-            return latest
-        else:
-            return checkpoints_root / f"tokens_{self.checkpoint_tokens}"
+        if not checkpoints_root.exists():
+            raise FileNotFoundError(f"checkpoints directory not found at {checkpoints_root}")
+        all_checkpoint_infos: list[CheckpointInfo] = []
+        for path in checkpoints_root.glob("tokens_*"):
+            match = re.search(r"tokens_(\d+)", path.name)
+            if match:
+                all_checkpoint_infos.append(CheckpointInfo(path=path, tokens=int(match.group(1))))
+
+        # sort by token count to ensure predictable order for 'latest' and 'sweep'
+        all_checkpoint_infos.sort(key=lambda ci: ci.tokens)
+
+        if not all_checkpoint_infos:
+            raise FileNotFoundError(f"no checkpoints found in {checkpoints_root}")
+
+        if self.checkpoints.mode == "latest":
+            return [all_checkpoint_infos[-1]]
+
+        if self.checkpoints.mode == "sweep":
+            assert self.checkpoints.every_n is not None
+            return all_checkpoint_infos[:: self.checkpoints.every_n]
+
+        if self.checkpoints.mode == "specific":
+            assert self.checkpoints.tokens is not None
+            token_set = set(self.checkpoints.tokens)
+            return [ci for ci in all_checkpoint_infos if ci.tokens in token_set]
+
+        return []  # should be unreachable
 
     @model_validator(mode="after")
     def check_paths(self) -> "EvalConfig":
