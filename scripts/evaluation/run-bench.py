@@ -6,6 +6,7 @@ Usage:
 """
 
 import argparse
+import logging
 import sys
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from directmultistep.logging import logger
 
 base_dir = Path(__file__).resolve().parents[2]
 logbook_dir = base_dir / "data" / "logbooks"
+
+logger.setLevel(logging.ERROR)
 
 
 def main() -> None:
