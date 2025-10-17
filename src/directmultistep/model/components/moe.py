@@ -84,7 +84,7 @@ class NoisyTopkRouter(nn.Module):
 
         top_k_logits_BLE, indices_BLk = final_logits_BLE.topk(self.top_k, dim=-1)
         # zeros_BLE = torch.full_like(final_logits_BLE, float("-inf"))
-        top_k_probs_BLk = torch_F.softmax(top_k_logits_BLE, dim=-1)
+        top_k_probs_BLk = torch_F.softmax(top_k_logits_BLE, dim=-1).to(final_logits_BLE.dtype)
 
         # # creating a sparse tensor with top-k logits
         # sparse_logits_BLE = zeros_BLE.scatter(-1, indices_BLk, top_k_logits_BLE)
