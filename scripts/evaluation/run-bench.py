@@ -1,6 +1,7 @@
 """
 Usage:
     uv run scripts/evaluation/run-bench.py 24x3-2x4-256-tls-adamw/evaluations/n1-50/eval_config.yaml
+    python scripts/evaluation/run-bench.py 24x3-2x4-256-tls-adamw/evaluations/n1-50/eval_config.yaml --device cuda:3
 
 """
 
@@ -58,7 +59,7 @@ def main() -> None:
             evaluator = Evaluator(
                 config, checkpoint_path=checkpoint_info.path, token_count=checkpoint_info.tokens, device=args.device
             )
-            evaluator.run_benchmark()
+            evaluator.run_benchmark(show_target_pbar=False)
 
         logger.info("benchmark run finished successfully.")
 

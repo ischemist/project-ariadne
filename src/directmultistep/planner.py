@@ -56,6 +56,7 @@ class SynthesisPlanner:
         beam_size: int = 10,
         max_new_tokens: int = 512,
         length_penalty: float = 0.5,
+        show_pbar: bool = False,
     ) -> list[RouteNode]:
         """
         generates and validates retrosynthesis plans for a target molecule.
@@ -80,7 +81,7 @@ class SynthesisPlanner:
             eos_token_id=self.eos_token_id,
             pad_token_id=self.pad_token_id,
             length_penalty=length_penalty,
-            use_tqdm=True,
+            use_tqdm=show_pbar,
         )
 
         # the generator returns a list per batch item. we have one item.
