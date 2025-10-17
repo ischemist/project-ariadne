@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,15 +19,12 @@ def find_latest_checkpoint(checkpoint_dir: Path) -> Path | None:
 
     for ckpt_path in checkpoint_dir.iterdir():
         if ckpt_path.is_dir():
-            name = ckpt_path.name
-            if name.startswith("step_") or name.startswith("epoch_"):
-                try:
-                    num = int(name.split("_")[1])
-                    if num > max_num:
-                        max_num = num
-                        latest_ckpt = ckpt_path
-                except (ValueError, IndexError):
-                    continue  # ignore malformed directory names
+            match = re.match(r".*_(\d+)", ckpt_path.name)
+            if match:
+                num = int(match.group(1))
+                if num > max_num:
+                    max_num = num
+                    latest_ckpt = ckpt_path
     return latest_ckpt
 
 
