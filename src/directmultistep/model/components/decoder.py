@@ -212,6 +212,17 @@ class Decoder(nn.Module):
         attn_mask_B1LL = torch.zeros(B, 1, L, L, device=device, dtype=x_BLD.dtype)
         attn_mask_B1LL.masked_fill_(~combined_mask_BLL.unsqueeze(1), -torch.inf)
 
+        # --- THE FIX ---
+        # if we are using a kv cache, the key/value sequence length (M) is different
+        # from the query sequence length (L). the mask must be explicitly expanded
+        # to the correct size to avoid a non-contiguous broadcast inside F.sdpa.
+        if past_key_values is not None:
+            M = past_key_values[0][0].shape[2] + L
+            if attn_mask_B1LL.shape[3] != M:
+                # this happens during generation when L=1
+                attn_mask_B1LL = attn_mask_B1LL.expand(B, 1, L, M)
+        # --- END FIX ---
+
         present_key_values: list[tuple[Tensor, Tensor]] = []
         aux_outputs: list[Tensor] = []
         for i, layer in enumerate(self.layers):
