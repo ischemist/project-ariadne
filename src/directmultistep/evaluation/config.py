@@ -42,7 +42,7 @@ class EvalConfig(BaseModel):
     eval_name: str
 
     # configure which checkpoint(s) to run
-    checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)
+    checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)  # type: ignore
 
     benchmark_path: FilePath
     stock_path: FilePath | None = None
