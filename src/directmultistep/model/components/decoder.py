@@ -190,38 +190,27 @@ class Decoder(nn.Module):
         else:
             x_BLD = self.dropout(tok_emb_BLD)
 
-        # # 1. create standard causal mask
-        # causal_mask_LL = torch.tril(torch.ones(L, L, device=device, dtype=torch.bool))
-
-        # # 2. if prompt_lengths are given, create a bidirectional mask for the prompt part
-        # if prompt_lengths_B is not None:
-        #     prompt_mask_BL = torch.arange(L, device=device).expand(B, -1) < prompt_lengths_B.unsqueeze(-1)
-        #     # (B, L, 1) & (B, 1, L) -> (B, L, L)
-        #     bidirectional_prompt_mask_BLL = prompt_mask_BL.unsqueeze(2) & prompt_mask_BL.unsqueeze(1)
-        #     final_causal_mask_BLL = causal_mask_LL.unsqueeze(0) | bidirectional_prompt_mask_BLL
-        # else:
-        #     final_causal_mask_BLL = causal_mask_LL.unsqueeze(0)
-
-        # if padding_mask_BL is None:
-        #     # if no padding mask provided, assume all tokens are valid
-        #     padding_mask_BL = torch.ones(B, L, device=device, dtype=torch.bool)
-
-        # # 3. combine with padding mask
-        # combined_mask_BLL = padding_mask_BL.unsqueeze(1) & final_causal_mask_BLL
-        # # attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
-        # attn_mask_B1LL = torch.zeros(B, 1, L, L, device=device, dtype=torch.float32)
-        # attn_mask_B1LL.masked_fill_(~combined_mask_BLL.unsqueeze(1), -torch.inf)
-        #
-        # create combined causal and padding mask
+        # 1. create standard causal mask
         causal_mask_LL = torch.tril(torch.ones(L, L, device=device, dtype=torch.bool))
+
+        # 2. if prompt_lengths are given, create a bidirectional mask for the prompt part
+        if prompt_lengths_B is not None:
+            prompt_mask_BL = torch.arange(L, device=device).expand(B, -1) < prompt_lengths_B.unsqueeze(-1)
+            # (B, L, 1) & (B, 1, L) -> (B, L, L)
+            bidirectional_prompt_mask_BLL = prompt_mask_BL.unsqueeze(2) & prompt_mask_BL.unsqueeze(1)
+            final_causal_mask_BLL = causal_mask_LL.unsqueeze(0) | bidirectional_prompt_mask_BLL
+        else:
+            final_causal_mask_BLL = causal_mask_LL.unsqueeze(0)
 
         if padding_mask_BL is None:
             # if no padding mask provided, assume all tokens are valid
             padding_mask_BL = torch.ones(B, L, device=device, dtype=torch.bool)
 
-        # B L L = B 1 L & 1 L L
-        combined_mask_BLL = padding_mask_BL.unsqueeze(1) & causal_mask_LL.unsqueeze(0)
-        attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
+        # 3. combine with padding mask
+        combined_mask_BLL = padding_mask_BL.unsqueeze(1) & final_causal_mask_BLL
+        # attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
+        attn_mask_B1LL = torch.zeros(B, 1, L, L, device=device, dtype=x_BLD.dtype)
+        attn_mask_B1LL.masked_fill_(~combined_mask_BLL.unsqueeze(1), -torch.inf)
 
         present_key_values: list[tuple[Tensor, Tensor]] = []
         aux_outputs: list[Tensor] = []
