@@ -1,5 +1,4 @@
 from functools import partial
-from typing import Any
 
 import torch
 from accelerate import Accelerator
@@ -16,7 +15,6 @@ from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.logging import logger as cli_logger
 from directmultistep.model import create_model
-from directmultistep.model.components.decoder import Decoder
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.engine import TrainingStateTracker, find_lr, train
 from directmultistep.training.logging import CSVLogger
@@ -73,11 +71,6 @@ torch._dynamo.config.dynamic_shapes = True
 #         {"params": adam_params_head, "use_muon": False, "group_name": "adam_head"},
 #     ]
 #     return param_groups
-
-
-def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
-    """partitions model parameters for a standard adamw optimizer."""
-    return [{"params": model.parameters()}]
 
 
 def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
@@ -146,7 +139,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
 
     # 4. build model, optimizer, and scheduler
     model = create_model(config.model)
-    param_groups = partition_parameters(model)
+    # param_groups = partition_parameters(model)
     # opt_config = config.optimizer
 
     # # configure lrs for each adam group
@@ -168,11 +161,9 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
 
     opt_config = config.optimizer
     optimizer = AdamW(
-        param_groups,
+        model.parameters(),
         lr=opt_config.adam_lrs["default"],
         weight_decay=opt_config.weight_decay,
-        betas=(0.9, 0.95),  # using the same betas as your muon config
-        eps=1e-8,
     )
 
     # 4a. calculate step-based schedule from token-based config
