@@ -166,12 +166,18 @@ SUFFIX_MAP = {
 
 HOVER_LOSS = (
     "<b>%{fullData.name}</b><br>"
-    "----------------<br>"
-    "<b>Step</b>: %{customdata[0]:,}<br>"
-    "<b>Routes</b>: %{customdata[1]:,}<br>"
-    "<b>Tokens</b>: %{customdata[2]:,}<br>"
-    "<b>FLOPS</b>: %{customdata[3]:.3e}<br>"
-    "<b>Loss</b>: %{customdata[4]:.4f}<extra></extra>"
+    # "----------------<br>"
+    # "<b>Step</b>: %{customdata[0]:,}<br>"
+    # "<b>Routes</b>: %{customdata[1]:,}<br>"
+    # "<b>Tokens</b>: %{customdata[2]:,}<br>"
+    # "<b>FLOPS</b>: %{customdata[3]:.3e}<br>"
+    # "<b>Loss</b>: %{customdata[4]:.4f}<extra></extra>"
+    "Loss: %{y:.4f}<br>"
+    "Step: %{customdata[0]:,}<br>"
+    "Routes: %{customdata[1]:,}<br>"
+    "Tokens: %{customdata[2]:,}<br>"
+    "FLOPs: %{customdata[3]:.3e}"
+    "<extra></extra>"
 )
 
 HOVER_LR = (

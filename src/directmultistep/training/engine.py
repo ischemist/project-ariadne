@@ -284,6 +284,7 @@ def train(
                         accelerator.print(f"\nstep {training_state.global_step}: running validation...")
                         val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
                         logs.update(val_metrics)
+                        torch.cuda.empty_cache()
                         next_val_token += config.val_every_n_tokens
                     logger.log(logs)
                     loss_accumulator = 0.0
