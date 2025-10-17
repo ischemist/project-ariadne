@@ -13,11 +13,11 @@ class BeamSearchConfig(BaseModel):
 
 
 class EvalConfig(BaseModel):
-    training_run_dir: Path
+    logbook_dir: Path
     # unique name for this evaluation run
     eval_name: str
     # which checkpoint to use. "latest" will be resolved automatically.
-    checkpoint_step: int | Literal["latest"] = "latest"
+    checkpoint_tokens: int | Literal["latest"] = "latest"
 
     benchmark_path: FilePath
     stock_path: FilePath | None = None
@@ -27,7 +27,7 @@ class EvalConfig(BaseModel):
     @property
     def output_dir(self) -> Path:
         """the directory where all outputs for this eval will be saved."""
-        return self.training_run_dir / "evaluations" / self.eval_name
+        return self.logbook_dir / "evaluations" / self.eval_name
 
     @property
     def results_path(self) -> Path:
@@ -40,22 +40,22 @@ class EvalConfig(BaseModel):
     @property
     def model_config_path(self) -> Path:
         """infers the path to the training config."""
-        return self.training_run_dir / "config.yaml"
+        return self.logbook_dir / "config.yaml"
 
     @property
     def checkpoint_path(self) -> Path:
         """infers the path to the specific checkpoint directory."""
-        checkpoints_root = self.training_run_dir / "training" / "checkpoints"
-        if self.checkpoint_step == "latest":
+        checkpoints_root = self.logbook_dir / "training" / "checkpoints"
+        if self.checkpoint_tokens == "latest":
             latest = find_latest_checkpoint(checkpoints_root)
             if latest is None:
                 raise FileNotFoundError(f"no checkpoints found in {checkpoints_root}")
             return latest
         else:
-            return checkpoints_root / f"step_{self.checkpoint_step}"
+            return checkpoints_root / f"tokens_{self.checkpoint_tokens}"
 
     @model_validator(mode="after")
     def check_paths(self) -> "EvalConfig":
-        if not self.training_run_dir.is_dir():
-            raise ValueError(f"training_run_dir does not exist: {self.training_run_dir}")
+        if not self.logbook_dir.is_dir():
+            raise ValueError(f"logbook_dir does not exist: {self.logbook_dir}")
         return self
