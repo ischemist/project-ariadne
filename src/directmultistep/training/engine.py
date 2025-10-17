@@ -236,7 +236,7 @@ def train(
             ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
             aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
             loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
-            loss_accumulator += ce_loss.item()
+            loss_accumulator += (ce_loss / config.gradient_accumulation_steps).item()
 
             accelerator.backward(loss)
 
