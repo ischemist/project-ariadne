@@ -117,7 +117,8 @@ def test_resolve_checkpoints_specific_mode(mock_logbook_dir: Path, tmp_path: Pat
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_sweep_mode(mock_logbook_dir: Path, tmp_path: Path):
+@pytest.mark.parametrize("reverse_checkpoints", [True, False])
+def test_resolve_checkpoints_sweep_mode(mock_logbook_dir: Path, tmp_path: Path, reverse_checkpoints: bool):
     # 1. arrange
     benchmark_file = tmp_path / "benchmark.sexpr.gz"
     benchmark_file.touch()
@@ -131,13 +132,18 @@ def test_resolve_checkpoints_sweep_mode(mock_logbook_dir: Path, tmp_path: Path):
 
     # 2. act
     config = EvalConfig.model_validate(config_dict)
+    config.checkpoints.reverse = reverse_checkpoints
     resolved = config.resolve_checkpoints()
 
     # 3. assert
     # checkpoints are 1000, 2000, 3000. every_n=2 should pick 1000 and 3000.
     assert len(resolved) == 2
-    assert resolved[0].tokens == 1000
-    assert resolved[1].tokens == 3000
+    if reverse_checkpoints:
+        assert resolved[0].tokens == 3000
+        assert resolved[1].tokens == 1000
+    else:
+        assert resolved[0].tokens == 1000
+        assert resolved[1].tokens == 3000
 
 
 @pytest.mark.unit

@@ -20,6 +20,7 @@ class CheckpointSelectionConfig(BaseModel):
     tokens: list[int] | None = None
     # for mode='sweep', evaluate every Nth checkpoint
     every_n: int | None = Field(None, gt=0)
+    reverse: bool = False
 
     @model_validator(mode="after")
     def check_params_for_mode(self) -> "CheckpointSelectionConfig":
@@ -71,7 +72,7 @@ class EvalConfig(BaseModel):
                 all_checkpoint_infos.append(CheckpointInfo(path=path, tokens=int(match.group(1))))
 
         # sort by token count to ensure predictable order for 'latest' and 'sweep'
-        all_checkpoint_infos.sort(key=lambda ci: ci.tokens)
+        all_checkpoint_infos.sort(key=lambda ci: ci.tokens, reverse=self.checkpoints.reverse)
 
         if not all_checkpoint_infos:
             raise FileNotFoundError(f"no checkpoints found in {checkpoints_root}")

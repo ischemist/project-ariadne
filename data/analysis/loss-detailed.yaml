@@ -1,12 +1,51 @@
 plots:
-  - output_filename: "loss-minimal.html"
+  - output_filename: "loss-minimal-flops.html"
     title: "Training Loss Curves (Run Comparisons)"
     runs:
       - name: "24x3-2x4-256-tls-adamw"
         display_name: "24x3-2x4-256 (TLS) AdamW"
         metrics:
           train: true
-          total_val: ["TLS"] # only show the base total val loss
+          total_val: ["TLS"]
+      - name: "24x3-2x4-256-tls-muon"
+        display_name: "24x3-2x4-256 (TLS) Muon"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "12x3-2x4-256-tls-adamw"
+        display_name: "12x3-2x4-256 (TLS) AdamW"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "6x3-2x4-256-tls-adamw"
+        display_name: "6x3-2x4-256 (TLS) AdamW"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+  - output_filename: "loss-minimal-routes.html"
+    title: "Training Loss Curves (Run Comparisons)"
+    x_axis_metric: "routes"
+    runs:
+      - name: "24x3-2x4-256-tls-adamw"
+        display_name: "24x3-2x4-256 (TLS) AdamW"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "24x3-2x4-256-tls-muon"
+        display_name: "24x3-2x4-256 (TLS) Muon"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "12x3-2x4-256-tls-adamw"
+        display_name: "12x3-2x4-256 (TLS) AdamW"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "6x3-2x4-256-tls-adamw"
+        display_name: "6x3-2x4-256 (TLS) AdamW"
+        metrics:
+          train: true
+          total_val: ["TLS"]
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
@@ -16,10 +55,20 @@ plots:
       - name: "24x3-2x4-256-tls-adamw"
         display_name: "24x3-2x4-256 (TLS) AdamW"
         metrics:
-          # you can control exactly which variants to plot here
           total_val: ["T", "TL", "TS", "TLS"]
-          # to hide semantic loss, just comment out or remove the next line
-          semantic_val: ["T", "TL", "TS", "TLS"]
+          # semantic_val: ["T", "TL", "TS", "TLS"]
+      - name: "24x3-2x4-256-tls-muon"
+        display_name: "24x3-2x4-256 (TLS) Muon"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "12x3-2x4-256-tls-adamw"
+        display_name: "12x3-2x4-256 (TLS) AdamW"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "6x3-2x4-256-tls-adamw"
+        display_name: "6x3-2x4-256 (TLS) AdamW"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
 
   - output_filename: "loss-linear-x.html"
     title: "Training Loss Curves (Linear X-Axis)"
@@ -30,6 +79,21 @@ plots:
         metrics:
           train: true
           total_val: ["T"] # only show the base total val loss
+      - name: "24x3-2x4-256-tls-muon"
+        display_name: "24x3-2x4-256 (TLS) Muon"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "12x3-2x4-256-tls-adamw"
+        display_name: "12x3-2x4-256 (TLS) AdamW"
+        metrics:
+          train: true
+          total_val: ["T"]
+      - name: "6x3-2x4-256-tls-adamw"
+        display_name: "6x3-2x4-256 (TLS) AdamW"
+        metrics:
+          train: true
+          total_val: ["T"]
 
   - output_filename: "loss-weird-scaling.html"
     title: "Training Loss Curves (Linear-Y, Log-X)"

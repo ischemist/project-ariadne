@@ -39,7 +39,7 @@ optimizer:
     default: 3.0e-4
     embed: 6.0e-4
     head: 3.0e-4
-  muon_lr: 3.0e-4
+  muon_lr: 1.0e-3
   muon_momentum: 0.95
   warmup_tokens: 20_000_000
   decay_tokens: 3_200_000_000

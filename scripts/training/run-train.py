@@ -1,6 +1,8 @@
 """
 Usage:
-    uv run accelerate launch scripts/training/run-train.py --run-folder 24x3-2x4-256-tls-adamw
+    CUDA_VISIBLE_DEVICES=0 accelerate launch scripts/training/run-train.py --run-folder 6x3-2x4-256-tls-adamw
+    CUDA_VISIBLE_DEVICES=1 accelerate launch scripts/training/run-train.py --run-folder 12x3-2x4-256-tls-adamw
+    CUDA_VISIBLE_DEVICES=2 accelerate launch scripts/training/run-train.py --run-folder 24x3-2x4-256-tls-muon
     uv run scripts/training/run-train.py --run-folder 24x3-2x4-256-tls --dry-run
 """
 
