@@ -218,7 +218,7 @@ class SparseMoE(nn.Module):
 
         # use index_copy_ to place the computed outputs into the correct spots
         # in the full-size buffer. this is the "scatter" operation.
-        gated_permuted_output.index_copy_(0, active_indices, gated_active_output)
+        gated_permuted_output.index_copy_(0, active_indices, gated_active_output.to(gated_permuted_output.dtype))
 
         # 7. un-sort, sum the k expert outputs, and reshape
         output_UkD = gated_permuted_output[inverse_permutation]

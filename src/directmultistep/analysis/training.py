@@ -241,7 +241,7 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
     x_axis_map = {
         "routes": ("routes", "Routes Processed"),
         "tokens": ("tokens", "Tokens Processed"),
-        "flops": ("flops", "FLOPS"),
+        "flops": ("flops", "FLOPs"),
     }
     if x_axis_metric not in x_axis_map:
         print(f"  (warning) invalid x_axis_metric '{x_axis_metric}'. defaulting to 'flops'.")

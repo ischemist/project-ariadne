@@ -7,6 +7,11 @@ plots:
         metrics:
           train: true
           total_val: ["T"] # only show the base total val loss
+      - name: "24x3-2x4-256-tls-adamw"
+        display_name: "24x3-2x4-256 (TLS) AdamW"
+        metrics:
+          train: true
+          total_val: ["T"] # only show the base total val loss
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"

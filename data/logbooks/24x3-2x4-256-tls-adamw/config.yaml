@@ -1,4 +1,4 @@
-run_name: "24x3-2x4-256-tls"
+run_name: "24x3-2x4-256-tls-adamw"
 seed: 42
 total_tokens_to_train: 20_000_000_000
 log_every_n_tokens: 50_000
