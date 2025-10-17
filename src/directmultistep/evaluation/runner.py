@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import yaml
 from tqdm import tqdm
@@ -19,31 +20,39 @@ class Evaluator:
     support for resumption.
     """
 
-    def __init__(self, config: EvalConfig, device: str = "cpu") -> None:
+    def __init__(self, config: EvalConfig, checkpoint_path: Path, token_count: int, device: str = "cpu") -> None:
         self.config = config
-        self.config.output_dir.mkdir(parents=True, exist_ok=True)
-        # load model config from the training run directory
+        self.checkpoint_path = checkpoint_path
+        self.token_count = token_count
+
+        # derive checkpoint-specific paths
+        self.output_dir = self.config.logbook_dir / "evaluations" / self.config.eval_name
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+        self.results_path = self.output_dir / f"results_tokens_{self.token_count}.jsonl"
+        self.metrics_path = self.output_dir / f"metrics_tokens_{self.token_count}.json"
+
+        # load model config from the training run's logbook directory
         with open(config.model_config_path) as f:
             train_config_dict = yaml.safe_load(f)
         # assuming the training config has a 'model' key
         model_config = ModelConfig.model_validate(train_config_dict["model"])
-
         self.planner = SynthesisPlanner(
-            checkpoint_path=config.checkpoint_path,
+            checkpoint_path=self.checkpoint_path,
             model_config=model_config,
             device=device,
         )
-        self.stock = load_stock(config.stock_path) if config.stock_path else None
+        self.stock = load_stock(self.config.stock_path) if self.config.stock_path else None
         self.results: list[BenchmarkResult] = []
 
     def _load_previous_results(self) -> set[str]:
         """loads existing results from the output jsonl file to allow resumption."""
         self.config.output_dir.mkdir(parents=True, exist_ok=True)
-        if not self.config.results_path.exists():
+        if not self.results_path.exists():
             return set()
 
         processed_targets = set()
-        with open(self.config.results_path) as f:
+        with open(self.results_path) as f:
             for line in f:
                 result = BenchmarkResult.model_validate_json(line)
                 self.results.append(result)
@@ -53,7 +62,7 @@ class Evaluator:
     def _save_result(self, result: BenchmarkResult) -> None:
         """appends a single result to the internal list and the output jsonl file."""
         self.results.append(result)
-        with open(self.config.results_path, "a") as f:
+        with open(self.results_path, "a") as f:
             f.write(result.model_dump_json() + "\n")
 
     def run_benchmark(self) -> None:
@@ -64,9 +73,7 @@ class Evaluator:
         self._load_previous_results()  # populates self.results
 
         if len(self.results) >= len(benchmark_data):
-            print(
-                f"found complete results file at {self.config.results_path}. skipping generation and recalculating metrics."
-            )
+            print(f"found complete results file at {self.results_path}. skipping generation and recalculating metrics.")
             tasks = []
         else:
             processed_targets = {res.target for res in self.results}
@@ -106,7 +113,8 @@ class Evaluator:
             "per_target_ranks": {res.target: res.rank for res in self.results},
         }
 
-        with open(self.config.metrics_path, "w") as f:
+        with open(self.metrics_path, "w") as f:
             json.dump(final_output, f, indent=2)
 
-        print(f"evaluation complete. metrics saved to {self.config.metrics_path}")
+        print(f"\nevaluation for checkpoint '{self.checkpoint_path.name}' complete.")
+        print(f"evaluation complete. metrics saved to {self.metrics_path}")

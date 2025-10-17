@@ -41,11 +41,24 @@ def main() -> None:
         config = EvalConfig.model_validate(config_dict)
         logger.info(f"successfully validated config for run: '{config.eval_name}'")
         logger.info(f"evaluating training run: {config.logbook_dir}")
-        logger.info(f"using checkpoint: {config.checkpoint_path.name}")
         logger.info(f"saving results to: {config.output_dir}")
 
-        evaluator = Evaluator(config, args.device)
-        evaluator.run_benchmark()
+        checkpoints_to_run = config.resolve_checkpoints()
+        logger.info(
+            f"found {len(checkpoints_to_run)} checkpoint(s) to evaluate based on mode: '{config.checkpoints.mode}'"
+        )
+
+        for i, checkpoint_info in enumerate(checkpoints_to_run):
+            logger.info("---")
+
+            logger.info(
+                f"starting evaluation ({i + 1}/{len(checkpoints_to_run)}) for checkpoint: {checkpoint_info.path.name}"
+            )
+
+            evaluator = Evaluator(
+                config, checkpoint_path=checkpoint_info.path, token_count=checkpoint_info.tokens, device=args.device
+            )
+            evaluator.run_benchmark()
 
         logger.info("benchmark run finished successfully.")
 

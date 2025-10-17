@@ -48,7 +48,7 @@ def test_load_model_for_inference(
     # 1. arrange: create a real model and save its state
     model_config = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=2, n_heads=2, ff_mult=4)
     original_model = create_model(model_config)
-    checkpoint_dir = tmp_path / "step_1000"
+    checkpoint_dir = tmp_path / "tokens_1000"
     checkpoint_dir.mkdir()
     model_path = checkpoint_dir / "model.safetensors"
 
