@@ -53,7 +53,7 @@ def test_compute_top_k_accuracies():
     k_values = [1, 3, 5, 10, 20]
 
     # 2. act
-    accuracies = compute_top_k_accuracies(ranks=ranks, k_values=k_values)
+    accuracies = compute_top_k_accuracies(ranks=ranks, k_values=k_values, total_samples=len(ranks))
 
     # 3. assert
     # Top-1: [1, 1] -> 2 found -> 2/7

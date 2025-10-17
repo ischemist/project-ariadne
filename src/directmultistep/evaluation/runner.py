@@ -61,34 +61,42 @@ class Evaluator:
         executes the full benchmark evaluation pipeline.
         """
         benchmark_data = load_benchmark(self.config.benchmark_path)
-        processed_targets = self._load_previous_results()
+        self._load_previous_results()  # populates self.results
 
-        tasks = [item for item in benchmark_data if item[0].target not in processed_targets]
-
-        for spec, ground_truth in tqdm(tasks, desc=f"evaluating '{self.config.eval_name}'"):
-            predicted_routes = self.planner.predict(
-                specification=spec,
-                stock=self.stock,
-                beam_size=self.config.beam_search.beam_size,
-                max_new_tokens=self.config.beam_search.max_new_tokens,
-                length_penalty=self.config.beam_search.length_penalty,
+        if len(self.results) >= len(benchmark_data):
+            print(
+                f"found complete results file at {self.config.results_path}. skipping generation and recalculating metrics."
             )
+        else:
+            processed_targets = {res.target for res in self.results}
+            tasks = [item for item in benchmark_data if item[0].target not in processed_targets]
 
-            rank = metrics.calculate_rank(ground_truth=ground_truth, predictions=predicted_routes)
+        if not tasks:
+            print("warning: no new tasks to run, but results file seems incomplete vs. benchmark file.")
+        else:
+            for spec, ground_truth in tqdm(tasks, desc=f"evaluating '{self.config.eval_name}'"):
+                predicted_routes = self.planner.predict(
+                    specification=spec,
+                    stock=self.stock,
+                    beam_size=self.config.beam_search.beam_size,
+                    max_new_tokens=self.config.beam_search.max_new_tokens,
+                    length_penalty=self.config.beam_search.length_penalty,
+                )
 
-            result = BenchmarkResult(
-                target=spec.target,
-                rank=rank,
-                num_valid_routes=len(predicted_routes),
-                predicted_routes=[route.to_dict() for route in predicted_routes],
-            )
-            self._save_result(result)
+                rank = metrics.calculate_rank(ground_truth=ground_truth, predictions=predicted_routes)
+
+                result = BenchmarkResult(
+                    target=spec.target,
+                    rank=rank,
+                    num_valid_routes=len(predicted_routes),
+                    predicted_routes=[route.to_dict() for route in predicted_routes],
+                )
+                self._save_result(result)
 
         # --- final aggregation and saving ---
         all_ranks = [res.rank for res in self.results if res.rank is not None]
         top_k_stats = metrics.compute_top_k_accuracies(
-            ranks=all_ranks,
-            k_values=[1, 2, 3, 5, 10, 20, 50],
+            ranks=all_ranks, k_values=[1, 2, 3, 5, 10, 20, 50], total_samples=len(benchmark_data)
         )
 
         final_output = {

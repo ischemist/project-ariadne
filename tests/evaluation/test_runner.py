@@ -96,7 +96,7 @@ def test_evaluator_run_benchmark(mock_planner_cls, mock_load_benchmark, mock_eva
     metrics_path = mock_eval_config.metrics_path
     assert metrics_path.exists()
     metrics = json.loads(metrics_path.read_text())
-    assert metrics["top_k_accuracy"]["top_2"] == 1.0
+    assert metrics["top_k_accuracy"]["top_2"] == 0.5
 
 
 @patch("directmultistep.evaluation.runner.load_benchmark")
