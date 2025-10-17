@@ -21,7 +21,7 @@ output_dir.mkdir(parents=True, exist_ok=True)
 
 def generate_golden_rope_tensors() -> None:
     torch.manual_seed(42)
-    rope = RotaryEmbedding(head_dim=64, base=10000)
+    rope = RotaryEmbedding(head_dim=64, max_seq_len=128, base=10000)
     B, H, T = 2, 8, 16
     q_BHTK = torch.randn(B, H, T, 64)
     k_BHMK = torch.randn(B, H, T, 64)
@@ -47,7 +47,7 @@ def generate_golden_attention_tensors() -> None:
     torch.manual_seed(1337)
 
     module_std = MultiHeadAttentionLayer(
-        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=False
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=False, context_window=1024
     )
     module_std.eval()
 
@@ -64,7 +64,7 @@ def generate_golden_attention_tensors() -> None:
     torch.manual_seed(42)  # DIFFERENT seed for a different test case
 
     module_rope = MultiHeadAttentionLayer(
-        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=True
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=True, context_window=1024
     )
     module_rope.eval()
 
@@ -200,7 +200,7 @@ def generate_golden_dms_tensors() -> None:
 if __name__ == "__main__":
     # generate_golden_rope_tensors()
     # generate_golden_attention_tensors()
-    # generate_golden_moe_tensors()
+    generate_golden_moe_tensors()
     generate_golden_decoder_tensors()
-    generate_golden_dms_tensors()
+    # generate_golden_dms_tensors()
     print("...done.")

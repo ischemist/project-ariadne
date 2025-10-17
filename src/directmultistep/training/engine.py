@@ -144,7 +144,8 @@ def evaluate(
     """
     orchestrates the evaluation loop across multiple validation sets.
     """
-    model.eval()
+    unwrapped_model = accelerator.unwrap_model(model)
+    unwrapped_model.eval()
     val_metrics = {}
 
     for name, loader in val_loaders.items():
@@ -156,7 +157,7 @@ def evaluate(
         desc = f"evaluating on '{name}'"
         for batch in tqdm(loader, desc=desc, disable=not accelerator.is_local_main_process):
             with torch.no_grad():
-                logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
+                logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(unwrapped_model, batch, pad_token_id)
                 batch_metrics = _compute_metrics_for_batch(logits_BLV, labels_BL, structural_token_ids)
                 aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
 
