@@ -226,20 +226,6 @@ def train(
         )
         try:
             batch = next(data_iterator)
-            # --- ADD THIS DEBUG BLOCK ---
-            if training_state.global_step < 5 and accelerator.is_main_process:
-                seq_lengths = batch["attention_mask"].sum(dim=1)
-                prompt_lengths = batch["prompt_lengths"]
-                accelerator.print("\n" + "=" * 20 + f" DEBUG: GLOBAL STEP {training_state.global_step} " + "=" * 20)
-                accelerator.print(
-                    f"Sequence lengths (min/max/mean): {seq_lengths.min().item()} / {seq_lengths.max().item()} / {seq_lengths.float().mean().item():.2f}"
-                )
-                accelerator.print(
-                    f"Prompt lengths   (min/max/mean): {prompt_lengths.min().item()} / {prompt_lengths.max().item()} / {prompt_lengths.float().mean().item():.2f}"
-                )
-                accelerator.print(f"Example prompt lengths: {prompt_lengths[:8].tolist()}")
-                accelerator.print("=" * 65)
-            # --- END DEBUG BLOCK ---
         except StopIteration:
             # dataloader exhausted, restart it for the next epoch of data
             data_iterator = iter(train_loader)
