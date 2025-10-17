@@ -218,6 +218,8 @@ def train(
     else:
         next_save_token = float("inf")  # type:ignore
 
+    tokens_this_step = 0
+    routes_this_step = 0
     while training_state.global_step < max_steps:
         progress_bar.set_description(
             f"training [{training_state.tokens_processed / 1e9:.3f}b / {config.total_tokens_to_train / 1e9:.3f}b tokens]"
@@ -238,6 +240,10 @@ def train(
 
             accelerator.backward(loss)
 
+            routes_this_step += batch["input_ids"].size(0)
+            tokens_this_step += batch["attention_mask"].sum().item()
+
+        if accelerator.sync_gradients:
             if accelerator.sync_gradients and config.optimizer.grad_clip > 0:
                 accelerator.clip_grad_norm_(model.parameters(), config.optimizer.grad_clip)
 
@@ -245,19 +251,20 @@ def train(
             scheduler.step()
             optimizer.zero_grad()
 
-        if accelerator.sync_gradients:
             training_state.global_step += 1
             steps_since_last_log += 1
             progress_bar.update(1)
 
             if accelerator.is_main_process:
-                routes_in_batch = batch["input_ids"].size(0) * accelerator.num_processes
-                training_state.routes_processed += routes_in_batch
-                tokens_in_batch = batch["attention_mask"].sum().item() * accelerator.num_processes
-                training_state.tokens_processed += int(tokens_in_batch)
+                training_state.routes_processed += routes_this_step * accelerator.num_processes
+                training_state.tokens_processed += int(tokens_this_step * accelerator.num_processes)
                 flops_per_token = 6 * n_params
-                flops_this_step = int(flops_per_token * tokens_in_batch)
+                flops_this_step = int(flops_per_token * tokens_this_step * accelerator.num_processes)
                 training_state.flops_processed += flops_this_step
+
+                # 4. RESET THE ACCUMULATORS for the next global step
+                routes_this_step = 0
+                tokens_this_step = 0
 
                 if training_state.tokens_processed >= next_log_token:
                     # prevent division by zero if a log happens on the first step
