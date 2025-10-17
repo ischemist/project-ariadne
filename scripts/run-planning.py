@@ -23,10 +23,10 @@ def main() -> None:
     # --- configuration ---
     # path to the top-level directory of your training run.
     # this dir should contain the config.yaml and a checkpoints/ subdir.
-    TRAINING_RUN_DIR = Path("data/logbooks/6x3-0x0-256/")
+    LOGBOOK_DIR = Path("data/logbooks/24x3-2x4-256-tls-adamw/")
 
     # which checkpoint to use. "latest" finds the highest step number automatically.
-    CHECKPOINT_STEP: str | int = "latest"
+    CHECKPOINT_TOKENS: str | int = "latest"
 
     # beam search parameters.
     BEAM_SIZE = 10
@@ -35,32 +35,34 @@ def main() -> None:
 
     # define the synthesis problem here.
     spec = SynthesisSpec.from_str(
-        target="O=C(C)Oc1ccccc1C(=O)O",  # aspirin
+        # target="O=C(C)Oc1ccccc1C(=O)O",  # aspirin
+        # route_length=2,  # 1,
+        # required_sms=["CC(=O)OC(C)=O"],
         # target="CC(=O)OC",
-        # target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
-        route_length=None,  # 1,
-        required_sms=None,  # ["CC(=O)OC(C)=O"],
+        target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
+        route_length=3,
+        required_sms=["CCOC(=O)c1ccc(N)cc1"],
     )
     # --- end configuration ---
 
-    print(f"using training run: {TRAINING_RUN_DIR}")
+    print(f"using training run: {LOGBOOK_DIR}")
 
     # 1. resolve checkpoint path
-    checkpoints_root = TRAINING_RUN_DIR / "training" / "checkpoints"
-    if CHECKPOINT_STEP == "latest":
+    checkpoints_root = LOGBOOK_DIR / "training" / "checkpoints"
+    if CHECKPOINT_TOKENS == "latest":
         print("resolving latest checkpoint...")
         checkpoint_path = find_latest_checkpoint(checkpoints_root)
         if checkpoint_path is None:
             raise FileNotFoundError(f"no checkpoints found in {checkpoints_root}")
     else:
-        checkpoint_path = checkpoints_root / f"step_{CHECKPOINT_STEP}"
+        checkpoint_path = checkpoints_root / f"tokens_{CHECKPOINT_TOKENS}"
         if not checkpoint_path.exists():
             raise FileNotFoundError(f"checkpoint not found: {checkpoint_path}")
 
     print(f"using checkpoint: {checkpoint_path.name}")
 
     # 2. load model configuration
-    config_path = TRAINING_RUN_DIR / "config.yaml"
+    config_path = LOGBOOK_DIR / "config.yaml"
     print(f"loading model config from: {config_path}")
     with open(config_path) as f:
         train_config_dict = yaml.safe_load(f)

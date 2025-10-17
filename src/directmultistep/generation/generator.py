@@ -44,8 +44,8 @@ class Generator:
         for layer_past in past_key_values:
             reordered_past.append(
                 (
-                    layer_past[0].index_select(0, beam_idx),
-                    layer_past[1].index_select(0, beam_idx),
+                    layer_past[0].index_select(0, beam_idx).contiguous(),
+                    layer_past[1].index_select(0, beam_idx).contiguous(),
                 )
             )
         return reordered_past
@@ -108,6 +108,7 @@ class Generator:
 
         # track true lengths of generated part
         sequence_lengths_Bs = torch.ones(B, S, dtype=torch.long, device=self.device)
+        prompt_lengths_N = prompt_lengths_B.repeat_interleave(S, dim=0)
 
         # 4. main generation loop
         iterator = range(max_new_tokens - 1)
@@ -122,7 +123,12 @@ class Generator:
             # pack inputs for active beams, N = B*s
             last_tokens_N1 = sequences_BsL[:, :, -1].reshape(B * S, 1)
 
-            outputs = self.model.forward(input_ids_BL=last_tokens_N1, past_key_values=past_key_values, use_cache=True)
+            outputs = self.model.forward(
+                input_ids_BL=last_tokens_N1,
+                past_key_values=past_key_values,
+                prompt_lengths_B=prompt_lengths_N,
+                use_cache=True,
+            )
             next_logits_N1V, past_key_values, _ = outputs
 
             # get results from scorer

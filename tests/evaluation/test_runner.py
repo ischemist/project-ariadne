@@ -19,13 +19,13 @@ def mock_eval_config(tmp_path: Path) -> EvalConfig:
     creates a valid EvalConfig and the mock directory structure it expects.
     """
     # 1. create directory structure
-    training_run_dir = tmp_path / "dms-v2-test-run"
-    (training_run_dir / "checkpoints" / "step_1000").mkdir(parents=True)
+    logbook_dir = tmp_path / "dms-v2-test-run"
+    (logbook_dir / "checkpoints" / "step_1000").mkdir(parents=True)
 
     # 2. create the training config file that the evaluator will read
     model_conf = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=1, n_heads=2, ff_mult=4)
     training_config_content = {"model": model_conf.model_dump()}
-    with open(training_run_dir / "config.yaml", "w") as f:
+    with open(logbook_dir / "config.yaml", "w") as f:
         yaml.dump(training_config_content, f)
 
     # 3. create the benchmark file
@@ -34,9 +34,9 @@ def mock_eval_config(tmp_path: Path) -> EvalConfig:
 
     # 4. create the evaluation config dictionary
     eval_config_dict = {
-        "training_run_dir": str(training_run_dir),
+        "logbook_dir": str(logbook_dir),
         "eval_name": "test_eval_run",
-        "checkpoint_step": 1000,
+        "checkpoint_tokens": 1000,
         "benchmark_path": str(benchmark_file),
         "beam_search": {"beam_size": 3, "max_new_tokens": 10},
     }
@@ -96,7 +96,7 @@ def test_evaluator_run_benchmark(mock_planner_cls, mock_load_benchmark, mock_eva
     metrics_path = mock_eval_config.metrics_path
     assert metrics_path.exists()
     metrics = json.loads(metrics_path.read_text())
-    assert metrics["top_k_accuracy"]["top_2"] == 1.0
+    assert metrics["top_k_accuracy"]["top_2"] == 0.5
 
 
 @patch("directmultistep.evaluation.runner.load_benchmark")

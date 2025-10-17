@@ -21,6 +21,7 @@ class MultiHeadAttentionLayer(nn.Module):
         n_heads: int,
         dropout: float,
         attn_bias: bool,
+        context_window: int,
         use_rope: bool = False,
     ):
         super().__init__()
@@ -41,14 +42,14 @@ class MultiHeadAttentionLayer(nn.Module):
 
         self.use_rope = use_rope
         if use_rope:
-            self.rope = RotaryEmbedding(self.head_dim)
+            self.rope = RotaryEmbedding(self.head_dim, max_seq_len=context_window)
 
     def forward(
         self,
         query_BLD: Tensor,
         key_BMD: Tensor,
         value_BMD: Tensor,
-        mask_B11M: Tensor | None = None,
+        mask_B1LM: Tensor | None = None,
         past_key_value: tuple[Tensor, Tensor] | None = None,
     ) -> tuple[Tensor, tuple[Tensor, Tensor]]:
         """
@@ -74,9 +75,9 @@ class MultiHeadAttentionLayer(nn.Module):
 
         # 2. reshape and permute for multi-head format
         # (B, L, D) -> (B, L, H, K) -> (B, H, L, K)
-        Q_BHLK = Q_BLD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
-        K_BHMK = K_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
-        V_BHMK = V_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
+        Q_BHLK = Q_BLD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3).contiguous()
+        K_BHMK = K_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3).contiguous()
+        V_BHMK = V_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3).contiguous()
 
         if past_key_value is not None:
             past_k_BHMK, past_v_BHMK = past_key_value
@@ -97,18 +98,20 @@ class MultiHeadAttentionLayer(nn.Module):
             pos_ids_q = torch.arange(cache_len, cache_len + L, device=Q_BHLK.device).unsqueeze(0)
             pos_ids_k = torch.arange(0, K_BHMK.shape[2], device=K_BHMK.device).unsqueeze(0)
             Q_BHLK, K_BHMK = self.rope(Q_BHLK, K_BHMK, position_ids_q=pos_ids_q, position_ids_k=pos_ids_k)
+            Q_BHLK = Q_BHLK.contiguous()
+            K_BHMK = K_BHMK.contiguous()
 
         # 4. compute attention using fused, memory-efficient implementation
         # F.sdpa handles causal masking and dropout internally.
 
         # during generation with a kv cache, L=1 and M > 1, so is_causal would be false.
         # the mask must be constructed correctly by the top-level model component.
-        use_internal_causal_mask = mask_B11M is None
+        use_internal_causal_mask = mask_B1LM is None
         attn_output_BHLK = F.scaled_dot_product_attention(
             query=Q_BHLK,
             key=K_BHMK,
             value=V_BHMK,
-            attn_mask=mask_B11M if not use_internal_causal_mask else None,
+            attn_mask=mask_B1LM if not use_internal_causal_mask else None,
             dropout_p=self.dropout.p if self.training else 0.0,
             is_causal=use_internal_causal_mask,
         )

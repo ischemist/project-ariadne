@@ -2,111 +2,42 @@ plots:
   - output_filename: "loss-minimal.html"
     title: "Training Loss Curves (Run Comparisons)"
     runs:
-      - name: "6x3-0x0-256"
-        display_name: "6x3 (RoPE)"
+      - name: "24x3-2x4-256-tls-adamw"
+        display_name: "24x3-2x4-256 (TLS) AdamW"
         metrics:
           train: true
-          total_val: ["T"] # only show the base total val loss
-      - name: "12x3-0x0-256"
-        display_name: "12x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "24x3-0x0-256"
-        display_name: "24x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "36x3-0x0-256"
-        display_name: "36x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "6x3-0x0-256-nersc"
-        display_name: "6x3 (fp32)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "36x3-0x0-256-fast"
-        display_name: "36x3 (fast, RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
+          total_val: ["TLS"] # only show the base total val loss
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
+    x_axis_metric: "routes" # use routes for this one to show it works
     style: detailed # <-- new flag to trigger smaller markers and different defaults
     runs:
-      - name: "6x3-0x0-256"
-        display_name: "6x3 (RoPE)"
+      - name: "24x3-2x4-256-tls-adamw"
+        display_name: "24x3-2x4-256 (TLS) AdamW"
         metrics:
           # you can control exactly which variants to plot here
           total_val: ["T", "TL", "TS", "TLS"]
           # to hide semantic loss, just comment out or remove the next line
           semantic_val: ["T", "TL", "TS", "TLS"]
-      - name: "12x3-0x0-256"
-        display_name: "12x3 (RoPE)"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-          semantic_val: ["T", "TL", "TS", "TLS"]
 
   - output_filename: "loss-linear-x.html"
     title: "Training Loss Curves (Linear X-Axis)"
-    x_scale: "linear" # <-- NEW: specify linear scale for this plot
+    x_axis_scale: "linear" # <-- NEW: specify linear scale for this plot
     runs:
-      - name: "6x3-0x0-256"
-        display_name: "6x3 (RoPE)"
+      - name: "24x3-2x4-256-tls-adamw"
+        display_name: "24x3-2x4-256 (TLS) AdamW"
         metrics:
           train: true
-          total_val: ["T"]
-      - name: "12x3-0x0-256"
-        display_name: "12x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "24x3-0x0-256"
-        display_name: "24x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "36x3-0x0-256"
-        display_name: "36x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "6x3-0x0-256-nersc"
-        display_name: "36x3 (fp32)"
-        metrics:
-          train: true
-          total_val: ["T"]
+          total_val: ["T"] # only show the base total val loss
 
   - output_filename: "loss-weird-scaling.html"
     title: "Training Loss Curves (Linear-Y, Log-X)"
-    x_scale: "log"
+    x_axis_scale: "log"
     y_scale_loss: "linear" # <-- NEW
     runs:
-      - name: "6x3-0x0-256"
-        display_name: "6x3 (RoPE)"
+      - name: "24x3-2x4-256-tls-adamw"
+        display_name: "24x3-2x4-256 (TLS) AdamW"
         metrics:
           train: true
-          total_val: ["T"]
-      - name: "12x3-0x0-256"
-        display_name: "12x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "24x3-0x0-256"
-        display_name: "24x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "36x3-0x0-256"
-        display_name: "36x3 (RoPE)"
-        metrics:
-          train: true
-          total_val: ["T"]
-      - name: "6x3-0x0-256-nersc"
-        display_name: "36x3 (fp32)"
-        metrics:
-          train: true
-          total_val: ["T"]
+          total_val: ["T"] # only show the base total val loss

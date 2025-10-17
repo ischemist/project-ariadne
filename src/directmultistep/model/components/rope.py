@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 
-from directmultistep.exceptions import ModelConfigurationError, ModelRuntimeError
+from directmultistep.exceptions import ModelConfigurationError
 
 type Tensor = torch.Tensor
 
@@ -18,7 +18,7 @@ class RotaryEmbedding(nn.Module):
         P: position dimension (same as head dim, K)
     """
 
-    def __init__(self, head_dim: int, base: int = 10000) -> None:
+    def __init__(self, head_dim: int, max_seq_len: int, base: int = 10000) -> None:
         """
         Args:
             head_dim: Dimension of the embedding (must be even), same as head dim K.
@@ -30,6 +30,7 @@ class RotaryEmbedding(nn.Module):
             raise ModelConfigurationError(f"RoPE dimension K={head_dim} must be even")
 
         self.head_dim = head_dim
+        self.max_seq_len = max_seq_len
         self.base = base
 
         # θ_i = 1 / (base^(2i / head_dim))
@@ -37,23 +38,15 @@ class RotaryEmbedding(nn.Module):
         # Step size of 2 selects even indices for RoPE frequency pairs
         self.register_buffer("inv_freq", inv_freq, persistent=False)
 
-        # cache for computed sin/cos values
-        self._seq_len_cached: int = 0
-        self._cos_cached: Tensor | None = None
-        self._sin_cached: Tensor | None = None
+        self.cos_cached: Tensor
+        self.sin_cached: Tensor
 
-    def _update_cos_sin_cache(self, seq_len: int, device: torch.device, dtype: torch.dtype) -> None:
-        """updates the cache if the new sequence length is greater than the cached one."""
-        if seq_len > self._seq_len_cached:
-            self._seq_len_cached = seq_len
-            t = torch.arange(seq_len, device=device, dtype=dtype)
-            # freqs.shape: (S, P/2)
-            freqs = torch.einsum("i,j->ij", t, self.inv_freq)
-            # emb.shape: (S, P)
-            emb = freqs.repeat_interleave(2, dim=-1)
-            # now emb.shape: (S, P) and emb[m] is [m*theta_0, m*theta_0, m*theta_1, m*theta_1, ...]
-            self._cos_cached = emb.cos()
-            self._sin_cached = emb.sin()
+        # pre-compute the sin/cos tables for the max sequence length.
+        t = torch.arange(max_seq_len)
+        freqs = torch.einsum("i,j->ij", t, self.inv_freq)
+        emb = freqs.repeat_interleave(2, dim=-1)
+        self.register_buffer("cos_cached", emb.cos(), persistent=False)
+        self.register_buffer("sin_cached", emb.sin(), persistent=False)
 
     def forward(
         self,
@@ -82,26 +75,6 @@ class RotaryEmbedding(nn.Module):
         L = q_BHLK.shape[2]
         M = k_BHMK.shape[2]
 
-        # 1. Start with the actual sequence lengths
-        max_len_needed = max(L, M)
-
-        # 2. If position_ids are provided, they might require an even larger cache
-        if position_ids_q is not None:
-            # .max() can be empty on zero-length tensors, default to -1
-            max_pos_q = int(position_ids_q.max().item() if position_ids_q.numel() > 0 else -1)
-            max_len_needed = max(max_len_needed, max_pos_q + 1)
-
-        if position_ids_k is not None:
-            max_pos_k = int(position_ids_k.max().item() if position_ids_k.numel() > 0 else -1)
-            max_len_needed = max(max_len_needed, max_pos_k + 1)
-
-        # Now, update the cache with the correctly determined required length
-        self._update_cos_sin_cache(max_len_needed, q_BHLK.device, q_BHLK.dtype)
-
-        if self._cos_cached is None or self._sin_cached is None:
-            # this should never happen bc of the update call above
-            raise ModelRuntimeError("RoPE cache not initialized")
-
         # If position_ids are not provided, create them for the full sequence length
         if position_ids_q is None:
             position_ids_q = torch.arange(L, device=q_BHLK.device).unsqueeze(0)
@@ -109,10 +82,10 @@ class RotaryEmbedding(nn.Module):
             position_ids_k = torch.arange(M, device=k_BHMK.device).unsqueeze(0)
 
         # Gather the correct sin/cos values based on position IDs
-        cos_q = self._cos_cached[position_ids_q].unsqueeze(1)  # (B, 1, L, K)
-        sin_q = self._sin_cached[position_ids_q].unsqueeze(1)  # (B, 1, L, K)
-        cos_k = self._cos_cached[position_ids_k].unsqueeze(1)  # (B, 1, M, K)
-        sin_k = self._sin_cached[position_ids_k].unsqueeze(1)  # (B, 1, M, K)
+        cos_q = self.cos_cached[position_ids_q].unsqueeze(1)  # (B, 1, L, K)
+        sin_q = self.sin_cached[position_ids_q].unsqueeze(1)  # (B, 1, L, K)
+        cos_k = self.cos_cached[position_ids_k].unsqueeze(1)  # (B, 1, M, K)
+        sin_k = self.sin_cached[position_ids_k].unsqueeze(1)  # (B, 1, M, K)
 
         # apply rotation to q and k using their respective sequence lengths
         q_rotated_BHLK = self._apply_rotary(q_BHLK, cos_q, sin_q)

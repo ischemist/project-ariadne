@@ -122,7 +122,15 @@ class TestStreamedSequenceDataset:
 
 
 @pytest.mark.unit
-def test_collate_synthesis_routes_with_prompts(tokenizer):
+@pytest.mark.parametrize(
+    "bucket_boundaries_case",
+    [
+        "no_buckets",  # should pad to max length in the batch
+        "pad_to_bucket",  # should pad to the next largest bucket boundary
+        "exceeds_buckets",  # should pad to max length when it's > all boundaries
+    ],
+)
+def test_collate_synthesis_routes_padding_and_prompts(tokenizer, bucket_boundaries_case):
     """
     verifies collate function correctly pads, creates masks, and identifies prompt lengths.
     """
@@ -131,36 +139,60 @@ def test_collate_synthesis_routes_with_prompts(tokenizer):
     seq1_str = "<sos> (target C) (reaction (mol C)) <eos>"
     seq2_str = "<sos> (target CCO) (route_length 1) (reaction (mol CCO)) <eos>"
 
-    # tokenize them to get the raw input for the batch
     ids1 = torch.tensor(tokenizer.encode(seq1_str, add_special_tokens=False))
     ids2 = torch.tensor(tokenizer.encode(seq2_str, add_special_tokens=False))
-
     uncollated_batch = [{"input_ids": ids1}, {"input_ids": ids2}]
 
-    # manually calculate expected values for assertion
-    # for seq1, `( reaction` starts at token index 5. prompt length = 5
-    # for seq2, `( reaction` starts at token index 11. prompt length = 11
-    expected_prompt_lengths = torch.tensor([5, 11], dtype=torch.long)
+    batch_max_len = max(ids1.size(0), ids2.size(0))
+
+    # set up bucket boundaries based on the test case
+    if bucket_boundaries_case == "no_buckets":
+        bucket_boundaries = []
+        expected_target_len = batch_max_len
+    elif bucket_boundaries_case == "pad_to_bucket":
+        bucket_boundaries = sorted([batch_max_len - 5, batch_max_len + 10, batch_max_len + 50])
+        expected_target_len = batch_max_len + 10
+    elif bucket_boundaries_case == "exceeds_buckets":
+        bucket_boundaries = sorted([batch_max_len - 10, batch_max_len - 5])
+        expected_target_len = batch_max_len
+    else:  # pragma: no cover
+        raise ValueError(f"invalid test case: {bucket_boundaries_case}")
+
+    # manually calculate all expected values for assertion
+    expected_prompt_lengths = torch.tensor(
+        [
+            tokenizer.find_prompt_end_index(ids1.tolist()),
+            tokenizer.find_prompt_end_index(ids2.tolist()),
+        ],
+        dtype=torch.long,
+    )
 
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
-    max_len = ids2.size(0)
-    padded_ids1 = torch.nn.functional.pad(ids1, (0, max_len - ids1.size(0)), value=pad_token_id)
 
-    expected_input_ids = torch.stack([padded_ids1, ids2])
+    padded_ids1 = torch.nn.functional.pad(ids1, (0, expected_target_len - ids1.size(0)), value=pad_token_id)
+    padded_ids2 = torch.nn.functional.pad(ids2, (0, expected_target_len - ids2.size(0)), value=pad_token_id)
+    expected_input_ids = torch.stack([padded_ids1, padded_ids2])
 
     mask1 = torch.ones_like(ids1, dtype=torch.bool)
-    padded_mask1 = torch.nn.functional.pad(mask1, (0, max_len - ids1.size(0)), value=False)
+    padded_mask1 = torch.nn.functional.pad(mask1, (0, expected_target_len - mask1.size(0)), value=False)
     mask2 = torch.ones_like(ids2, dtype=torch.bool)
-    expected_attention_mask = torch.stack([padded_mask1, mask2])
+    padded_mask2 = torch.nn.functional.pad(mask2, (0, expected_target_len - mask2.size(0)), value=False)
+    expected_attention_mask = torch.stack([padded_mask1, padded_mask2])
 
     # 2. Act
-    collated_batch = collate_synthesis_routes(uncollated_batch, pad_token_id=pad_token_id, tokenizer=tokenizer)
+    collated_batch = collate_synthesis_routes(
+        uncollated_batch,
+        pad_token_id=pad_token_id,
+        tokenizer=tokenizer,
+        bucket_boundaries=bucket_boundaries,
+    )
 
     # 3. Assert
     assert "input_ids" in collated_batch
     assert "attention_mask" in collated_batch
     assert "prompt_lengths" in collated_batch
 
+    assert collated_batch["input_ids"].shape[1] == expected_target_len
     assert torch.equal(collated_batch["input_ids"], expected_input_ids)
     assert torch.equal(collated_batch["attention_mask"], expected_attention_mask)
     assert torch.equal(collated_batch["prompt_lengths"], expected_prompt_lengths)

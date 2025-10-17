@@ -2,7 +2,7 @@ from typing import cast
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
+import torch.nn.functional as torch_F
 
 type Tensor = torch.Tensor
 
@@ -43,7 +43,7 @@ class FFN(nn.Module):
             (silu(linear1(x)) * linear3(x)) @ linear2.t
         """
         # f.silu is the activation function for swiglu
-        return cast(Tensor, self.dropout(self.w2(F.silu(self.w1(x_BLD)) * self.w3(x_BLD))))
+        return cast(Tensor, self.dropout(self.w2(torch_F.silu(self.w1(x_BLD)) * self.w3(x_BLD))))
 
 
 class NoisyTopkRouter(nn.Module):
@@ -77,17 +77,22 @@ class NoisyTopkRouter(nn.Module):
         if self.training:
             noise_logits_BLE = self.noise_linear(x_BLD)
             # Adding scaled unit gaussian noise to the logits
-            noise_BLE = torch.randn_like(logits_BLE) * F.softplus(noise_logits_BLE)
+            noise_BLE = torch.randn_like(logits_BLE) * torch_F.softplus(noise_logits_BLE)
             final_logits_BLE = logits_BLE + noise_BLE
         else:
             final_logits_BLE = logits_BLE
 
         top_k_logits_BLE, indices_BLk = final_logits_BLE.topk(self.top_k, dim=-1)
-        zeros_BLE = torch.full_like(final_logits_BLE, float("-inf"))
+        # zeros_BLE = torch.full_like(final_logits_BLE, float("-inf"))
+        top_k_probs_BLk = torch_F.softmax(top_k_logits_BLE, dim=-1).to(final_logits_BLE.dtype)
 
-        # creating a sparse tensor with top-k logits
-        sparse_logits_BLE = zeros_BLE.scatter(-1, indices_BLk, top_k_logits_BLE)
-        router_output_BLE = F.softmax(sparse_logits_BLE, dim=-1)
+        # # creating a sparse tensor with top-k logits
+        # sparse_logits_BLE = zeros_BLE.scatter(-1, indices_BLk, top_k_logits_BLE)
+        # router_output_BLE = torch_F.softmax(sparse_logits_BLE, dim=-1)
+        #
+        # scatter the probabilities back to the original expert dimension
+        router_output_BLE = torch.zeros_like(final_logits_BLE)
+        router_output_BLE.scatter_(-1, indices_BLk, top_k_probs_BLk)
         return router_output_BLE, indices_BLk
 
 
@@ -120,14 +125,14 @@ class SparseMoE(nn.Module):
         self.router = NoisyTopkRouter(hid_dim, n_experts, top_k)
 
         ff_dim = int(2 * (ff_mult * hid_dim) / 3)
-        self.w1 = nn.Parameter(torch.empty(n_experts, hid_dim, ff_dim))
-        self.w2 = nn.Parameter(torch.empty(n_experts, ff_dim, hid_dim))
-        self.w3 = nn.Parameter(torch.empty(n_experts, hid_dim, ff_dim))
+        self.w1 = nn.ParameterList([nn.Parameter(torch.empty(hid_dim, ff_dim)) for _ in range(n_experts)])
+        self.w2 = nn.ParameterList([nn.Parameter(torch.empty(ff_dim, hid_dim)) for _ in range(n_experts)])
+        self.w3 = nn.ParameterList([nn.Parameter(torch.empty(hid_dim, ff_dim)) for _ in range(n_experts)])
 
-        for i in range(n_experts):
-            nn.init.kaiming_uniform_(self.w1[i])
-            nn.init.kaiming_uniform_(self.w2[i])
-            nn.init.kaiming_uniform_(self.w3[i])
+        for p1, p2, p3 in zip(self.w1, self.w2, self.w3, strict=True):
+            nn.init.kaiming_uniform_(p1)
+            nn.init.kaiming_uniform_(p2)
+            nn.init.kaiming_uniform_(p3)
 
         self.dropout = nn.Dropout(dropout)
 
@@ -136,60 +141,88 @@ class SparseMoE(nn.Module):
         self.capacity_factor = capacity_factor
 
     def forward(self, x_BLD: Tensor) -> tuple[Tensor, Tensor]:
-        """forward pass of the sparsemoe layer."""
+        """
+        forward pass for sparse moe using token dispatching with capacity factor.
+
+        this is a memory-efficient and compile-friendly implementation that avoids
+        both naive python loops and materializing giant intermediate weight tensors.
+        it works by sorting all token-expert assignments, dropping those that
+        exceed capacity during training, processing them expert-by-expert
+        on contiguous token blocks, and then un-sorting the results.
+        """
         B, L, D = x_BLD.shape
         E = self.n_experts
         k = self.top_k
+        U = B * L
 
-        # 1. route tokens to get assignments and gates
-        gating_output_BLE, indices_BLk = self.router(x_BLD)
+        # 1. get routing decisions and flatten everything
+        router_gates_BLE, top_indices_BLk = self.router(x_BLD)
 
+        flat_indices_Uk = top_indices_BLk.view(-1)
+        x_UkD = x_BLD.view(U, D).unsqueeze(1).expand(-1, k, -1).reshape(-1, D)
+        flat_gates_Uk = torch.gather(router_gates_BLE.view(U, E), 1, top_indices_BLk.view(U, k)).view(-1)
+
+        # 2. create a permutation to sort all (U*k) assignments by expert id
+        sorted_expert_ids, permutation = flat_indices_Uk.sort(0)
+        permuted_tokens_UkD = x_UkD[permutation]
+        permuted_gates_Uk = flat_gates_Uk[permutation]
+        inverse_permutation = permutation.argsort()
+
+        # This will hold the outputs for all U*k assignments.
+        # It's initialized to zeros; dropped tokens will have a zero output.
+        gated_permuted_output = torch.zeros_like(permuted_tokens_UkD)
+
+        # 3. determine which tokens to process based on capacity
         if self.training:
-            # 2. during training, apply capacity constraints to prevent overfitting to a few experts.
-            U = B * L
             capacity = int((U / E) * self.capacity_factor)
-            expert_mask_UE = F.one_hot(indices_BLk.view(U, k), num_classes=E).any(dim=1)
-            # get the rank of each token for its assigned expert.
-            # cumsum gives us the "position in line" for each expert.
-            # tokens that exceed capacity will have a rank >= capacity.
-            token_rank_per_expert_UE = torch.cumsum(expert_mask_UE, dim=0) - 1
+            tokens_per_expert_pre_capacity = torch.bincount(sorted_expert_ids, minlength=E)
 
-            # we only care about the ranks for the experts a token was actually assigned to.
-            # gather these ranks using the top-k indices.
-            rank_for_assignment_Uk = torch.gather(token_rank_per_expert_UE, 1, indices_BLk.view(U, k))
+            expert_boundaries = torch.cat(
+                [torch.tensor([0], device=x_BLD.device), tokens_per_expert_pre_capacity.cumsum(0)[:-1]]
+            )
+            start_indices_broadcast = torch.repeat_interleave(expert_boundaries, tokens_per_expert_pre_capacity)
+            ranks = torch.arange(len(sorted_expert_ids), device=x_BLD.device) - start_indices_broadcast
 
-            # create the capacity mask. assignments are kept if their rank is < capacity.
-            capacity_mask_Uk = rank_for_assignment_Uk < capacity
-
-            # zero out the gates for tokens that are dropped due to capacity.
-            gates_for_assignment_Uk = torch.gather(gating_output_BLE.view(U, E), 1, indices_BLk.view(U, k))
-            masked_gates_Uk = gates_for_assignment_Uk * capacity_mask_Uk
-            gates_BLk = masked_gates_Uk.view(B, L, k)
+            capacity_mask = ranks < capacity
+            active_indices = torch.where(capacity_mask)[0]
         else:
-            # 2. during inference, we don't drop tokens. just use the top-k gates.
-            gates_BLk = torch.gather(gating_output_BLE, 2, indices_BLk)
+            # in eval mode, process all tokens
+            active_indices = torch.arange(len(sorted_expert_ids), device=x_BLD.device)
 
-        # select the weights for the top-k experts for each token
-        # this is the magic of tensorized indexing.
-        # indices_BLk is [B, L, k], w1 is [E, D, F] -> selected_w1 is [B, L, k, D, F]
-        selected_w1 = self.w1[indices_BLk]
-        selected_w2 = self.w2[indices_BLk]
-        selected_w3 = self.w3[indices_BLk]
+        # 4. filter to only the active assignments for computation
+        active_sorted_expert_ids = sorted_expert_ids[active_indices]
+        active_permuted_tokens = permuted_tokens_UkD[active_indices]
+        active_permuted_gates = permuted_gates_Uk[active_indices]
 
-        # expand input for matmul: [B, L, D] -> [B, L, 1, D]
-        x_BL1D = x_BLD.unsqueeze(2)
+        # 5. process tokens expert by expert on the smaller, active set
+        tokens_per_expert = torch.bincount(active_sorted_expert_ids, minlength=E)
+        tokens_split_by_expert = active_permuted_tokens.split(tokens_per_expert.tolist())  # type:ignore
 
-        # einsum does the heavy lifting. it's basically a batched matmul for each
-        # token against its k selected expert weight sets.
-        # (B, L, 1, D) @ (B, L, k, D, F) -> (B, L, k, F)
-        hidden1_BLkF = torch.einsum("blid,blkdf->blkf", x_BL1D, selected_w1)
-        hidden3_BLkF = torch.einsum("blid,blkdf->blkf", x_BL1D, selected_w3)
-        activated_BLkF = F.silu(hidden1_BLkF) * hidden3_BLkF
-        expert_outputs_BLkD = torch.einsum("blkf,blkfd->blkd", activated_BLkF, selected_w2)
+        expert_outputs = []
+        for i in range(E):
+            tokens_for_expert = tokens_split_by_expert[i]
+            if tokens_for_expert.numel() == 0:
+                expert_outputs.append(torch.empty(0, D, device=x_BLD.device, dtype=x_BLD.dtype))
+                continue
 
-        # 4. combine expert outputs
-        # weight the outputs by the (masked) gates and sum over the k experts.
-        weighted_outputs_BLkD = expert_outputs_BLkD * gates_BLk.unsqueeze(-1)
-        final_output_BLD = self.dropout(weighted_outputs_BLkD.sum(dim=2))
+            w1, w2, w3 = self.w1[i], self.w2[i], self.w3[i]
+            hidden1 = tokens_for_expert @ w1
+            hidden3 = tokens_for_expert @ w3
+            activated = torch_F.silu(hidden1) * hidden3
+            output = activated @ w2
+            expert_outputs.append(output)
 
-        return final_output_BLD, gating_output_BLE
+        # 6. combine results, apply gates, and scatter back to original positions
+        concatenated_outputs = torch.cat(expert_outputs, dim=0)
+        gated_active_output = concatenated_outputs * active_permuted_gates.unsqueeze(-1)
+
+        # use index_copy_ to place the computed outputs into the correct spots
+        # in the full-size buffer. this is the "scatter" operation.
+        gated_permuted_output.index_copy_(0, active_indices, gated_active_output.to(gated_permuted_output.dtype))
+
+        # 7. un-sort, sum the k expert outputs, and reshape
+        output_UkD = gated_permuted_output[inverse_permutation]
+        summed_output_UD = output_UkD.view(U, k, D).sum(dim=1)
+        final_output_BLD = self.dropout(summed_output_UD.view(B, L, D))
+
+        return final_output_BLD, router_gates_BLE

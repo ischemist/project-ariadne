@@ -25,6 +25,7 @@ class TransformerBlock(nn.Module):
         ff_mult: int,
         dropout: float,
         attn_bias: bool,
+        context_window: int,
         ff_bias: bool = False,
     ):
         super().__init__()
@@ -36,6 +37,7 @@ class TransformerBlock(nn.Module):
             dropout=dropout,
             attn_bias=attn_bias,
             use_rope=True,
+            context_window=context_window,
         )
 
         self.mlp: nn.Module = FFN(hid_dim=hid_dim, ff_mult=ff_mult, dropout=dropout, bias=ff_bias)
@@ -69,6 +71,7 @@ class MoETransformerBlock(TransformerBlock):
         n_experts: int,
         top_k: int,
         capacity_factor: float,
+        context_window: int,
     ):
         super().__init__(
             hid_dim=hid_dim,
@@ -76,6 +79,7 @@ class MoETransformerBlock(TransformerBlock):
             ff_mult=ff_mult,
             dropout=dropout,
             attn_bias=attn_bias,
+            context_window=context_window,
         )
         # override the mlp with the moe version
         self.mlp = SparseMoE(
@@ -116,11 +120,11 @@ class Decoder(nn.Module):
         ff_mult: int,
         dropout: float,
         attn_bias: bool,
+        context_window: int,
         n_experts: int = 0,
         top_k: int = 0,
         capacity_factor: float = 1.25,
         use_abs_pos: bool = False,
-        context_window: int = 2048,
     ):
         super().__init__()
         self.tok_embedding = nn.Embedding(vocab_dim, hid_dim)
@@ -143,6 +147,7 @@ class Decoder(nn.Module):
                         n_experts=n_experts,
                         top_k=top_k,
                         capacity_factor=capacity_factor,
+                        context_window=context_window,
                     )
                 )
             else:
@@ -153,6 +158,7 @@ class Decoder(nn.Module):
                         ff_mult=ff_mult,
                         dropout=dropout,
                         attn_bias=attn_bias,
+                        context_window=context_window,
                     )
                 )
         self.layers = nn.ModuleList(layers)
@@ -177,6 +183,13 @@ class Decoder(nn.Module):
         B, L = input_ids_BL.shape
         device = input_ids_BL.device
 
+        tok_emb_BLD = self.tok_embedding(input_ids_BL) * self.scale.to(device)
+        if self.use_abs_pos:
+            pos_emb_BLD = self.pos_embedding(torch.arange(L, device=device).unsqueeze(0).expand(B, -1))
+            x_BLD = self.dropout(tok_emb_BLD + pos_emb_BLD)
+        else:
+            x_BLD = self.dropout(tok_emb_BLD)
+
         # 1. create standard causal mask
         causal_mask_LL = torch.tril(torch.ones(L, L, device=device, dtype=torch.bool))
 
@@ -195,14 +208,20 @@ class Decoder(nn.Module):
 
         # 3. combine with padding mask
         combined_mask_BLL = padding_mask_BL.unsqueeze(1) & final_causal_mask_BLL
-        attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
+        # attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
+        attn_mask_B1LL = torch.zeros(B, 1, L, L, device=device, dtype=x_BLD.dtype)
+        attn_mask_B1LL.masked_fill_(~combined_mask_BLL.unsqueeze(1), -torch.inf)
 
-        tok_emb_BLD = self.tok_embedding(input_ids_BL) * self.scale.to(device)
-        if self.use_abs_pos:
-            pos_emb_BLD = self.pos_embedding(torch.arange(L, device=device).unsqueeze(0).expand(B, -1))
-            x_BLD = self.dropout(tok_emb_BLD + pos_emb_BLD)
-        else:
-            x_BLD = self.dropout(tok_emb_BLD)
+        # --- THE FIX ---
+        # if we are using a kv cache, the key/value sequence length (M) is different
+        # from the query sequence length (L). the mask must be explicitly expanded
+        # to the correct size to avoid a non-contiguous broadcast inside F.sdpa.
+        if past_key_values is not None:
+            M = past_key_values[0][0].shape[2] + L
+            if attn_mask_B1LL.shape[3] != M:
+                # this happens during generation when L=1
+                attn_mask_B1LL = attn_mask_B1LL.expand(B, 1, L, M)
+        # --- END FIX ---
 
         present_key_values: list[tuple[Tensor, Tensor]] = []
         aux_outputs: list[Tensor] = []

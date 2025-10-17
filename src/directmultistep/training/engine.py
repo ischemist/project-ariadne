@@ -144,7 +144,10 @@ def evaluate(
     """
     orchestrates the evaluation loop across multiple validation sets.
     """
-    model.eval()
+    # MoE model in eval has a different graph (no noise in top k router and no capacity)
+    # so to prevent OOMs, we unwrap the model
+    unwrapped_model = accelerator.unwrap_model(model)
+    unwrapped_model.eval()
     val_metrics = {}
 
     for name, loader in val_loaders.items():
@@ -156,7 +159,7 @@ def evaluate(
         desc = f"evaluating on '{name}'"
         for batch in tqdm(loader, desc=desc, disable=not accelerator.is_local_main_process):
             with torch.no_grad():
-                logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
+                logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(unwrapped_model, batch, pad_token_id)
                 batch_metrics = _compute_metrics_for_batch(logits_BLV, labels_BL, structural_token_ids)
                 aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
 
@@ -204,8 +207,8 @@ def train(
         dynamic_ncols=True,
     )
 
-    loss_accumulator = 0.0
     data_iterator = iter(train_loader)
+    loss_accumulator = 0.0
     steps_since_last_log = 0
 
     def get_next_milestone(current: int, interval: int) -> int:
@@ -218,7 +221,9 @@ def train(
     else:
         next_save_token = float("inf")  # type:ignore
 
-    for _ in progress_bar:
+    tokens_this_step = 0
+    routes_this_step = 0
+    while training_state.global_step < max_steps:
         progress_bar.set_description(
             f"training [{training_state.tokens_processed / 1e9:.3f}b / {config.total_tokens_to_train / 1e9:.3f}b tokens]"
         )
@@ -234,10 +239,14 @@ def train(
             ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
             aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
             loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
-            loss_accumulator += ce_loss.item()
+            loss_accumulator += (ce_loss / config.gradient_accumulation_steps).item()
 
             accelerator.backward(loss)
 
+            routes_this_step += batch["input_ids"].size(0)
+            tokens_this_step += batch["attention_mask"].sum().item()
+
+        if accelerator.sync_gradients:
             if accelerator.sync_gradients and config.optimizer.grad_clip > 0:
                 accelerator.clip_grad_norm_(model.parameters(), config.optimizer.grad_clip)
 
@@ -245,18 +254,20 @@ def train(
             scheduler.step()
             optimizer.zero_grad()
 
-        if accelerator.sync_gradients:
             training_state.global_step += 1
             steps_since_last_log += 1
+            progress_bar.update(1)
 
             if accelerator.is_main_process:
-                routes_in_batch = batch["input_ids"].size(0) * accelerator.num_processes
-                training_state.routes_processed += routes_in_batch
-                tokens_in_batch = batch["attention_mask"].sum().item() * accelerator.num_processes
-                training_state.tokens_processed += int(tokens_in_batch)
+                training_state.routes_processed += routes_this_step * accelerator.num_processes
+                training_state.tokens_processed += int(tokens_this_step * accelerator.num_processes)
                 flops_per_token = 6 * n_params
-                flops_this_step = int(flops_per_token * tokens_in_batch)
+                flops_this_step = int(flops_per_token * tokens_this_step * accelerator.num_processes)
                 training_state.flops_processed += flops_this_step
+
+                # 4. RESET THE ACCUMULATORS for the next global step
+                routes_this_step = 0
+                tokens_this_step = 0
 
                 if training_state.tokens_processed >= next_log_token:
                     # prevent division by zero if a log happens on the first step
@@ -276,6 +287,7 @@ def train(
                         accelerator.print(f"\nstep {training_state.global_step}: running validation...")
                         val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
                         logs.update(val_metrics)
+                        torch.cuda.empty_cache()
                         next_val_token += config.val_every_n_tokens
                     logger.log(logs)
                     loss_accumulator = 0.0

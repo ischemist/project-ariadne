@@ -21,7 +21,7 @@ DROPOUT = 0.1
 def attention_module() -> MultiHeadAttentionLayer:
     """provides a standard mha layer instance."""
     module = MultiHeadAttentionLayer(
-        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=DROPOUT, attn_bias=True, use_rope=False
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=DROPOUT, attn_bias=True, use_rope=False, context_window=128
     )
     module.eval()
     return module
@@ -31,7 +31,7 @@ def attention_module() -> MultiHeadAttentionLayer:
 def attention_module_with_rope() -> MultiHeadAttentionLayer:
     """provides an mha layer instance with rotary embeddings enabled."""
     module = MultiHeadAttentionLayer(
-        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=DROPOUT, attn_bias=True, use_rope=True
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=DROPOUT, attn_bias=True, use_rope=True, context_window=128
     )
     module.eval()
     return module
@@ -51,7 +51,7 @@ def test_init_raises_error_on_indivisible_dims():
     # 2. Act & 3. Assert
     # this should fire a valueerror bc 31 is not divisible by 4.
     with pytest.raises(ModelConfigurationError, match="must be divisible"):
-        MultiHeadAttentionLayer(hid_dim=bad_hid_dim, n_heads=n_heads, dropout=0.0, attn_bias=False)
+        MultiHeadAttentionLayer(hid_dim=bad_hid_dim, n_heads=n_heads, dropout=0.0, attn_bias=False, context_window=128)
 
 
 @pytest.mark.unit
@@ -61,7 +61,9 @@ def test_init_disables_bias_correctly():
     # setting bias to false should mean the linear layers have no bias term.
 
     # 2. Act
-    module = MultiHeadAttentionLayer(hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=False)
+    module = MultiHeadAttentionLayer(
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=False, context_window=128
+    )
 
     # 3. Assert
     assert module.query.bias is None, "query layer shouldn't have a bias"
@@ -82,7 +84,7 @@ def test_forward_pass_preserves_shape_for_self_attention(attention_module):
     expected_shape = (BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
 
     # 2. Act
-    output, _kv = attention_module(query, query, query, mask_B11M=None)
+    output, _kv = attention_module(query, query, query, mask_B1LM=None)
 
     # 3. Assert
     assert output.shape == expected_shape
@@ -99,7 +101,7 @@ def test_forward_pass_preserves_shape_for_cross_attention(attention_module):
     expected_shape = (BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
 
     # 2. Act
-    output, _kv = attention_module(query, key, value, mask_B11M=None)
+    output, _kv = attention_module(query, key, value, mask_B1LM=None)
 
     # 3. Assert
     assert output.shape == expected_shape
@@ -113,7 +115,7 @@ def test_forward_pass_with_rope_preserves_shape(attention_module_with_rope):
     expected_shape = (BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
 
     # 2. Act
-    output, _kv = attention_module_with_rope(query, query, query, mask_B11M=None)
+    output, _kv = attention_module_with_rope(query, query, query, mask_B1LM=None)
 
     # 3. Assert
     assert output.shape == expected_shape
@@ -131,8 +133,8 @@ def test_causal_mask_is_applied_implicitly(attention_module):
     # 2. Act
     # if causality is working, the output for all tokens *except the last one*
     # should be identical for both inputs.
-    output1, _kv = attention_module(x1, x1, x1, mask_B11M=None)
-    output2, _kv = attention_module(x2, x2, x2, mask_B11M=None)
+    output1, _kv = attention_module(x1, x1, x1, mask_B1LM=None)
+    output2, _kv = attention_module(x2, x2, x2, mask_B1LM=None)
 
     # 3. Assert
     # check that outputs for tokens 0..T-2 are the same
@@ -159,8 +161,8 @@ def test_explicit_mask_is_respected(attention_module):
 
     # 2. Act
     # run both versions. since the last token is masked, the outputs should be identical.
-    output1, _kv = attention_module(query, k1, v1, mask_B11M=mask)
-    output2, _kv = attention_module(query, k2, v2, mask_B11M=mask)
+    output1, _kv = attention_module(query, k1, v1, mask_B1LM=mask)
+    output2, _kv = attention_module(query, k2, v2, mask_B1LM=mask)
 
     # 3. Assert
     assert torch.allclose(output1, output2, atol=1e-6), "explicit mask was ignored"
@@ -207,7 +209,7 @@ def test_numerical_output_is_stable_without_rope(attention_module, golden_tensor
     # re-instantiate the module to ensure weights are freshly initialized from the seed.
     # the fixture is good, but for regression we need PERFECT reproducibility.
     module = MultiHeadAttentionLayer(
-        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=False
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=False, context_window=128
     )
     module.eval()
 
@@ -234,7 +236,9 @@ def test_numerical_output_is_stable_with_rope(attention_module_with_rope, golden
     # again, seed MUST match the generation script.
     torch.manual_seed(42)
 
-    module = MultiHeadAttentionLayer(hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=True)
+    module = MultiHeadAttentionLayer(
+        hid_dim=MODEL_DIM_D, n_heads=N_HEADS_H, dropout=0.0, attn_bias=True, use_rope=True, context_window=128
+    )
     module.eval()
 
     golden_file = golden_tensors_path / "attention_rope_golden.pt"

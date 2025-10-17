@@ -3,6 +3,7 @@ from typing import Any
 
 import torch
 from accelerate import Accelerator
+from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 
@@ -22,6 +23,10 @@ from directmultistep.training.engine import TrainingStateTracker, find_lr, train
 from directmultistep.training.logging import CSVLogger
 from directmultistep.training.optimizer import Muon
 from directmultistep.training.utils import find_latest_checkpoint, smooth_warmup_and_cosine_decay
+
+torch.set_float32_matmul_precision("high")
+# configure torch compile for dynamic shapes and performance.
+torch._dynamo.config.dynamic_shapes = True
 
 
 def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
@@ -54,11 +59,6 @@ def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
         # check if it's a 2d weight in a transformer block
         elif p.ndim == 2 and any(muon_name in name for muon_name in muon_param_names):
             muon_params.append(p)
-        # moe experts are 3d (E, D, F) but we treat each expert matrix as a 2d param
-        elif p.ndim == 3 and "mlp.w" in name:
-            # you would need to handle this. for now, let's put it in adam.
-            # a real implementation would unbind and put them in muon_params.
-            adam_params_default.append(p)
         else:
             # everything else (biases, layernorm weights) goes to adam
             adam_params_default.append(p)
@@ -67,7 +67,6 @@ def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
         f"partitioned params: {len(muon_params)} for muon, "
         f"{len(adam_params_default) + len(adam_params_embeddings) + len(adam_params_head)} for adamw."
     )
-
     param_groups = [
         {"params": muon_params, "use_muon": True},
         {"params": adam_params_default, "use_muon": False, "group_name": "adam_default"},
@@ -108,7 +107,12 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
 
     train_dataset = IndexedSequenceDataset(config.data.train_path, tokenizer)
 
-    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, tokenizer=tokenizer)
+    collate_fn = partial(
+        collate_synthesis_routes,
+        pad_token_id=pad_token_id,
+        bucket_boundaries=config.data.bucket_boundaries,
+        tokenizer=tokenizer,
+    )
     train_lengths = torch.load(config.data.train_path.with_suffix(".sexpr.lengths"))
 
     torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
@@ -127,7 +131,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     for name, path in config.data.val_paths.items():
         val_dataset = IndexedSequenceDataset(path, tokenizer)
         val_lengths = torch.load(path.with_suffix(".sexpr.lengths"))
-        val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.batch_size)
+        val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.val_batch_size)
         val_loaders[name] = DataLoader(
             val_dataset,
             batch_sampler=val_sampler,
@@ -138,24 +142,32 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
 
     # 4. build model, optimizer, and scheduler
     model = create_model(config.model)
-    param_groups = partition_parameters(model)
-    opt_config = config.optimizer
+    optimizer: torch.optim.Optimizer
+    if config.optimizer.use_muon:
+        param_groups = partition_parameters(model)
+        opt_config = config.optimizer
 
-    # configure lrs for each adam group
-    for group in param_groups:
-        if not group["use_muon"]:
-            group_name = group.pop("group_name")
-            group["lr"] = opt_config.adam_lrs.get(group_name, opt_config.adam_lrs["default"])
-            group["weight_decay"] = opt_config.weight_decay
+        # configure lrs for each adam group
+        for group in param_groups:
+            if not group["use_muon"]:
+                group_name = group.pop("group_name")
+                group["lr"] = opt_config.adam_lrs.get(group_name, opt_config.adam_lrs["default"])
+                group["weight_decay"] = opt_config.weight_decay
 
-    # configure muon group
-    for group in param_groups:
-        if group["use_muon"]:
-            group["lr"] = opt_config.muon_lr
-            group["weight_decay"] = opt_config.weight_decay
-            group["momentum"] = opt_config.muon_momentum
+        # configure muon group
+        for group in param_groups:
+            if group["use_muon"]:
+                group["lr"] = opt_config.muon_lr
+                group["weight_decay"] = opt_config.weight_decay
+                group["momentum"] = opt_config.muon_momentum
 
-    optimizer = Muon(param_groups)
+        optimizer = Muon(param_groups)
+    else:
+        optimizer = AdamW(
+            model.parameters(),
+            lr=config.optimizer.adam_lrs["default"],
+            weight_decay=config.optimizer.weight_decay,
+        )
 
     # 4a. calculate step-based schedule from token-based config
     avg_seq_len = train_lengths.float().mean().item()

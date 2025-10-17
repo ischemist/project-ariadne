@@ -1,20 +1,21 @@
 run_name: "24x3-2x4-256-tls"
 seed: 42
 total_tokens_to_train: 20_000_000_000
-log_every_n_tokens: 100_000_000
+log_every_n_tokens: 50_000
 val_every_n_tokens: 100_000_000
+gradient_accumulation_steps: 20
 
 data:
-  logbook_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/training/"
+  logbook_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/"
   dataset_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/splits/split_2025-10-16-18-36_seed42/sequences-tls/"
   train_file: "train-augmented.sexpr"
   val_files:
-    target: val-target-only.sexpr
+    target: val-target.sexpr
     target-length: val-target-length.sexpr
     target-sm: val-target-sm.sexpr
     target-length-sm: val-target-length-sm.sexpr
   vocab_name: "v3_charwise_sexp_dms"
-  batch_size: 128
+  batch_size: 72
   num_workers: 22
   bucket_boundaries:
     [184, 216, 248, 272, 296, 328, 376, 472, 496, 528, 584, 1200]
@@ -25,7 +26,6 @@ model:
   n_layers: 24
   n_heads: 8
   ff_mult: 3
-  ff_activation: "gelu"
   dropout: 0.1
   attn_bias: false
   n_experts: 4
@@ -40,7 +40,7 @@ optimizer:
   muon_lr: 0.05
   muon_momentum: 0.95
   warmup_tokens: 20_000_000
-  decay_tokens: 16_000_000
+  decay_tokens: 16_000_000_000
   decay_factor: 0.1
   weight_decay: 0.1
   grad_clip: 1.0

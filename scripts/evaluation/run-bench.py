@@ -1,6 +1,6 @@
 """
 Usage:
-    uv run scripts/evaluation/run-bench.py 6x3-0x0-256/evaluations/n1-50/eval_config.yaml
+    uv run scripts/evaluation/run-bench.py 24x3-2x4-256-tls-adamw/evaluations/n1-50/eval_config.yaml
 
 """
 
@@ -40,7 +40,7 @@ def main() -> None:
 
         config = EvalConfig.model_validate(config_dict)
         logger.info(f"successfully validated config for run: '{config.eval_name}'")
-        logger.info(f"evaluating training run: {config.training_run_dir}")
+        logger.info(f"evaluating training run: {config.logbook_dir}")
         logger.info(f"using checkpoint: {config.checkpoint_path.name}")
         logger.info(f"saving results to: {config.output_dir}")
 
