@@ -144,6 +144,8 @@ def evaluate(
     """
     orchestrates the evaluation loop across multiple validation sets.
     """
+    # MoE model in eval has a different graph (no noise in top k router and no capacity)
+    # so to prevent OOMs, we unwrap the model
     unwrapped_model = accelerator.unwrap_model(model)
     unwrapped_model.eval()
     val_metrics = {}
