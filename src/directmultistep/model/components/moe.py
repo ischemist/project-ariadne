@@ -173,21 +173,21 @@ class SparseMoE(nn.Module):
         gated_permuted_output = torch.zeros_like(permuted_tokens_UkD)
 
         # 3. determine which tokens to process based on capacity
-        if self.training:
-            capacity = int((U / E) * self.capacity_factor)
-            tokens_per_expert_pre_capacity = torch.bincount(sorted_expert_ids, minlength=E)
+        capacity = int((U / E) * self.capacity_factor)
+        tokens_per_expert_pre_capacity = torch.bincount(sorted_expert_ids, minlength=E)
 
-            expert_boundaries = torch.cat(
-                [torch.tensor([0], device=x_BLD.device), tokens_per_expert_pre_capacity.cumsum(0)[:-1]]
-            )
+        expert_boundaries = torch.cat(
+            [torch.tensor([0], device=x_BLD.device), tokens_per_expert_pre_capacity.cumsum(0)[:-1]]
+        )
+        # handle case where a bucket might be empty.
+        if len(tokens_per_expert_pre_capacity) > 0:
             start_indices_broadcast = torch.repeat_interleave(expert_boundaries, tokens_per_expert_pre_capacity)
             ranks = torch.arange(len(sorted_expert_ids), device=x_BLD.device) - start_indices_broadcast
-
             capacity_mask = ranks < capacity
             active_indices = torch.where(capacity_mask)[0]
         else:
-            # in eval mode, process all tokens
-            active_indices = torch.arange(len(sorted_expert_ids), device=x_BLD.device)
+            # if there are no tokens to process, active_indices should be empty
+            active_indices = torch.tensor([], dtype=torch.long, device=x_BLD.device)
 
         # 4. filter to only the active assignments for computation
         active_sorted_expert_ids = sorted_expert_ids[active_indices]
