@@ -80,6 +80,7 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go
 
         # plot top-1 accuracy (solid line)
         top_1_custom_data = np.stack([eval_data["tokens"], eval_data["top_1"]], axis=-1)
+
         fig.add_trace(
             go.Scatter(
                 x=eval_data["tokens"],

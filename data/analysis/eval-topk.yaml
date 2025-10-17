@@ -8,3 +8,5 @@ plots:
     runs:
       - name: "24x3-2x4-256-tls-adamw"
         display_name: "24x3-2x4-256 TLS (AdamW)"
+      - name: "6x3-2x4-256-tls-adamw"
+        display_name: "6x3-2x4-256 TLS (AdamW)"
