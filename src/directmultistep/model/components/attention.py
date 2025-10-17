@@ -75,9 +75,9 @@ class MultiHeadAttentionLayer(nn.Module):
 
         # 2. reshape and permute for multi-head format
         # (B, L, D) -> (B, L, H, K) -> (B, H, L, K)
-        Q_BHLK = Q_BLD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
-        K_BHMK = K_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
-        V_BHMK = V_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3)
+        Q_BHLK = Q_BLD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3).contiguous()
+        K_BHMK = K_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3).contiguous()
+        V_BHMK = V_BMD.view(B, -1, self.n_heads, self.head_dim).permute(0, 2, 1, 3).contiguous()
 
         if past_key_value is not None:
             past_k_BHMK, past_v_BHMK = past_key_value
