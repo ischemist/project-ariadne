@@ -67,6 +67,7 @@ class Evaluator:
             print(
                 f"found complete results file at {self.config.results_path}. skipping generation and recalculating metrics."
             )
+            tasks = []
         else:
             processed_targets = {res.target for res in self.results}
             tasks = [item for item in benchmark_data if item[0].target not in processed_targets]
