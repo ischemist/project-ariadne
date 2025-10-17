@@ -209,7 +209,7 @@ class Decoder(nn.Module):
         # 3. combine with padding mask
         combined_mask_BLL = padding_mask_BL.unsqueeze(1) & final_causal_mask_BLL
         # attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
-        attn_mask_B1LL = torch.zeros(B, 1, L, L, device=device, dtype=x_BLD.dtype)
+        attn_mask_B1LL = torch.zeros(B, 1, L, L, device=device, dtype=torch.float32)
         attn_mask_B1LL.masked_fill_(~combined_mask_BLL.unsqueeze(1), -torch.inf)
 
         present_key_values: list[tuple[Tensor, Tensor]] = []

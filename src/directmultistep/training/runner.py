@@ -20,7 +20,6 @@ from directmultistep.model.components.decoder import Decoder
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.engine import TrainingStateTracker, find_lr, train
 from directmultistep.training.logging import CSVLogger
-from directmultistep.training.optimizer import Muon
 from directmultistep.training.utils import find_latest_checkpoint, smooth_warmup_and_cosine_decay
 
 torch.set_float32_matmul_precision("high")
@@ -28,52 +27,57 @@ torch.set_float32_matmul_precision("high")
 torch._dynamo.config.dynamic_shapes = True
 
 
+# def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
+#     """partitions model parameters into groups for the hybrid muon optimizer."""
+#     # these are the parameters that muon will handle. ONLY 2d weights.
+#     muon_params = []
+#     # all other params will be handled by adamw.
+#     adam_params_default = []
+#     adam_params_embeddings = []  # give embeddings their own group for different lr
+#     adam_params_head = []  # same for the lm head
+
+#     muon_param_names = {
+#         "attention.query.weight",
+#         "attention.key.weight",
+#         "attention.value.weight",
+#         "attention.projection.weight",
+#         "mlp.w1",
+#         "mlp.w2",
+#         "mlp.w3",
+#     }
+
+#     for name, p in model.named_parameters():
+#         if not p.requires_grad:
+#             continue
+
+#         if "tok_embedding" in name or "pos_embedding" in name:
+#             adam_params_embeddings.append(p)
+#         elif "lm_head" in name:
+#             adam_params_head.append(p)
+#         # check if it's a 2d weight in a transformer block
+#         elif p.ndim == 2 and any(muon_name in name for muon_name in muon_param_names):
+#             muon_params.append(p)
+#         else:
+#             # everything else (biases, layernorm weights) goes to adam
+#             adam_params_default.append(p)
+
+#     cli_logger.info(
+#         f"partitioned params: {len(muon_params)} for muon, "
+#         f"{len(adam_params_default) + len(adam_params_embeddings) + len(adam_params_head)} for adamw."
+#     )
+
+#     param_groups = [
+#         {"params": muon_params, "use_muon": True},
+#         {"params": adam_params_default, "use_muon": False, "group_name": "adam_default"},
+#         {"params": adam_params_embeddings, "use_muon": False, "group_name": "adam_embed"},
+#         {"params": adam_params_head, "use_muon": False, "group_name": "adam_head"},
+#     ]
+#     return param_groups
+
+
 def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
-    """partitions model parameters into groups for the hybrid muon optimizer."""
-    # these are the parameters that muon will handle. ONLY 2d weights.
-    muon_params = []
-    # all other params will be handled by adamw.
-    adam_params_default = []
-    adam_params_embeddings = []  # give embeddings their own group for different lr
-    adam_params_head = []  # same for the lm head
-
-    muon_param_names = {
-        "attention.query.weight",
-        "attention.key.weight",
-        "attention.value.weight",
-        "attention.projection.weight",
-        "mlp.w1",
-        "mlp.w2",
-        "mlp.w3",
-    }
-
-    for name, p in model.named_parameters():
-        if not p.requires_grad:
-            continue
-
-        if "tok_embedding" in name or "pos_embedding" in name:
-            adam_params_embeddings.append(p)
-        elif "lm_head" in name:
-            adam_params_head.append(p)
-        # check if it's a 2d weight in a transformer block
-        elif p.ndim == 2 and any(muon_name in name for muon_name in muon_param_names):
-            muon_params.append(p)
-        else:
-            # everything else (biases, layernorm weights) goes to adam
-            adam_params_default.append(p)
-
-    cli_logger.info(
-        f"partitioned params: {len(muon_params)} for muon, "
-        f"{len(adam_params_default) + len(adam_params_embeddings) + len(adam_params_head)} for adamw."
-    )
-
-    param_groups = [
-        {"params": muon_params, "use_muon": True},
-        {"params": adam_params_default, "use_muon": False, "group_name": "adam_default"},
-        {"params": adam_params_embeddings, "use_muon": False, "group_name": "adam_embed"},
-        {"params": adam_params_head, "use_muon": False, "group_name": "adam_head"},
-    ]
-    return param_groups
+    """partitions model parameters for a standard adamw optimizer."""
+    return [{"params": model.parameters()}]
 
 
 def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
@@ -143,23 +147,33 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     # 4. build model, optimizer, and scheduler
     model = create_model(config.model)
     param_groups = partition_parameters(model)
+    # opt_config = config.optimizer
+
+    # # configure lrs for each adam group
+    # for group in param_groups:
+    #     if not group["use_muon"]:
+    #         group_name = group.pop("group_name")
+    #         group["lr"] = opt_config.adam_lrs.get(group_name, opt_config.adam_lrs["default"])
+    #         group["weight_decay"] = opt_config.weight_decay
+
+    # # configure muon group
+    # for group in param_groups:
+    #     if group["use_muon"]:
+    #         group["lr"] = opt_config.muon_lr
+    #         group["weight_decay"] = opt_config.weight_decay
+    #         group["momentum"] = opt_config.muon_momentum
+
+    # optimizer = Muon(param_groups)
+    from torch.optim import AdamW
+
     opt_config = config.optimizer
-
-    # configure lrs for each adam group
-    for group in param_groups:
-        if not group["use_muon"]:
-            group_name = group.pop("group_name")
-            group["lr"] = opt_config.adam_lrs.get(group_name, opt_config.adam_lrs["default"])
-            group["weight_decay"] = opt_config.weight_decay
-
-    # configure muon group
-    for group in param_groups:
-        if group["use_muon"]:
-            group["lr"] = opt_config.muon_lr
-            group["weight_decay"] = opt_config.weight_decay
-            group["momentum"] = opt_config.muon_momentum
-
-    optimizer = Muon(param_groups)
+    optimizer = AdamW(
+        param_groups,
+        lr=opt_config.adam_lrs["default"],
+        weight_decay=opt_config.weight_decay,
+        betas=(0.9, 0.95),  # using the same betas as your muon config
+        eps=1e-8,
+    )
 
     # 4a. calculate step-based schedule from token-based config
     avg_seq_len = train_lengths.float().mean().item()
