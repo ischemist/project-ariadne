@@ -5,7 +5,9 @@ for evaluation (val.sexpr.gz): generates four non-augmented sequence files.
 for training (train.sexpr.gz): generates one augmented sequence file with all permutations.
 
 usage:
-    uv run scripts/curation/3-prepare-train-eval-sequences.py split_2025-10-16-18-36_seed42 --variations target-length-sm
+    uv run scripts/curation/3-prepare-train-eval-sequences.py split_2025-10-20-21-10_seed42 --eval-vars T TL TSd TLSd
+    uv run scripts/curation/3-prepare-train-eval-sequences.py split_2025-10-20-21-10_seed42 --train-vars TLSe
+
 """
 
 import argparse
@@ -16,7 +18,7 @@ from directmultistep.data.curation.utils import (
     pre_generate_training_sequences,
 )
 from directmultistep.data.io import stream_routes_from_sexpr
-from directmultistep.data.prompt import PromptVariation
+from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY
 from directmultistep.exceptions import FileIOError
 from directmultistep.logging import logger
 
@@ -29,27 +31,34 @@ def main() -> None:
         help="split directory name (e.g., split_2025-10-09-21-52_seed42).",
     )
     parser.add_argument(
-        "--variations",
+        "--train-vars",
         nargs="+",
-        type=PromptVariation,  # type:ignore
-        choices=list(PromptVariation),
-        default=list(PromptVariation),
-        help=(
-            "which prompt variations to use for the training set. "
-            "provide one or more from the available choices. "
-            "defaults to using all four."
-        ),
+        choices=PROMPT_VARIATION_REGISTRY.keys(),
+        default=[],
+        help="keys for prompt variations to combine into the augmented training set.",
+    )
+    parser.add_argument(
+        "--eval-vars",
+        nargs="+",
+        choices=PROMPT_VARIATION_REGISTRY.keys(),
+        default=[],
+        help="keys for prompt variations to generate as separate evaluation files.",
     )
     args = parser.parse_args()
 
+    # --- 1. setup paths and parse variations ---
     base_dir = Path(__file__).resolve().parents[2]
     split_path = base_dir / "data" / "processed" / "paroutes" / "splits" / args.split_dir
-    var_suffix = "-" + "".join(sorted(v.short_key for v in args.variations))
-    save_path = split_path / ("sequences" + var_suffix)
-    save_path.mkdir(parents=True, exist_ok=True)
 
     if not split_path.exists():
         logger.error(f"split directory not found: {split_path}")
+        return
+
+    try:
+        train_variations = [PROMPT_VARIATION_REGISTRY[k] for k in args.train_vars]
+        eval_variations = [PROMPT_VARIATION_REGISTRY[k] for k in args.eval_vars]
+    except KeyError as e:
+        logger.error(f"invalid variation key provided: {e}. available keys: {list(PROMPT_VARIATION_REGISTRY.keys())}")
         return
 
     train_path = split_path / "train.sexpr.gz"
@@ -63,18 +72,27 @@ def main() -> None:
         logger.error(f"val file not found: {val_path}")
         return
 
+    # --- 2. execute generation ---
     try:
-        train_output_path = save_path / "train-augmented.sexpr.gz"
-        routes = stream_routes_from_sexpr(train_path)
-        pre_generate_training_sequences(routes=routes, variations=args.variations, output_path=train_output_path)
-        logger.info("training sequence generation complete.")
+        if train_variations:
+            train_vars_key = "-".join(sorted(args.train_vars))
+            train_save_path = split_path / ("train-sequences-" + train_vars_key)
+            train_save_path.mkdir(parents=True, exist_ok=True)
+            train_output_path = train_save_path / "train-augmented.sexpr.gz"
+            routes = stream_routes_from_sexpr(train_path)
+            pre_generate_training_sequences(routes=routes, variations=train_variations, output_path=train_output_path)
+            logger.info("training sequence generation complete.")
 
-        pre_generate_evaluation_sequences(
-            input_routes_path=val_path,
-            output_dir=save_path,
-            output_prefix="val",
-        )
-        logger.info("evaluation sequence generation complete.")
+        if eval_variations:
+            eval_save_path = split_path / "eval-sequences"
+            eval_save_path.mkdir(parents=True, exist_ok=True)
+            pre_generate_evaluation_sequences(
+                input_routes_path=val_path,
+                output_dir=eval_save_path,
+                output_prefix="val",
+                variations=eval_variations,
+            )
+            logger.info("evaluation sequence generation complete.")
 
     except FileIOError as e:
         logger.error(f"failed to generate sequences: {e}")
