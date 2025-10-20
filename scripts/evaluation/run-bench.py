@@ -1,10 +1,12 @@
 """
 Usage:
     uv run scripts/evaluation/run-bench.py 24x3-2x4-256-tls-adamw/evaluations/n1-50/eval_config.yaml
+    python scripts/evaluation/run-bench.py 24x3-2x4-256-tls-muon/evaluations/n1-50/eval_config.yaml --device cuda:1
 
 """
 
 import argparse
+import logging
 import sys
 from pathlib import Path
 
@@ -17,6 +19,8 @@ from directmultistep.logging import logger
 
 base_dir = Path(__file__).resolve().parents[2]
 logbook_dir = base_dir / "data" / "logbooks"
+
+logger.setLevel(logging.ERROR)
 
 
 def main() -> None:
@@ -58,7 +62,7 @@ def main() -> None:
             evaluator = Evaluator(
                 config, checkpoint_path=checkpoint_info.path, token_count=checkpoint_info.tokens, device=args.device
             )
-            evaluator.run_benchmark()
+            evaluator.run_benchmark(show_target_pbar=False)
 
         logger.info("benchmark run finished successfully.")
 

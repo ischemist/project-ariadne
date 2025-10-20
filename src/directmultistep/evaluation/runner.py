@@ -65,7 +65,7 @@ class Evaluator:
         with open(self.results_path, "a") as f:
             f.write(result.model_dump_json() + "\n")
 
-    def run_benchmark(self) -> None:
+    def run_benchmark(self, show_target_pbar: bool = False) -> None:
         """
         executes the full benchmark evaluation pipeline.
         """
@@ -89,6 +89,7 @@ class Evaluator:
                     beam_size=self.config.beam_search.beam_size,
                     max_new_tokens=self.config.beam_search.max_new_tokens,
                     length_penalty=self.config.beam_search.length_penalty,
+                    show_pbar=show_target_pbar,
                 )
 
                 rank = metrics.calculate_rank(ground_truth=ground_truth, predictions=predicted_routes)

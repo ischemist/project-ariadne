@@ -3,6 +3,7 @@
 import gzip
 import json
 from pathlib import Path
+from typing import Any
 
 from tqdm import tqdm
 
@@ -11,7 +12,29 @@ from directmultistep.exceptions import DMSException, FileFormatError, FileIOErro
 from directmultistep.logging import logger
 
 
-def process_paroutes_file(input_path: str | Path, output_path: str | Path) -> None:
+def _extract_patent_ids_from_paroutes_dict(route_data: dict[str, Any]) -> set[str]:
+    """
+    recursively traverses a raw paroutes dictionary to find all unique patent ids.
+    """
+    patent_ids = set()
+
+    node_type = route_data.get("type")
+
+    # patent ids are only in 'reaction' nodes
+    if node_type == "reaction":
+        reaction_id = route_data.get("metadata", {}).get("ID")
+        if reaction_id:
+            patent_id = reaction_id.split(";")[0]
+            patent_ids.add(patent_id)
+
+    # recurse into children, regardless of node type
+    for child in route_data.get("children", []):
+        patent_ids.update(_extract_patent_ids_from_paroutes_dict(child))
+
+    return patent_ids
+
+
+def process_paroutes_file(input_path: str | Path, output_path: str | Path, require_single_patent: bool = False) -> None:
     """
     Process a paroutes JSON file by:
     1. Loading the JSON data
@@ -22,6 +45,8 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path) -> No
     Args:
         input_path: Path to input JSON file (may be .gz compressed)
         output_path: Path to output S-expression file (.gz will be added if not present)
+        require_single_patent: If True, only processes routes where all reactions
+                               share a single patent ID.
 
     Raises:
         FileIOError: If file cannot be read or written
@@ -48,9 +73,18 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path) -> No
             raise FileFormatError(f"Expected list of routes, got {type(data).__name__}")
 
         processed_routes = []
+        mixed_patent_count, no_patent_count = 0, 0
         for i, route_data in tqdm(
             enumerate(data), total=len(data), desc="Processing routes", unit="route", dynamic_ncols=True
         ):
+            if require_single_patent:
+                patent_ids = _extract_patent_ids_from_paroutes_dict(route_data)
+                if len(patent_ids) > 1:
+                    mixed_patent_count += 1
+                    continue
+                if len(patent_ids) == 0:
+                    no_patent_count += 1
+                    continue
             try:
                 # Convert from paroutes format to RouteNode
                 route = RouteNode.from_paroutes_dict(route_data)
@@ -65,6 +99,10 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path) -> No
             except Exception as e:
                 logger.warning(f"Failed to process route {i}: {e}")
 
+        if require_single_patent:
+            logger.info(f"Kept {len(processed_routes)} single-patent routes.")
+            logger.info(f"Discarded {mixed_patent_count} routes with mixed patents.")
+            logger.info(f"Discarded {no_patent_count} routes with no patent info.")
         # Save as compressed S-expressions
         with gzip.open(output_path, "wt", encoding="utf-8") as f:
             for sexpr in processed_routes:
