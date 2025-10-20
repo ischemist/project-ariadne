@@ -2,7 +2,7 @@
 Script to tokenize processed paroutes and create vocabulary.
 
 Usage:
-    uv run scripts/curation/5-tokenize-sequences.py --split-folder split_2025-10-20-21-10_seed42/train-sequences-TLSe --output v3_charwise_sexp_dms_vocab.yaml
+    uv run scripts/curation/5-tokenize-sequences.py --split-folder split_2025-10-20-21-10_seed42/train-sequences-TLSe --output v3_charwise_sexp_dms_vocab.yaml --version 3.0
 
 """
 
