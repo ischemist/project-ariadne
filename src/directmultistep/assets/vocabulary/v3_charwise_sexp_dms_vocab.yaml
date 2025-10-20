@@ -1,9 +1,9 @@
-version: 2.0
+version: 3.0
 description: Vocabulary for paroutes dataset
 special_tokens:
-- <sos>
-- <eos>
-- <pad>
+  - <sos>
+  - <eos>
+  - <pad>
 vocab:
   <sos>: 0
   <eos>: 1
@@ -17,22 +17,22 @@ vocab:
   required_sms: 9
   route_length: 10
   target: 11
-  '#': 12
+  "#": 12
   +: 13
-  '-': 14
+  "-": 14
   /: 15
-  '0': 16
-  '1': 17
-  '2': 18
-  '3': 19
-  '4': 20
-  '5': 21
-  '6': 22
-  '7': 23
-  '8': 24
-  '9': 25
-  '=': 26
-  '@': 27
+  "0": 16
+  "1": 17
+  "2": 18
+  "3": 19
+  "4": 20
+  "5": 21
+  "6": 22
+  "7": 23
+  "8": 24
+  "9": 25
+  "=": 26
+  "@": 27
   B: 28
   C: 29
   F: 30
@@ -46,9 +46,9 @@ vocab:
   P: 38
   S: 39
   Z: 40
-  '[': 41
+  "[": 41
   \: 42
-  ']': 43
+  "]": 43
   a: 44
   c: 45
   e: 46
@@ -62,4 +62,5 @@ vocab:
   s: 54
   u: 55
 metadata:
-  max_sequence_length: 1197
+  max_sequence_length: 1204
+  total_train_tokens: 611651852

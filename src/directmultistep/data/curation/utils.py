@@ -468,6 +468,7 @@ def create_vocabulary_from_sequences(
         "vocab": vocab_dict,
         "metadata": {
             "max_sequence_length": max_seq_len,
+            "total_train_tokens": total_train_tokens,
         },
     }
 

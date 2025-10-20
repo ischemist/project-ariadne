@@ -10,6 +10,7 @@ usage:
 from pathlib import Path
 
 from directmultistep.data.curation.utils import pre_generate_evaluation_sequences
+from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY
 from directmultistep.exceptions import FileIOError
 from directmultistep.logging import logger
 
@@ -27,6 +28,7 @@ def main() -> None:
         ("n5-50-routes-canon.sexpr.gz", "n5-50"),
         ("n5-500-routes-canon.sexpr.gz", "n5-500"),
     ]
+    eval_variations = [PROMPT_VARIATION_REGISTRY[k] for k in ["T", "TL", "TSd", "TLSd"]]
 
     for filename, prefix in test_files:
         input_path = test_routes_dir / filename
@@ -38,9 +40,7 @@ def main() -> None:
 
         try:
             pre_generate_evaluation_sequences(
-                input_routes_path=input_path,
-                output_dir=output_subdir,
-                output_prefix=prefix,
+                input_routes_path=input_path, output_dir=output_subdir, output_prefix=prefix, variations=eval_variations
             )
             logger.info(f"evaluation sequence generation complete for {prefix}.")
 
