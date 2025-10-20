@@ -1,0 +1,17 @@
+{
+  "creation_timestamp_utc": "2025-10-16T18:36:46.730182+00:00",
+  "source_route_count": 160413,
+  "total_sequences": 641652,
+  "augmentation_details": {
+    "permutation_strategies": [
+      "FULL",
+      "ROOT_ONLY",
+      "DEEPEST_ONLY",
+      "none"
+    ],
+    "spec_variations_used": [
+      "target-length-sm"
+    ]
+  },
+  "sequence_file": "train-augmented.sexpr.gz"
+}

@@ -1,0 +1,22 @@
+{
+  "creation_timestamp_utc": "2025-10-20-21-10",
+  "parameters": {
+    "input_file": "processed/paroutes/all-routes-canon-filtered.sexpr.gz",
+    "input_file_sha256": "ee2e6c03dd51424801dad923f368d63ef4b0dc04bd5705473ad1cdf48bce8f46",
+    "train_fraction": 0.98,
+    "seed": 42
+  },
+  "counts": {
+    "total": 163687,
+    "train": 160413,
+    "validation": 3274
+  },
+  "outputs": {
+    "train_file": "train.sexpr.gz",
+    "train_file_sha256": "3e2011d4f506d669954fc115c687b2a6e3b45354322028181ab56b76821b209b",
+    "train_content_hash": "e807252f0982867718c241c21c25e824c4a47241e40aebc93ed70c9078198107",
+    "validation_file": "val.sexpr.gz",
+    "validation_file_sha256": "a6fb9d4371a615cc716cf3abfc1b2a95b0e5c3b88918b95bac0722c921cef194",
+    "validation_content_hash": "c7e24c212cc988c9c5f7d628e15201da06664f4085295545f26b88c241922101"
+  }
+}
