@@ -267,7 +267,7 @@ def pre_generate_training_sequences(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     strategies = [PermutationStrategy.FULL, PermutationStrategy.ROOT_ONLY, PermutationStrategy.DEEPEST_ONLY]
     hasher = StreamingContentHasher()
-    final_route_count, sequence_count = 0, 0
+    final_route_count, sequence_count = -1, 0
     seq_generator = _generate_sequences_from_routes(routes, variations, use_augmentation=True)
 
     with gzip.open(output_path, "wt", encoding="utf-8") as f:
@@ -284,7 +284,7 @@ def pre_generate_training_sequences(
     output_file_hash = _calculate_file_sha256(output_path)
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "source_route_count": final_route_count,
+        "source_route_count": final_route_count + 1,
         "total_sequences": sequence_count,
         "augmentation_details": {
             "permutation_strategies": [s.name for s in strategies] + ["none"],
@@ -315,7 +315,7 @@ def pre_generate_evaluation_sequences(
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     manifest_files_info = []
-    final_route_count = 0
+    final_route_count = -1
 
     # use a separate pass for each variation to keep tqdm progress bars clean and simple
     for var in variations:
@@ -351,7 +351,7 @@ def pre_generate_evaluation_sequences(
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
         "source_file": str(input_routes_path),
-        "source_route_count": final_route_count,
+        "source_route_count": final_route_count + 1,
         "files": manifest_files_info,
     }
 
