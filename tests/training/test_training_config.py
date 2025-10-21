@@ -26,7 +26,7 @@ def test_data_config_derives_correct_paths():
     # act & assert
     assert config.train_path == Path("/tmp/dataset/train.sexpr")
     assert config.train_file_gz == Path("/tmp/dataset/train.sexpr.gz")
-    assert config.val_paths == {"val": Path("/tmp/dataset/val.sexpr.gz")}
+    assert config.val_paths == {"val": Path("/tmp/dataset/eval-sequences/val.sexpr.gz")}
     assert config.train_manifest == Path("/tmp/dataset/train-augmented.manifest.json")
     assert config.val_manifest == Path("/tmp/dataset/val.manifest.json")
 

@@ -557,15 +557,45 @@ def create_bucket_boundaries(
     logger.info("-" * 45)
 
     cumulative_samples = 0
+    distribution_analysis = []
     for boundary in final_boundaries:
         count = counts[boundary]
         percentage = (count / total_sequences) * 100
         cumulative_samples += count
         logger.info(f"{boundary:<15} | {count:>12} | {percentage:>11.2f}%")
+        distribution_analysis.append(
+            {
+                "boundary": boundary,
+                "count": count,
+                "percentage": round(percentage, 4),
+            }
+        )
 
     logger.info("-" * 45)
     logger.info(f"{'total':<15} | {cumulative_samples:>12} | {100.0:>11.2f}%")
     # --- end of the analysis block ---
+    #
+    manifest_path = lengths_file.parent / "bucketing.manifest.json"
+    manifest = {
+        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
+        "parameters": {
+            "source_lengths_file": lengths_file.name,
+            "tail_split_percentile": tail_split_percentile,
+            "num_head_buckets": num_head_buckets,
+            "num_tail_buckets": num_tail_buckets,
+        },
+        "summary": {
+            "total_sequences": total_sequences,
+            "head_count": len(head_lengths),
+            "tail_count": len(tail_lengths),
+            "tail_start_length": tail_start_length,
+        },
+        "suggested_boundaries": final_boundaries,
+        "distribution_analysis": distribution_analysis,
+    }
+    with open(manifest_path, "w") as f:
+        json.dump(manifest, f, indent=2)
+    logger.info(f"wrote bucketing analysis to {manifest_path}")
 
     logger.info("suggested bucket boundaries:")
     logger.info(f"bucket_boundaries = {final_boundaries}")

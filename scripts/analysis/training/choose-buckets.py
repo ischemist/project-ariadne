@@ -1,6 +1,6 @@
 """
 usage:
-    uv run scripts/analysis/training/choose-buckets.py --lengths-file data/processed/paroutes/splits/split_2025-10-09-21-52_seed42/sequences/train-seq-lens.pt --num-head-buckets 8 --num-tail-buckets 4 --tail-split-percentile 95
+    uv run scripts/analysis/training/choose-buckets.py --lengths-file data/processed/paroutes/splits/split_2025-10-20-21-10_seed42/train-sequences-TLSe/train-seq-lens.pt --num-head-buckets 8 --num-tail-buckets 4 --tail-split-percentile 95
 """
 
 import argparse

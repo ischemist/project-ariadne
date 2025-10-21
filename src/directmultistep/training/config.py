@@ -27,7 +27,7 @@ class DataConfig(BaseModel):
 
     @property
     def val_paths(self) -> dict[str, Path]:
-        return {name: self.dataset_dir / path for name, path in self.val_files.items()}
+        return {name: self.dataset_dir / "eval-sequences" / path for name, path in self.val_files.items()}
 
     @property
     def train_manifest(self) -> Path:

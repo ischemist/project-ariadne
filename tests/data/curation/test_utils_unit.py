@@ -435,19 +435,42 @@ class TestBucketing:
     def test_choose_bucket_boundaries_empty_input(self):
         assert choose_bucket_boundaries(np.array([], dtype=np.int32), 5) == []
 
-    def test_create_bucket_boundaries_integration(self, tmp_path: Path):
+    def test_create_bucket_boundaries_integration_and_manifest(self, tmp_path: Path):
         # 1. arrange
         lengths_file = tmp_path / "lengths.pt"
         torch.save(torch.from_numpy(np.arange(1, 101, dtype=np.int32)), lengths_file)
-        expected = [8, 32, 64, 96, 104]
+        expected_boundaries = [8, 32, 64, 96, 104]
+        num_head_buckets = 3
+        num_tail_buckets = 2
+        tail_split_percentile = 90.0
 
         # 2. act
         result = create_bucket_boundaries(
             lengths_file=lengths_file,
-            tail_split_percentile=90.0,
-            num_head_buckets=3,
-            num_tail_buckets=2,
+            tail_split_percentile=tail_split_percentile,
+            num_head_buckets=num_head_buckets,
+            num_tail_buckets=num_tail_buckets,
         )
 
         # 3. assert
-        assert result == expected
+        # check the returned boundaries
+        assert result == expected_boundaries
+
+        # check the manifest file was created and is correct
+        manifest_path = lengths_file.parent / "bucketing.manifest.json"
+        assert manifest_path.exists()
+
+        with manifest_path.open("r") as f:
+            manifest = json.load(f)
+
+        assert manifest["parameters"]["num_head_buckets"] == num_head_buckets
+        assert manifest["parameters"]["tail_split_percentile"] == tail_split_percentile
+        assert manifest["summary"]["total_sequences"] == 100
+        assert manifest["summary"]["tail_start_length"] == 90
+        assert manifest["suggested_boundaries"] == expected_boundaries
+
+        # check a sample from the distribution analysis
+        first_boundary_analysis = manifest["distribution_analysis"][0]
+        assert first_boundary_analysis["boundary"] == 8
+        assert first_boundary_analysis["count"] == 8  # lengths 1 through 8
+        assert first_boundary_analysis["percentage"] == 8.0
