@@ -21,23 +21,47 @@ from directmultistep.exceptions import RouteParsingError
 from directmultistep.types import SmilesStr
 
 
-class PromptVariation(str, Enum):
-    """
-    enumerates the types of prompt conditioning we can use.
-    the first value in the tuple is the primary value (the string representation).
-    """
+class SmStrategy(str, Enum):
+    """defines how starting materials are used in a prompt."""
 
-    def __new__(cls, value: str, short_key: str) -> PromptVariation:
-        # the __new__ method is what actually creates the member instance.
-        obj = str.__new__(cls, value)
-        obj._value_ = value
-        obj.short_key = short_key  # type:ignore
-        return obj
+    NONE = "none"  # no starting materials
+    DEEPEST = "deepest"  # use only the single deepest leaf node
+    EACH = "each"  # expand to N prompts, one for each starting material
+    COMBINED = "combined"  # include all starting materials in a single prompt
 
-    TARGET = ("target", "t")
-    TARGET_LENGTH = ("target-length", "tl")
-    TARGET_SM = ("target-sm", "ts")
-    TARGET_LENGTH_SM = ("target-length-sm", "tls")
+
+@dataclass(frozen=True, slots=True)
+class PromptVariation:
+    """a compositional definition of a prompt's conditioning information."""
+
+    use_length: bool = False
+    sm_strategy: SmStrategy = SmStrategy.NONE
+
+    @property
+    def key(self) -> str:
+        """generates a descriptive key, e.g., 'target-length-sm-deepest'."""
+        parts = ["target"]
+        if self.use_length:
+            parts.append("length")
+        if self.sm_strategy != SmStrategy.NONE:
+            parts.append(f"sm-{self.sm_strategy.value}")
+        return "-".join(parts)
+
+
+PROMPT_VARIATION_REGISTRY: dict[str, PromptVariation] = {
+    # simple variations
+    "T": PromptVariation(),
+    "TL": PromptVariation(use_length=True),
+    # variations using the 'deepest' SM
+    "TSd": PromptVariation(sm_strategy=SmStrategy.DEEPEST),
+    "TLSd": PromptVariation(use_length=True, sm_strategy=SmStrategy.DEEPEST),
+    # variations expanding for 'each' SM
+    "TSe": PromptVariation(sm_strategy=SmStrategy.EACH),
+    "TLSe": PromptVariation(use_length=True, sm_strategy=SmStrategy.EACH),
+    # variations using a 'combined' list of all SMs
+    "TSc": PromptVariation(sm_strategy=SmStrategy.COMBINED),
+    "TLSc": PromptVariation(use_length=True, sm_strategy=SmStrategy.COMBINED),
+}
 
 
 @dataclass(frozen=True)

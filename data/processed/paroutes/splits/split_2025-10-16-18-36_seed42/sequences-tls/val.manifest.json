@@ -1,0 +1,23 @@
+{
+  "creation_timestamp_utc": "2025-10-16T18:36:47.140353+00:00",
+  "source_file": "/Users/morgunov/Developer/ischemist/project-ariadne/data/processed/paroutes/splits/split_2025-10-16-18-36_seed42/val.sexpr.gz",
+  "source_route_count": 3274,
+  "files": [
+    {
+      "filename": "val-target.sexpr.gz",
+      "sequence_count": 3274
+    },
+    {
+      "filename": "val-target-length.sexpr.gz",
+      "sequence_count": 3274
+    },
+    {
+      "filename": "val-target-sm.sexpr.gz",
+      "sequence_count": 3274
+    },
+    {
+      "filename": "val-target-length-sm.sexpr.gz",
+      "sequence_count": 3274
+    }
+  ]
+}

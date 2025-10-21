@@ -3,8 +3,7 @@ import hashlib
 import json
 import random
 from collections import Counter
-from collections.abc import Iterable
-from contextlib import ExitStack
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -15,11 +14,27 @@ import yaml
 from tqdm import tqdm
 
 from directmultistep.data.io import stream_routes_from_sexpr, stream_sequence_from_sexpr
-from directmultistep.data.prompt import PromptVariation, SynthesisSpec, build_training_sequence
+from directmultistep.data.prompt import PromptVariation, SmStrategy, SynthesisSpec, build_training_sequence
 from directmultistep.data.representation import PermutationStrategy, RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import ConfigurationError, FileIOError, VocabularyError
 from directmultistep.logging import logger
+
+
+class StreamingContentHasher:
+    """calculates a deterministic, order-dependent hash of streaming text content."""
+
+    def __init__(self) -> None:
+        self._hasher = hashlib.sha256()
+
+    def update(self, line: str) -> None:
+        """update the hash with a new line of text."""
+        line_hash = hashlib.sha256(line.encode("utf-8")).digest()
+        self._hasher.update(line_hash)
+
+    def hexdigest(self) -> str:
+        """return the final hash as a hex digest."""
+        return self._hasher.hexdigest()
 
 
 def _calculate_file_sha256(file_path: Path) -> str:
@@ -144,17 +159,24 @@ def create_train_val_split(
     train_routes = routes[:split_idx]
     val_routes = routes[split_idx:]
 
+    train_hasher = StreamingContentHasher()
+    val_hasher = StreamingContentHasher()
+
     train_path = output_dir / "train.sexpr.gz"
     val_path = output_dir / "val.sexpr.gz"
 
     # 3. write data files
     with gzip.open(train_path, "wt", encoding="utf-8") as f:
         for route in train_routes:
-            f.write(route.to_s_expr() + "\n")
+            sexpr = route.to_s_expr()
+            f.write(sexpr + "\n")
+            train_hasher.update(sexpr)
 
     with gzip.open(val_path, "wt") as f:
         for route in val_routes:
-            f.write(route.to_s_expr() + "\n")
+            sexpr = route.to_s_expr()
+            f.write(sexpr + "\n")
+            val_hasher.update(sexpr)
 
     # 4. write manifest for provenance
     manifest = {
@@ -172,7 +194,11 @@ def create_train_val_split(
         },
         "outputs": {
             "train_file": str(train_path.name),
+            "train_file_sha256": _calculate_file_sha256(train_path),
+            "train_content_hash": train_hasher.hexdigest(),
             "validation_file": str(val_path.name),
+            "validation_file_sha256": _calculate_file_sha256(val_path),
+            "validation_content_hash": val_hasher.hexdigest(),
         },
     }
 
@@ -186,23 +212,49 @@ def create_train_val_split(
 def create_spec_variations(route: RouteNode, variations: Iterable[PromptVariation]) -> list[SynthesisSpec]:
     """creates multiple conditioning specs for a single route based on the provided variations."""
     target = route.smiles
-    sm_smiles = route.get_deepest_leaf()
     length = route.route_length
 
     specs = []
-    for variation in variations:
-        match variation:
-            case PromptVariation.TARGET:
-                specs.append(SynthesisSpec._from_canon_str(target=target))
-            case PromptVariation.TARGET_LENGTH:
-                specs.append(SynthesisSpec._from_canon_str(target=target, route_length=length))
-            case PromptVariation.TARGET_SM:
-                specs.append(SynthesisSpec._from_canon_str(target=target, required_sms=[sm_smiles]))
-            case PromptVariation.TARGET_LENGTH_SM:
-                specs.append(
-                    SynthesisSpec._from_canon_str(target=target, route_length=length, required_sms=[sm_smiles])
-                )
+    for var in variations:
+        spec_length = length if var.use_length else None
+
+        # handle different sm strategies
+        if var.sm_strategy == SmStrategy.NONE:
+            specs.append(SynthesisSpec._from_canon_str(target=target, route_length=spec_length))
+        elif var.sm_strategy == SmStrategy.DEEPEST:
+            sms = [route.get_deepest_leaf()]
+            specs.append(SynthesisSpec._from_canon_str(target=target, route_length=spec_length, required_sms=sms))
+        elif var.sm_strategy == SmStrategy.EACH:
+            for sm in route.starting_materials:
+                specs.append(SynthesisSpec._from_canon_str(target=target, route_length=spec_length, required_sms=[sm]))
+        elif var.sm_strategy == SmStrategy.COMBINED:
+            sms = route.starting_materials
+            specs.append(SynthesisSpec._from_canon_str(target=target, route_length=spec_length, required_sms=sms))
     return specs
+
+
+def _generate_sequences_from_routes(
+    routes: Iterable[RouteNode], variations: list[PromptVariation], *, use_augmentation: bool
+) -> Iterator[tuple[PromptVariation, str, int]]:
+    """
+    a generator that yields sequences for given routes and variations.
+    this is the core logic shared between training and evaluation sequence generation.
+
+    yields:
+        a tuple of (variation, sequence_string, route_count)
+    """
+    strategies = [PermutationStrategy.FULL, PermutationStrategy.ROOT_ONLY, PermutationStrategy.DEEPEST_ONLY]
+    for route_count, route in enumerate(routes):
+        routes_to_process = (
+            [route.get_single_permutation(s) for s in strategies] + [route] if use_augmentation else [route]
+        )
+
+        for aug_route in routes_to_process:
+            for var in variations:
+                specs = create_spec_variations(aug_route, [var])
+                for spec in specs:
+                    sequence = build_training_sequence(aug_route, spec)
+                    yield var, sequence, route_count
 
 
 def pre_generate_training_sequences(
@@ -214,34 +266,33 @@ def pre_generate_training_sequences(
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     strategies = [PermutationStrategy.FULL, PermutationStrategy.ROOT_ONLY, PermutationStrategy.DEEPEST_ONLY]
-
-    route_count, sequence_count = 0, 0
+    hasher = StreamingContentHasher()
+    final_route_count, sequence_count = -1, 0
+    seq_generator = _generate_sequences_from_routes(routes, variations, use_augmentation=True)
 
     with gzip.open(output_path, "wt", encoding="utf-8") as f:
-        for route in tqdm(routes, desc=f"writing sequences to {output_path.name}"):
-            # permutations of the original route + the original route itself
-            augmented_routes = [route.get_single_permutation(s) for s in strategies] + [route]
-            route_count += 1
-            for aug_route in augmented_routes:
-                specs = create_spec_variations(aug_route, variations)
-                for spec in specs:
-                    sequence = build_training_sequence(aug_route, spec)
-                    f.write(sequence + "\n")
-                    sequence_count += 1
+        pbar = tqdm(seq_generator, desc=f"writing training sequences to {output_path.name}", unit="seq")
+        for _, sequence, route_count in pbar:
+            f.write(sequence + "\n")
+            sequence_count += 1
+            final_route_count = route_count
+            hasher.update(sequence)
 
     # create the manifest file
     manifest_path_str = str(output_path).replace(".sexpr.gz", ".manifest.json")
     manifest_path = Path(manifest_path_str)
-
+    output_file_hash = _calculate_file_sha256(output_path)
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "source_route_count": route_count,
+        "source_route_count": final_route_count + 1,
         "total_sequences": sequence_count,
         "augmentation_details": {
             "permutation_strategies": [s.name for s in strategies] + ["none"],
-            "spec_variations_used": [v.value for v in variations],
+            "spec_variations_used": [v.key for v in variations],
         },
         "sequence_file": output_path.name,
+        "sequence_file_sha256": output_file_hash,
+        "content_hash_sha256": hasher.hexdigest(),
     }
 
     with open(manifest_path, "w") as f:
@@ -256,44 +307,62 @@ def pre_generate_evaluation_sequences(
     input_routes_path: Path,
     output_dir: Path,
     output_prefix: str,
+    variations: list[PromptVariation],
 ) -> None:
     """
-    generates non-augmented evaluation sequences into separate files per spec.
-    also creates a single manifest file describing all generated files.
+    generates non-permuted evaluation sequences, creating one file per prompt variation.
+    also creates a manifest file describing the generated sequences.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
-    routes = stream_routes_from_sexpr(input_routes_path)
+    manifest_files_info = []
+    final_route_count = -1
 
-    variations_to_generate = list(PromptVariation)
-    output_filenames = [f"{output_prefix}-{v.value}.sexpr.gz" for v in variations_to_generate]
-    n_routes = 0
+    # use a separate pass for each variation to keep tqdm progress bars clean and simple
+    for var in variations:
+        filepath = output_dir / f"{output_prefix}-{var.key}.sexpr.gz"
+        pbar_desc = f"generating '{var.key}'"
+        sequence_count = 0
+        hasher = StreamingContentHasher()
 
-    with ExitStack() as stack:
-        output_files = [
-            stack.enter_context(gzip.open(output_dir / fname, "wt", encoding="utf-8")) for fname in output_filenames
-        ]
+        # we must re-initialize the stream for each pass
+        routes_for_pass = stream_routes_from_sexpr(input_routes_path)
+        seq_generator = _generate_sequences_from_routes(routes_for_pass, [var], use_augmentation=False)
 
-        for route in tqdm(routes, desc=f"generating sequences for '{output_prefix}'", dynamic_ncols=True):
-            specs = create_spec_variations(route, variations_to_generate)
-            n_routes += 1
-            for spec, f_out in zip(specs, output_files, strict=True):
-                sequence = build_training_sequence(route, spec)
+        with gzip.open(filepath, "wt", encoding="utf-8") as f_out:
+            pbar = tqdm(seq_generator, desc=pbar_desc, dynamic_ncols=True, leave=False, unit="seq")
+            for _, sequence, route_count in pbar:
                 f_out.write(sequence + "\n")
+                sequence_count += 1
+                final_route_count = route_count  # will be the same for all, just grab the last one
+                hasher.update(sequence)
 
-    # create the manifest file for this set of evaluation files
+        file_hash = _calculate_file_sha256(filepath)
+        manifest_files_info.append(
+            {
+                "key": var.key,
+                "filename": filepath.name,
+                "sequence_count": sequence_count,
+                "file_sha256": file_hash,
+                "content_hash_sha256": hasher.hexdigest(),
+            }
+        )
+
     manifest_path = output_dir / f"{output_prefix}.manifest.json"
-
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
         "source_file": str(input_routes_path),
-        "source_route_count": n_routes,
-        "files": [{"filename": fname, "sequence_count": n_routes} for fname in output_filenames],
+        "source_route_count": final_route_count + 1,
+        "files": manifest_files_info,
     }
 
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=2)
 
-    logger.info(f"generated {len(output_files)} evaluation files in {output_dir}")
+    logger.info(f"generated evaluation sequences for {len(variations)} variations in {output_dir}")
+
+    with open(manifest_path, "w") as f:
+        json.dump(manifest, f, indent=2)
+
     logger.info(f"wrote manifest to {manifest_path}")
 
 
@@ -399,6 +468,7 @@ def create_vocabulary_from_sequences(
         "vocab": vocab_dict,
         "metadata": {
             "max_sequence_length": max_seq_len,
+            "total_train_tokens": total_train_tokens,
         },
     }
 
@@ -487,15 +557,45 @@ def create_bucket_boundaries(
     logger.info("-" * 45)
 
     cumulative_samples = 0
+    distribution_analysis = []
     for boundary in final_boundaries:
         count = counts[boundary]
         percentage = (count / total_sequences) * 100
         cumulative_samples += count
         logger.info(f"{boundary:<15} | {count:>12} | {percentage:>11.2f}%")
+        distribution_analysis.append(
+            {
+                "boundary": boundary,
+                "count": count,
+                "percentage": round(percentage, 4),
+            }
+        )
 
     logger.info("-" * 45)
     logger.info(f"{'total':<15} | {cumulative_samples:>12} | {100.0:>11.2f}%")
     # --- end of the analysis block ---
+    #
+    manifest_path = lengths_file.parent / "bucketing.manifest.json"
+    manifest = {
+        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
+        "parameters": {
+            "source_lengths_file": lengths_file.name,
+            "tail_split_percentile": tail_split_percentile,
+            "num_head_buckets": num_head_buckets,
+            "num_tail_buckets": num_tail_buckets,
+        },
+        "summary": {
+            "total_sequences": total_sequences,
+            "head_count": len(head_lengths),
+            "tail_count": len(tail_lengths),
+            "tail_start_length": tail_start_length,
+        },
+        "suggested_boundaries": final_boundaries,
+        "distribution_analysis": distribution_analysis,
+    }
+    with open(manifest_path, "w") as f:
+        json.dump(manifest, f, indent=2)
+    logger.info(f"wrote bucketing analysis to {manifest_path}")
 
     logger.info("suggested bucket boundaries:")
     logger.info(f"bucket_boundaries = {final_boundaries}")

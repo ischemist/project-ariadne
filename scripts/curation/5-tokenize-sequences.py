@@ -2,7 +2,7 @@
 Script to tokenize processed paroutes and create vocabulary.
 
 Usage:
-    uv run scripts/curation/5-tokenize-sequences.py --split-folder split_2025-10-16-18-36_seed42 --output v3_charwise_sexp_dms_vocab.yaml
+    uv run scripts/curation/5-tokenize-sequences.py --split-folder split_2025-10-20-21-10_seed42/train-sequences-TLSe --output v3_charwise_sexp_dms_vocab.yaml --version 3.0
 
 """
 
@@ -29,7 +29,7 @@ def main() -> None:
     output_path = output_dir / args.output
 
     create_vocabulary_from_sequences(
-        train_seq_folder=par_dir / "splits" / args.split_folder / "sequences-tls",
+        train_seq_folder=par_dir / "splits" / args.split_folder,
         test_seq_folder=par_dir / "test_sequences",
         output_path=output_path,
         version=args.version,

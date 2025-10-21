@@ -21,7 +21,6 @@ wheels/
 # Data
 data/evaluations/
 data/datasets/
-data/processed/
 _backups/
 # AI
 _prompts/
@@ -47,3 +46,9 @@ data/logbooks/**/evaluations/**/*.json*
 data/logbooks/**/archived-*/
 data/logbooks/g1-runs/
 data/analysis/plots/**/*.html
+
+data/processed/**/*.pt
+data/processed/**/*.sexpr.gz
+data/processed/**/*.sexpr.lengths
+
+data/processed/enamine
