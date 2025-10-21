@@ -369,6 +369,7 @@ def pre_generate_evaluation_sequences(
 def create_vocabulary_from_sequences(
     *,
     train_seq_folder: Path,
+    eval_seq_folder: Path,
     test_seq_folder: Path,
     output_path: str | Path,
     version: float,
@@ -412,8 +413,8 @@ def create_vocabulary_from_sequences(
             torch.save(torch.tensor(file_lens, dtype=torch.int32), file_path.with_suffix(".lengths"))
         return split_total_tokens
 
-    train_files = list(train_seq_folder.glob("train*.sexpr.gz"))
-    val_files = list(train_seq_folder.glob("val*.sexpr.gz"))
+    train_files = list(train_seq_folder.glob("*.sexpr.gz"))
+    val_files = list(eval_seq_folder.glob("*.sexpr.gz"))
     n1_files = list((test_seq_folder / "n1").glob("*.sexpr.gz"))
     n5_files = list((test_seq_folder / "n5").glob("*.sexpr.gz"))
     test_files = n1_files + n5_files
