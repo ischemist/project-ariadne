@@ -124,9 +124,9 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go
         xaxis_type=x_axis_type,
         yaxis=dict(tickformat=".0%"),
         margin=dict(l=50, r=50, t=80, b=50),
-        legend=dict(yanchor="bottom", y=0.01, xanchor="right", x=0.99),
+        legend=dict(orientation="h", y=-0.21),
         hovermode="closest",
-        height=500,
+        height=600,
     )
 
     Styler(dark_mode=True).apply_style(fig)

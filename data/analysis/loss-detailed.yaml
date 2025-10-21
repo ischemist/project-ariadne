@@ -2,23 +2,23 @@ plots:
   - output_filename: "loss-minimal-flops.html"
     title: "Training Loss Curves (Run Comparisons)"
     runs:
-      - name: "24x3-2x4-256-tls-adamw"
-        display_name: "24x3-2x4-256 (TLS) AdamW"
+      - name: "24x3-2x4-256-TLSd-adamw"
+        display_name: "24x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["TLS"]
-      - name: "24x3-2x4-256-tls-muon"
-        display_name: "24x3-2x4-256 (TLS) Muon"
+      - name: "24x3-2x4-256-TLSd-muon"
+        display_name: "24x3-2x4-256 (TLSd) Muon"
         metrics:
           train: true
           total_val: ["TLS"]
-      - name: "12x3-2x4-256-tls-adamw"
-        display_name: "12x3-2x4-256 (TLS) AdamW"
+      - name: "12x3-2x4-256-TLSd-adamw"
+        display_name: "12x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["TLS"]
-      - name: "6x3-2x4-256-tls-adamw"
-        display_name: "6x3-2x4-256 (TLS) AdamW"
+      - name: "6x3-2x4-256-TLSd-adamw"
+        display_name: "6x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["TLS"]
@@ -26,23 +26,23 @@ plots:
     title: "Training Loss Curves (Run Comparisons)"
     x_axis_metric: "routes"
     runs:
-      - name: "24x3-2x4-256-tls-adamw"
-        display_name: "24x3-2x4-256 (TLS) AdamW"
+      - name: "24x3-2x4-256-TLSd-adamw"
+        display_name: "24x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["TLS"]
-      - name: "24x3-2x4-256-tls-muon"
-        display_name: "24x3-2x4-256 (TLS) Muon"
+      - name: "24x3-2x4-256-TLSd-muon"
+        display_name: "24x3-2x4-256 (TLSd) Muon"
         metrics:
           train: true
           total_val: ["TLS"]
-      - name: "12x3-2x4-256-tls-adamw"
-        display_name: "12x3-2x4-256 (TLS) AdamW"
+      - name: "12x3-2x4-256-TLSd-adamw"
+        display_name: "12x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["TLS"]
-      - name: "6x3-2x4-256-tls-adamw"
-        display_name: "6x3-2x4-256 (TLS) AdamW"
+      - name: "6x3-2x4-256-TLSd-adamw"
+        display_name: "6x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["TLS"]
@@ -52,21 +52,21 @@ plots:
     x_axis_metric: "routes" # use routes for this one to show it works
     style: detailed # <-- new flag to trigger smaller markers and different defaults
     runs:
-      - name: "24x3-2x4-256-tls-adamw"
-        display_name: "24x3-2x4-256 (TLS) AdamW"
+      - name: "24x3-2x4-256-TLSd-adamw"
+        display_name: "24x3-2x4-256 (TLSd) AdamW"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
           # semantic_val: ["T", "TL", "TS", "TLS"]
-      - name: "24x3-2x4-256-tls-muon"
-        display_name: "24x3-2x4-256 (TLS) Muon"
+      - name: "24x3-2x4-256-TLSd-muon"
+        display_name: "24x3-2x4-256 (TLSd) Muon"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
-      - name: "12x3-2x4-256-tls-adamw"
-        display_name: "12x3-2x4-256 (TLS) AdamW"
+      - name: "12x3-2x4-256-TLSd-adamw"
+        display_name: "12x3-2x4-256 (TLSd) AdamW"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
-      - name: "6x3-2x4-256-tls-adamw"
-        display_name: "6x3-2x4-256 (TLS) AdamW"
+      - name: "6x3-2x4-256-TLSd-adamw"
+        display_name: "6x3-2x4-256 (TLSd) AdamW"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
 
@@ -74,23 +74,23 @@ plots:
     title: "Training Loss Curves (Linear X-Axis)"
     x_axis_scale: "linear" # <-- NEW: specify linear scale for this plot
     runs:
-      - name: "24x3-2x4-256-tls-adamw"
-        display_name: "24x3-2x4-256 (TLS) AdamW"
+      - name: "24x3-2x4-256-TLSd-adamw"
+        display_name: "24x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["T"] # only show the base total val loss
-      - name: "24x3-2x4-256-tls-muon"
-        display_name: "24x3-2x4-256 (TLS) Muon"
+      - name: "24x3-2x4-256-TLSd-muon"
+        display_name: "24x3-2x4-256 (TLSd) Muon"
         metrics:
           train: true
           total_val: ["T"]
-      - name: "12x3-2x4-256-tls-adamw"
-        display_name: "12x3-2x4-256 (TLS) AdamW"
+      - name: "12x3-2x4-256-TLSd-adamw"
+        display_name: "12x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["T"]
-      - name: "6x3-2x4-256-tls-adamw"
-        display_name: "6x3-2x4-256 (TLS) AdamW"
+      - name: "6x3-2x4-256-TLSd-adamw"
+        display_name: "6x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["T"]
@@ -100,8 +100,8 @@ plots:
     x_axis_scale: "log"
     y_scale_loss: "linear" # <-- NEW
     runs:
-      - name: "24x3-2x4-256-tls-adamw"
-        display_name: "24x3-2x4-256 (TLS) AdamW"
+      - name: "24x3-2x4-256-TLSd-adamw"
+        display_name: "24x3-2x4-256 (TLSd) AdamW"
         metrics:
           train: true
           total_val: ["T"] # only show the base total val loss
