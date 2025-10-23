@@ -141,6 +141,11 @@ METRIC_GROUP_DEFS = {
         "display_name": "Train",
         "style": {"color_group": "train", "opacity": 0.5, "width": 2},
     },
+    "train-aux": {
+        "csv_column": "train_aux_loss",
+        "display_name": "Train Aux",
+        "style": {"color_group": "total_val", "opacity": 0.5, "width": 2},
+    },
     "total_val": {
         "base_csv": "val_loss_total/target",
         "base_display": "Total",
@@ -353,7 +358,7 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
     fig.update_layout(
         title_text=plot_config.get("title", "Loss Curves"),
         margin=dict(l=50, r=50, t=80, b=50),
-        legend=dict(yanchor="top", y=0.99, xanchor="right", x=0.99),
+        legend=dict(orientation="v"),
         hovermode="closest",
     )
     # the y-axis for loss is now configurable
