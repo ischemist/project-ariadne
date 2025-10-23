@@ -1,6 +1,6 @@
 # Project Ariadne
 
-[![isChemist Protocol v1.0.0](https://img.shields.io/badge/protocol-isChemist%20v1.0.0-blueviolet)](https://github.com/ischemist/.github/blob/master/protocol.md)
+[![isChemist Protocol v1.0.0](https://img.shields.io/badge/protocol-isChemist%20v1.0.0-blueviolet)](https://github.com/ischemist/protocol)
 
 
 ## Guiding Principles

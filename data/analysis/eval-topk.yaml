@@ -14,3 +14,5 @@ plots:
         display_name: "12x3-2x4-256 TLSd (AdamW)"
       - name: "6x3-2x4-256-TLSd-adamw"
         display_name: "6x3-2x4-256 TLSd (AdamW)"
+      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-2x4-256 TLSe (Muon)"
