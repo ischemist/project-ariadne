@@ -294,6 +294,7 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
             )
 
             # 2. act
+            is_train = "train" in csv_column.lower()
             fig.add_trace(
                 go.Scatter(
                     x=run_data[x_data_key],
@@ -306,9 +307,9 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
                         dash=style.get("line_style"),
                     ),
                     marker=dict(symbol=style.get("marker_symbol"), size=style.get("marker_size", 8)),
-                    legendgroup=display_name,
                     customdata=custom_data,
-                    hovertemplate=HOVER_LOSS,
+                    hovertemplate=HOVER_LOSS if not is_train else None,
+                    hoverinfo="skip" if is_train else "all",
                 ),
                 row=1,
                 col=1,
@@ -335,7 +336,6 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
                     mode="lines",
                     name=f"{display_name} - LR",
                     line=dict(color=lr_color.hex_code),
-                    legendgroup=display_name,
                     showlegend=False,
                     customdata=lr_custom_data,
                     hovertemplate=HOVER_LR,

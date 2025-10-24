@@ -10,5 +10,7 @@ plots:
         display_name: "12x3-2x4-256 TLSe (Muon)"
       - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "24x3-2x4-256 TLSe (Muon)"
+      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "36x3-2x4-256 TLSe (Muon)"
       - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
         display_name: "18x3-3x8-256 TLSe (Muon)"
