@@ -2,7 +2,7 @@ plots:
   - # first plot definition
     output_filename: "n1-50_top-k_comparison.html"
     title: "Model Performance on 50 routes from n1"
-    eval_name: "n1-50"
+    eval_name: "n1-50-TLSd"
     x_axis_scale: "log" # "log" or "linear"
 
     runs:
@@ -16,3 +16,5 @@ plots:
         display_name: "6x3-2x4-256 TLSd (AdamW)"
       - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "12x3-2x4-256 TLSe (Muon)"
+      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x4-256 TLSe (Muon)"
