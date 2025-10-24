@@ -22,26 +22,6 @@ plots:
         metrics:
           train: true
           total_val: ["TLS"]
-      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "12x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "24x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "36x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
-        display_name: "18x3-3x8-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          train: true
-          total_val: ["TLS"]
   - output_filename: "loss-minimal-routes.html"
     title: "Training Loss Curves (Run Comparisons)"
     x_axis_metric: "routes"
@@ -63,26 +43,6 @@ plots:
           total_val: ["TLS"]
       - name: "6x3-2x4-256-TLSd-adamw"
         display_name: "6x3-2x4-256 (TLSd) AdamW"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "12x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "24x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "36x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
-        display_name: "18x3-3x8-256 (TLSe) Muon (lr=1e-3)"
         metrics:
           train: true
           total_val: ["TLS"]
@@ -122,22 +82,6 @@ plots:
           total_val: ["T", "TL", "TS", "TLS"]
       - name: "6x3-2x4-256-TLSd-adamw"
         display_name: "6x3-2x4-256 (TLSd) AdamW"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "12x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "24x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
-        display_name: "36x3-2x4-256 (TLSe) Muon (lr=1e-3)"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
-        display_name: "18x3-3x8-256 (TLSe) Muon (lr=1e-3)"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
 

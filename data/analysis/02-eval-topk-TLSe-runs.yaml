@@ -6,15 +6,9 @@ plots:
     x_axis_scale: "log" # "log" or "linear"
 
     runs:
-      - name: "24x3-2x4-256-TLSd-adamw"
-        display_name: "24x3-2x4-256 TLSd (AdamW)"
-      - name: "24x3-2x4-256-TLSd-muon"
-        display_name: "24x3-2x4-256 TLSd (Muon)"
-      - name: "12x3-2x4-256-TLSd-adamw"
-        display_name: "12x3-2x4-256 TLSd (AdamW)"
-      - name: "6x3-2x4-256-TLSd-adamw"
-        display_name: "6x3-2x4-256 TLSd (AdamW)"
       - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "12x3-2x4-256 TLSe (Muon)"
       - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "24x3-2x4-256 TLSe (Muon)"
+      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
+        display_name: "18x3-3x8-256 TLSe (Muon)"

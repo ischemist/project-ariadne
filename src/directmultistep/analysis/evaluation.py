@@ -60,10 +60,19 @@ HOVER_TEMPLATE = (
 )
 
 
-def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure:
-    """generates evaluation accuracy plots from a configuration dictionary."""
+def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tuple[go.Figure, dict[str, Any]]:
+    """generates evaluation accuracy plots from a configuration dictionary.
+
+    returns:
+        tuple of (figure, csv_data) where csv_data contains:
+            - tokens: sorted list of token counts
+            - runs: list of dicts with 'name' and 'top_1' accuracy values
+    """
     fig = go.Figure()
     eval_name = plot_config["eval_name"]
+
+    all_tokens = set()
+    runs_data = []
 
     for i, run_config in enumerate(plot_config["runs"]):
         run_name = run_config["name"]
@@ -76,9 +85,18 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go
             print(f"  (warning) could not load data for run '{run_name}': {e}")
             continue
 
+        all_tokens.update(eval_data["tokens"])
+        runs_data.append(
+            {
+                "name": display_name,
+                "tokens": eval_data["tokens"],
+                "top_1": eval_data["top_1"],
+                "top_10": eval_data["top_10"],
+            }
+        )
+
         base_color = qualitative_light[i % len(qualitative_light)]
 
-        # plot top-1 accuracy (solid line)
         top_1_custom_data = np.stack([eval_data["tokens"], eval_data["top_1"]], axis=-1)
 
         fig.add_trace(
@@ -95,7 +113,6 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go
             )
         )
 
-        # plot top-10 accuracy (dashed line)
         top_10_custom_data = np.stack([eval_data["tokens"], eval_data["top_10"]], axis=-1)
         fig.add_trace(
             go.Scatter(
@@ -111,7 +128,6 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go
             )
         )
 
-    # --- styling and layout ---
     x_axis_type = plot_config.get("x_axis_scale", "log")
     if x_axis_type not in ["linear", "log"]:
         print(f"  (warning) invalid x_axis_scale '{x_axis_type}'. defaulting to 'log'.")
@@ -130,4 +146,10 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go
     )
 
     Styler(dark_mode=True).apply_style(fig)
-    return fig
+
+    csv_data = {
+        "tokens": sorted(all_tokens),
+        "runs": runs_data,
+    }
+
+    return fig, csv_data
