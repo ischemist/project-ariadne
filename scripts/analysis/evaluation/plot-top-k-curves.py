@@ -39,30 +39,36 @@ def main() -> None:
         csv_filename = plot_config["output_filename"].replace(".html", ".csv")
         csv_path = plot_dir / csv_filename
 
+        top_k_metrics = plot_config.get("top_k_metrics", [1, 10])
+
         with open(csv_path, "w", newline="") as f:
             writer = csv.writer(f)
 
             header = ["tokens_processed"]
             for run in csv_data["runs"]:
-                header.append(f"{run['name']}_top1")
-                header.append(f"{run['name']}_top10")
+                col_name = f"{run['name']}_{run['eval_name']}"
+                for k in top_k_metrics:
+                    header.append(f"{col_name}_top{k}")
             writer.writerow(header)
 
-            tokens_to_data: dict[int, dict[str, dict[str, float]]] = {}
+            tokens_to_data: dict[int, dict[str, dict[int, float]]] = {}
             for run in csv_data["runs"]:
+                run_key = f"{run['name']}_{run['eval_name']}"
                 for token, top_1, top_10 in zip(run["tokens"], run["top_1"], run["top_10"], strict=True):
                     rounded_token = round(token / 100_000_000) * 100_000_000
                     if rounded_token not in tokens_to_data:
                         tokens_to_data[rounded_token] = {}
-                    tokens_to_data[rounded_token][run["name"]] = {"top_1": top_1, "top_10": top_10}
+                    tokens_to_data[rounded_token][run_key] = {"top_1": top_1, "top_10": top_10}
 
             sorted_tokens = sorted(tokens_to_data.keys())
             for token in sorted_tokens:
                 row: list[str | float] = [token]
                 for run in csv_data["runs"]:
-                    run_data = tokens_to_data[token].get(run["name"], {})
-                    row.append(run_data.get("top_1", ""))
-                    row.append(run_data.get("top_10", ""))
+                    run_key = f"{run['name']}_{run['eval_name']}"
+                    run_data = tokens_to_data[token].get(run_key, {})
+                    for k in top_k_metrics:
+                        data_key = f"top_{k}"
+                        row.append(run_data.get(data_key, ""))
                 writer.writerow(row)
 
         print(f"  -> saved csv to {csv_path}")

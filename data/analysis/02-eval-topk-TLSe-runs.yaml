@@ -1,16 +1,40 @@
 plots:
-  - # first plot definition
-    output_filename: "n1-50_top-k_comparison.html"
-    title: "Model Performance on 50 routes from n1"
-    eval_name: "n1-50-TLSd"
+  - # first plot definition - top-1 accuracy across different eval sets
+    output_filename: "n1-50_top-1_comparison.html"
+    title: "Model Performance on 50 routes from n1 (Top-1)"
     x_axis_scale: "log" # "log" or "linear"
+    top_k_metrics: [1]
 
     runs:
       - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "12x3-2x4-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd"]
       - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "24x3-2x4-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
       - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "36x3-2x4-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd"]
       - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
         display_name: "18x3-3x8-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd"]
+
+  - # second plot definition - top-10 accuracy across different eval sets
+    output_filename: "n1-50_top-10_comparison.html"
+    title: "Model Performance on 50 routes from n1 (Top-10)"
+    x_axis_scale: "log"
+    top_k_metrics: [10]
+
+    runs:
+      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-2x4-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd"]
+      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x4-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "36x3-2x4-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd"]
+      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
+        display_name: "18x3-3x8-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd"]
