@@ -122,7 +122,7 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tu
                     continue
 
                 config = metrics_config[k]
-                data_key = config["data_key"]
+                data_key = str(config["data_key"])
                 accuracy_data = eval_data[data_key]
 
                 custom_data = np.stack([eval_data["tokens"], accuracy_data], axis=-1)

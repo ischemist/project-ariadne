@@ -51,7 +51,7 @@ def main() -> None:
                     header.append(f"{col_name}_top{k}")
             writer.writerow(header)
 
-            tokens_to_data: dict[int, dict[str, dict[int, float]]] = {}
+            tokens_to_data: dict[int, dict[str, dict[str, float]]] = {}
             for run in csv_data["runs"]:
                 run_key = f"{run['name']}_{run['eval_name']}"
                 for token, top_1, top_10 in zip(run["tokens"], run["top_1"], run["top_10"], strict=True):
