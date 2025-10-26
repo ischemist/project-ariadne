@@ -48,7 +48,7 @@ jobs:
           echo "$PWD/.venv/bin" >> $GITHUB_PATH
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --extra train
 
       - name: run tests and generate coverage report
         id: coverage
