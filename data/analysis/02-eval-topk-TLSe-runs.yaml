@@ -8,7 +8,7 @@ plots:
     runs:
       - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "12x3-2x4-256 TLSe (Muon)"
-        eval_names: ["n1-50-TLSd"]
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
       - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "24x3-2x4-256 TLSe (Muon)"
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
@@ -28,7 +28,7 @@ plots:
     runs:
       - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "12x3-2x4-256 TLSe (Muon)"
-        eval_names: ["n1-50-TLSd"]
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
       - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "24x3-2x4-256 TLSe (Muon)"
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
