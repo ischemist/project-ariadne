@@ -17,7 +17,7 @@ plots:
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
       - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
         display_name: "18x3-3x8-256 TLSe (Muon)"
-        eval_names: ["n1-50-TLSd"]
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
 
   - # second plot definition - top-10 accuracy across different eval sets
     output_filename: "n1-50_top-10_comparison.html"
@@ -37,4 +37,4 @@ plots:
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
       - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
         display_name: "18x3-3x8-256 TLSe (Muon)"
-        eval_names: ["n1-50-TLSd"]
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]

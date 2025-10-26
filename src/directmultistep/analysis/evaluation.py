@@ -91,8 +91,8 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tu
         run_dir = logbook_dir / run_name
 
         metrics_config = {
-            1: {"data_key": "top_1", "width": 2.5, "size": 8},
-            10: {"data_key": "top_10", "width": 2, "size": 7},
+            1: {"data_key": "top_1", "width": 2, "size": 5},
+            10: {"data_key": "top_10", "width": 2, "size": 5},
         }
 
         for eval_idx, eval_name in enumerate(eval_names):

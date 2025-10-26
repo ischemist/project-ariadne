@@ -1,7 +1,7 @@
 """
 Usage:
     uv run scripts/evaluation/run-bench.py 24x3-2x4-256-tls-adamw/evaluations/n1-50/eval_config.yaml
-    python scripts/evaluation/run-bench.py 24x3-2x4-256-TLSe-muon-lr=1e-3/evaluations/n1-50-T/eval_config.yaml --device cuda:0
+    python scripts/evaluation/run-bench.py 36x3-2x4-256-TLSe-muon-lr=1e-3/evaluations/n1-50-T/eval_config.yaml --device cuda:0
 
 """
 
