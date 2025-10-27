@@ -46,6 +46,7 @@ data/logbooks/**/evaluations/**/*.json*
 data/logbooks/**/archived-*/
 data/logbooks/g1-runs/
 data/analysis/plots/**/*.html
+data/analysis/plots/**/*.csv
 
 data/processed/**/*.pt
 data/processed/**/*.sexpr.gz

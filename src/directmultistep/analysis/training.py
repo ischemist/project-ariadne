@@ -141,6 +141,11 @@ METRIC_GROUP_DEFS = {
         "display_name": "Train",
         "style": {"color_group": "train", "opacity": 0.5, "width": 2},
     },
+    "train-aux": {
+        "csv_column": "train_aux_loss",
+        "display_name": "Train Aux",
+        "style": {"color_group": "total_val", "opacity": 0.5, "width": 2},
+    },
     "total_val": {
         "base_csv": "val_loss_total/target",
         "base_display": "Total",
@@ -289,6 +294,7 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
             )
 
             # 2. act
+            is_train = "train" in csv_column.lower()
             fig.add_trace(
                 go.Scatter(
                     x=run_data[x_data_key],
@@ -301,9 +307,9 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
                         dash=style.get("line_style"),
                     ),
                     marker=dict(symbol=style.get("marker_symbol"), size=style.get("marker_size", 8)),
-                    legendgroup=display_name,
                     customdata=custom_data,
-                    hovertemplate=HOVER_LOSS,
+                    hovertemplate=HOVER_LOSS if not is_train else None,
+                    hoverinfo="skip" if is_train else "all",
                 ),
                 row=1,
                 col=1,
@@ -330,7 +336,6 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
                     mode="lines",
                     name=f"{display_name} - LR",
                     line=dict(color=lr_color.hex_code),
-                    legendgroup=display_name,
                     showlegend=False,
                     customdata=lr_custom_data,
                     hovertemplate=HOVER_LR,
@@ -353,7 +358,7 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
     fig.update_layout(
         title_text=plot_config.get("title", "Loss Curves"),
         margin=dict(l=50, r=50, t=80, b=50),
-        legend=dict(yanchor="top", y=0.99, xanchor="right", x=0.99),
+        legend=dict(orientation="v"),
         hovermode="closest",
     )
     # the y-axis for loss is now configurable

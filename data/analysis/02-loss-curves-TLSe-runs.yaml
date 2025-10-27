@@ -1,0 +1,106 @@
+plots:
+  - output_filename: "loss-minimal-flops.html"
+    title: "Training Loss Curves (Run Comparisons)"
+    runs:
+      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "36x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
+        display_name: "18x3-3x8-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+  - output_filename: "loss-minimal-routes.html"
+    title: "Training Loss Curves (Run Comparisons)"
+    x_axis_metric: "routes"
+    runs:
+      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "36x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
+        display_name: "18x3-3x8-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "24x3-2x3-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x3-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "30x3-2x3-256-TLSe-muon-lr=1e-3"
+        display_name: "30x3-2x3-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "48x5-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "48x5-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "68x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+
+  - output_filename: "loss-detailed.html"
+    title: "Training Loss Curves (Detailed Run)"
+    x_axis_metric: "routes" # use routes for this one to show it works
+    style: detailed # <-- new flag to trigger smaller markers and different defaults
+    runs:
+      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "36x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
+        display_name: "18x3-3x8-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "24x3-2x3-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x3-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "30x3-2x3-256-TLSe-muon-lr=1e-3"
+        display_name: "30x3-2x3-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "48x5-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "48x5-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "68x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]

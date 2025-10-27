@@ -1,10 +1,10 @@
 """
 Usage:
-    CUDA_VISIBLE_DEVICES=0 accelerate launch scripts/training/run-train.py --run-folder 6x3-2x4-256-tls-adamw
-    CUDA_VISIBLE_DEVICES=1 accelerate launch scripts/training/run-train.py --run-folder 12x3-2x4-256-tls-adamw
-    CUDA_VISIBLE_DEVICES=2 accelerate launch scripts/training/run-train.py --run-folder 24x3-2x4-256-tls-muon
-    CUDA_VISIBLE_DEVICES=3 accelerate launch scripts/training/run-train.py --run-folder 24x3-2x4-256-tls-adamw
-    uv run scripts/training/run-train.py --run-folder 24x3-2x4-256-tls --dry-run
+    CUDA_VISIBLE_DEVICES=0 accelerate launch scripts/training/run-train.py --run-folder 24x3-2x3-256-TLSe-muon-lr=1e-3
+    CUDA_VISIBLE_DEVICES=1 accelerate launch scripts/training/run-train.py --run-folder 30x3-2x3-256-TLSe-muon-lr=1e-3
+    CUDA_VISIBLE_DEVICES=2 accelerate launch scripts/training/run-train.py --run-folder 48x5-0x0-256-TLSe-muon-lr=1e-3
+    CUDA_VISIBLE_DEVICES=3 accelerate launch scripts/training/run-train.py --run-folder 68x3-0x0-256-TLSe-muon-lr=1e-3
+    uv run scripts/training/run-train.py --run-folder 24x3-2x4-256-TLSe --dry-run
 """
 
 import argparse

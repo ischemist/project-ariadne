@@ -360,6 +360,7 @@ class TestCreateVocabularyFromSequences:
         # 1. arrange
         mock_torch_save = mocker.patch("torch.save")
         train_dir = tmp_path / "train"
+        eval_dir = tmp_path / "eval"
         test_dir = tmp_path / "test"
         output_path = tmp_path / "vocab.yml"
 
@@ -373,6 +374,7 @@ class TestCreateVocabularyFromSequences:
         # 2. act
         create_vocabulary_from_sequences(
             train_seq_folder=train_dir,
+            eval_seq_folder=eval_dir,
             test_seq_folder=test_dir,
             output_path=output_path,
             version=2.1,
@@ -411,6 +413,7 @@ class TestCreateVocabularyFromSequences:
         with pytest.raises(VocabularyError, match="Special tokens missing.*<sos>.*<eos>"):
             create_vocabulary_from_sequences(
                 train_seq_folder=train_dir,
+                eval_seq_folder=tmp_path / "eval",
                 test_seq_folder=tmp_path / "test",
                 output_path=tmp_path / "vocab.yml",
                 version=1.0,

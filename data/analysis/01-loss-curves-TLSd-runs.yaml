@@ -47,6 +47,21 @@ plots:
           train: true
           total_val: ["TLS"]
 
+  - output_filename: "loss-train-aux.html"
+    title: "Training Loss Curves (Run Comparisons)"
+    x_axis_metric: "routes"
+    runs:
+      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x4-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          # train: true
+          train-aux: true
+      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
+        display_name: "18x3-3x8-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          # train: true
+          train-aux: true
+
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
     x_axis_metric: "routes" # use routes for this one to show it works

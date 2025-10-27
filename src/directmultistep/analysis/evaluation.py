@@ -60,58 +60,90 @@ HOVER_TEMPLATE = (
 )
 
 
-def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure:
-    """generates evaluation accuracy plots from a configuration dictionary."""
+MARKER_SYMBOLS = ["circle", "square", "diamond", "cross", "x", "triangle-up", "triangle-down", "star"]
+DASH_STYLES = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+
+
+def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tuple[go.Figure, dict[str, Any]]:
+    """generates evaluation accuracy plots from a configuration dictionary.
+
+    returns:
+        tuple of (figure, csv_data) where csv_data contains:
+            - tokens: sorted list of token counts
+            - runs: list of dicts with 'name' and 'top_1' accuracy values
+    """
     fig = go.Figure()
-    eval_name = plot_config["eval_name"]
+    top_k_metrics = plot_config.get("top_k_metrics", [1, 10])
+
+    all_tokens = set()
+    runs_data = []
 
     for i, run_config in enumerate(plot_config["runs"]):
         run_name = run_config["name"]
         display_name = run_config.get("display_name", run_name)
-        run_dir = logbook_dir / run_name
+        eval_names = run_config.get("eval_names", [])
 
-        try:
-            eval_data = _load_evaluation_data(run_dir, eval_name)
-        except (FileNotFoundError, ValueError) as e:
-            print(f"  (warning) could not load data for run '{run_name}': {e}")
+        if not eval_names:
+            print(f"  (warning) no eval_names specified for run '{run_name}'")
             continue
 
         base_color = qualitative_light[i % len(qualitative_light)]
+        run_dir = logbook_dir / run_name
 
-        # plot top-1 accuracy (solid line)
-        top_1_custom_data = np.stack([eval_data["tokens"], eval_data["top_1"]], axis=-1)
+        metrics_config = {
+            1: {"data_key": "top_1", "width": 2, "size": 5},
+            10: {"data_key": "top_10", "width": 2, "size": 5},
+        }
 
-        fig.add_trace(
-            go.Scatter(
-                x=eval_data["tokens"],
-                y=eval_data["top_1"],
-                mode="lines+markers",
-                name=f"{display_name} - Top 1",
-                line=dict(color=base_color.hex_code, width=2.5),
-                marker=dict(symbol="circle", size=8),
-                legendgroup=display_name,
-                customdata=top_1_custom_data,
-                hovertemplate=HOVER_TEMPLATE,
+        for eval_idx, eval_name in enumerate(eval_names):
+            marker_symbol = MARKER_SYMBOLS[eval_idx % len(MARKER_SYMBOLS)]
+            dash_style = DASH_STYLES[eval_idx % len(DASH_STYLES)]
+
+            try:
+                eval_data = _load_evaluation_data(run_dir, eval_name)
+            except (FileNotFoundError, ValueError) as e:
+                print(f"  (warning) could not load data for run '{run_name}' with eval_name '{eval_name}': {e}")
+                continue
+
+            all_tokens.update(eval_data["tokens"])
+            runs_data.append(
+                {
+                    "name": display_name,
+                    "eval_name": eval_name,
+                    "tokens": eval_data["tokens"],
+                    "top_1": eval_data["top_1"],
+                    "top_10": eval_data["top_10"],
+                }
             )
-        )
 
-        # plot top-10 accuracy (dashed line)
-        top_10_custom_data = np.stack([eval_data["tokens"], eval_data["top_10"]], axis=-1)
-        fig.add_trace(
-            go.Scatter(
-                x=eval_data["tokens"],
-                y=eval_data["top_10"],
-                mode="lines+markers",
-                name=f"{display_name} - Top 10",
-                line=dict(color=base_color.hex_code, width=2, dash="dash"),
-                marker=dict(symbol="cross", size=7),
-                legendgroup=display_name,
-                customdata=top_10_custom_data,
-                hovertemplate=HOVER_TEMPLATE,
-            )
-        )
+            for k in top_k_metrics:
+                if k not in metrics_config:
+                    print(f"  (warning) unsupported top_k metric: {k}. skipping.")
+                    continue
 
-    # --- styling and layout ---
+                config = metrics_config[k]
+                data_key = str(config["data_key"])
+                accuracy_data = eval_data[data_key]
+
+                custom_data = np.stack([eval_data["tokens"], accuracy_data], axis=-1)
+                fig.add_trace(
+                    go.Scatter(
+                        x=eval_data["tokens"],
+                        y=accuracy_data,
+                        mode="lines+markers",
+                        name=f"{display_name} - {eval_name} - Top {k}",
+                        line=dict(
+                            color=base_color.hex_code,
+                            width=config["width"],
+                            dash=dash_style,
+                        ),
+                        marker=dict(symbol=marker_symbol, size=config["size"]),
+                        legendgroup=display_name,
+                        customdata=custom_data,
+                        hovertemplate=HOVER_TEMPLATE,
+                    )
+                )
+
     x_axis_type = plot_config.get("x_axis_scale", "log")
     if x_axis_type not in ["linear", "log"]:
         print(f"  (warning) invalid x_axis_scale '{x_axis_type}'. defaulting to 'log'.")
@@ -130,4 +162,10 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go
     )
 
     Styler(dark_mode=True).apply_style(fig)
-    return fig
+
+    csv_data = {
+        "tokens": sorted(all_tokens),
+        "runs": runs_data,
+    }
+
+    return fig, csv_data
