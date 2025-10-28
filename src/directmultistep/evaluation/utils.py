@@ -50,6 +50,4 @@ def load_model_for_inference(config: ModelConfig, checkpoint_path: Path, device:
     model.load_state_dict(unwrapped_state_dict)
     model.to(device)
     model.eval()
-    if device == "cuda":
-        model = torch.compile(model, mode="reduce-overhead", fullgraph=True)
     return model
