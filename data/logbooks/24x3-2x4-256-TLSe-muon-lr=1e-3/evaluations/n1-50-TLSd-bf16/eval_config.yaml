@@ -1,5 +1,5 @@
 logbook_dir: "data/logbooks/24x3-2x4-256-TLSe-muon-lr=1e-3"
-eval_name: "n1-50-TLSd"
+eval_name: "n1-50-TLSd-bf16"
 benchmark_path: "data/processed/paroutes/test_sequences/n1-50/n1-50-target-length-sm-deepest.sexpr.gz"
 stock_path: "data/datasets/paroutes/n1-stock.txt"
 
