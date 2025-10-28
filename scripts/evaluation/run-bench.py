@@ -1,7 +1,11 @@
 """
 Usage:
     uv run scripts/evaluation/run-bench.py 24x3-2x4-256-tls-adamw/evaluations/n1-50/eval_config.yaml
-    python scripts/evaluation/run-bench.py 24x3-2x4-256-TLSe-muon-lr=1e-3/evaluations/n1-50-TLSd-bf16/eval_config.yaml --device cuda:0
+
+    python scripts/evaluation/run-bench.py 24x3-2x3-256-TLSe-muon-lr=1e-3/evaluations/n1-50-TLSd/eval_config.yaml --device cuda:0
+    python scripts/evaluation/run-bench.py 30x3-2x3-256-TLSe-muon-lr=1e-3/evaluations/n1-50-TLSd/eval_config.yaml --device cuda:1
+    python scripts/evaluation/run-bench.py 48x5-0x0-256-TLSe-muon-lr=1e-3/evaluations/n1-50-TLSd/eval_config.yaml --device cuda:2
+    python scripts/evaluation/run-bench.py 68x3-0x0-256-TLSe-muon-lr=1e-3/evaluations/n1-50-TLSd/eval_config.yaml --device cuda:3
 
 """
 

@@ -170,7 +170,7 @@ def test_evaluator_skips_generation_if_results_complete(
 
     # 2. act
     evaluator = Evaluator(config=mock_eval_config, checkpoint_path=checkpoint_info.path, token_count=token_count)
-    evaluator.run_benchmark()
+    evaluator.run_benchmark(recalculate=True)
 
     # 3. assert
     # the main assertion: no new predictions were run

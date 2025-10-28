@@ -65,7 +65,7 @@ class Evaluator:
         with open(self.results_path, "a") as f:
             f.write(result.model_dump_json() + "\n")
 
-    def run_benchmark(self, show_target_pbar: bool = False) -> None:
+    def run_benchmark(self, show_target_pbar: bool = False, recalculate: bool = False) -> None:
         """
         executes the full benchmark evaluation pipeline.
         """
@@ -75,6 +75,8 @@ class Evaluator:
         if len(self.results) >= len(benchmark_data):
             print(f"found complete results file at {self.results_path}. skipping generation and recalculating metrics.")
             tasks = []
+            if not recalculate:
+                return
         else:
             processed_targets = {res.target for res in self.results}
             tasks = [item for item in benchmark_data if item[0].target not in processed_targets]
