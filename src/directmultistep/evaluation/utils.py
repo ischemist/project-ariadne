@@ -9,6 +9,8 @@ from directmultistep.data.representation import RouteNode
 from directmultistep.model import DirectMultiStepV2, create_model
 from directmultistep.model.config import ModelConfig
 
+torch._dynamo.config.cache_size_limit = 1024
+
 
 def load_benchmark(path: Path) -> list[tuple[SynthesisSpec, RouteNode]]:
     """
@@ -27,9 +29,7 @@ def load_benchmark(path: Path) -> list[tuple[SynthesisSpec, RouteNode]]:
     return benchmark_pairs
 
 
-def load_model_for_inference(
-    config: ModelConfig, checkpoint_path: Path, device: str | torch.device = "cuda"
-) -> DirectMultiStepV2:
+def load_model_for_inference(config: ModelConfig, checkpoint_path: Path, device: str = "cuda") -> DirectMultiStepV2:
     """instantiates a model and loads weights from an accelerate checkpoint file."""
     model = create_model(config)
     model.to(torch.bfloat16)  # trained in bf16
@@ -50,4 +50,6 @@ def load_model_for_inference(
     model.load_state_dict(unwrapped_state_dict)
     model.to(device)
     model.eval()
+    if device == "cuda":
+        model = torch.compile(model, mode="reduce-overhead", fullgraph=True)
     return model
