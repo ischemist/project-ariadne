@@ -70,6 +70,8 @@ class Evaluator:
         executes the full benchmark evaluation pipeline.
         """
         benchmark_data = load_benchmark(self.config.benchmark_path)
+        if not recalculate and self.metrics_path.exists():
+            return
         self._load_previous_results()  # populates self.results
 
         if len(self.results) >= len(benchmark_data):
