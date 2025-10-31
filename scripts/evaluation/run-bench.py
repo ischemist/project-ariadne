@@ -4,8 +4,8 @@ Usage:
 
     python scripts/evaluation/run-bench.py 24x3-2x3-256-TLSe-muon-lr=1e-3/evaluations/n1-50-T/eval_config.yaml --device cuda:0
     python scripts/evaluation/run-bench.py 30x3-2x3-256-TLSe-muon-lr=1e-3/evaluations/n1-50-T/eval_config.yaml --device cuda:1
-    python scripts/evaluation/run-bench.py 48x5-0x0-256-TLSe-muon-lr=1e-3/evaluations/n1-50-TL/eval_config.yaml --device cuda:0
-    python scripts/evaluation/run-bench.py 68x3-0x0-256-TLSe-muon-lr=1e-3/evaluations/n1-50-T/eval_config.yaml --device cuda:1
+    python scripts/evaluation/run-bench.py 24x3-2x5-256-TLSe-muon-lr=1e-3/evaluations/n1-50-TL/eval_config.yaml --device cuda:0
+    python scripts/evaluation/run-bench.py 96x3-0x0-256-TLSe-muon-lr=1e-3/evaluations/n1-50-TL/eval_config.yaml --device cuda:1
 
 """
 

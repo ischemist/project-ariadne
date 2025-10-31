@@ -30,6 +30,12 @@ plots:
       - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
         display_name: "68x3-0x0-256 TLSe (Muon)"
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "24x3-2x5-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x5-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "96x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "96x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
 
   - # second plot definition - top-10 accuracy across different eval sets
     output_filename: "n1-50_top-10_comparison.html"
@@ -61,4 +67,10 @@ plots:
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
       - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
         display_name: "68x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "24x3-2x5-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x5-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "96x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "96x3-0x0-256 TLSe (Muon)"
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
