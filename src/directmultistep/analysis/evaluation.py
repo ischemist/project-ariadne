@@ -31,7 +31,8 @@ def _load_evaluation_data(run_dir: Path, eval_name: str) -> dict[str, list[Any]]
                 data = json.load(f)
             top_1 = data["top_k_accuracy"]["top_1"]
             top_10 = data["top_k_accuracy"]["top_10"]
-            collected_data.append((tokens, top_1, top_10))
+            top_50 = data["top_k_accuracy"]["top_50"]
+            collected_data.append((tokens, top_1, top_10, top_50))
         except (KeyError, json.JSONDecodeError, ValueError) as e:
             print(f"  (warning) could not parse {metric_file.name}: {e}. skipping.")
             continue
@@ -44,12 +45,13 @@ def _load_evaluation_data(run_dir: Path, eval_name: str) -> dict[str, list[Any]]
     collected_data.sort(key=lambda x: x[0])
 
     # unpack sorted data into lists
-    tokens_list, top_1_list, top_10_list = zip(*collected_data, strict=False)
+    tokens_list, top_1_list, top_10_list, top_50_list = zip(*collected_data, strict=False)
 
     return {
         "tokens": list(tokens_list),
         "top_1": list(top_1_list),
         "top_10": list(top_10_list),
+        "top_50": list(top_50_list),
     }
 
 
@@ -93,6 +95,7 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tu
         metrics_config = {
             1: {"data_key": "top_1", "width": 2, "size": 5},
             10: {"data_key": "top_10", "width": 2, "size": 5},
+            50: {"data_key": "top_50", "width": 2, "size": 5},
         }
 
         for eval_idx, eval_name in enumerate(eval_names):

@@ -236,6 +236,10 @@ def train(
 
         with accelerator.accumulate(model):
             logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
+
+            if not (labels_BL != -100).any():
+                # this is a dead batch, skip it.
+                continue
             ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
             aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
             loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
