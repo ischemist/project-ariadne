@@ -14,6 +14,7 @@ import yaml
 
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.runner import launch_training
+from directmultistep.training.utils import vibe_check_config_and_path
 
 base_dir = Path(__file__).resolve().parents[2]
 
@@ -30,11 +31,20 @@ def main() -> None:
     args = parser.parse_args()
 
     # load config from yaml
-    with open(base_dir / "data" / "logbooks" / args.run_folder / "config.yaml") as f:
+    config_path = base_dir / "data" / "logbooks" / args.run_folder / "config.yaml"
+    with open(config_path) as f:
         config_dict = yaml.safe_load(f)
 
     # validate and build the config object
     config = TrainConfig.model_validate(config_dict)
+
+    try:
+        run_folder_path = config_path.parent
+        vibe_check_config_and_path(config, run_folder_path)
+        print("✅ all configuration consistency checks passed.")
+    except (ValueError, AssertionError) as e:
+        print(f"❌ configuration check failed: {e}")
+        exit(1)  # exit with an error code
 
     # launch the training session
     launch_training(config, dry_run=args.dry_run)
