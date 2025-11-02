@@ -1,6 +1,6 @@
 """
 usage:
-    uv run scripts/evaluation/prep-evals.py --run-folder 96x3-0x0-256-TLSe-muon-lr=1e-3
+    uv run scripts/evaluation/prep-evals.py --run-folder r2-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3
 """
 
 import argparse
@@ -13,7 +13,8 @@ import yaml
 EVAL_TARGETS = {
     "n1-50-T": "data/processed/paroutes/test_sequences/n1-50/n1-50-target.sexpr.gz",
     "n1-50-TL": "data/processed/paroutes/test_sequences/n1-50/n1-50-target-length.sexpr.gz",
-    "n1-50-TLSd": "data/processed/paroutes/test_sequences/n1-50/n1-50-target-sm-deepest.sexpr.gz",
+    "n1-50-TSd": "data/processed/paroutes/test_sequences/n1-50/n1-50-target-sm-deepest.sexpr.gz",
+    "n1-50-TLSd": "data/processed/paroutes/test_sequences/n1-50/n1-50-target-length-sm-deepest.sexpr.gz",
 }
 
 # base directory of the project
