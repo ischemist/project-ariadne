@@ -52,7 +52,6 @@ def test_model_output_matches_golden_tensor(golden_tensors_path):
             n_layers=3,
             n_heads=4,
             ff_mult=2,
-            ff_activation="gelu",
             dropout=0.0,
         )
     )
