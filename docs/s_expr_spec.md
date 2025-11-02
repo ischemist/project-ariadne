@@ -214,20 +214,20 @@ the same as above, but the model should have learned during training that the pr
 to require that specific starting materials must be used in the synthesis route, we add an `(required_sms ...)` tag.
 
 **prompt format:**
-`<sos> (target <SMILES>) (required_sms (mol <SM_1>) (mol <SM_2>) ...) (reaction (mol <SMILES>) (children `
+`<sos> (target <SMILES>) (required_sms (leaf <SM_1>) (leaf <SM_2>) ...) (reaction (mol <SMILES>) (children `
 
 **model's task:**
 the model must generate a route where all SMILES strings in the `(required_sms ...)` list appear as `leaf` nodes somewhere in the tree list. this is a powerful constraint for ensuring specific building blocks are incorporated into the route. again, the model must be trained on sequences that include this tag to learn the behavior.
 
 **example training sequence with available sms:**
 ```
-<sos> (target CC(=O)OC1=CC=CC=C1C(=O)O) (route_length 1) (required_sms (mol OC1=CC=CC=C1C(=O)O) (mol CC(=O)Cl)) (reaction (mol CC(=O)OC1=CC=CC=C1C(=O)O) (children (leaf (mol OC1=CC=CC=C1C(=O)O)) (leaf (mol CC(=O)Cl)))) <eos>
+<sos> (target CC(=O)OC1=CC=CC=C1C(=O)O) (route_length 1) (required_sms (leaf OC1=CC=CC=C1C(=O)O) (leaf CC(=O)Cl)) (reaction (mol CC(=O)OC1=CC=CC=C1C(=O)O) (children (leaf (mol OC1=CC=CC=C1C(=O)O)) (leaf (mol CC(=O)Cl)))) <eos>
 ```
 *note: all molecules in the `required_sms` list MUST appear as leaves. The route may also use additional starting materials not in this list.*
 
 **example prompt with available sms:**
 ```
-<sos> (target C) (required_sms (mol A) (mol B) (mol D)) (reaction (mol C) (children
+<sos> (target C) (required_sms (leaf A) (leaf B) (leaf D)) (reaction (mol C) (children
 ```
 
 ---

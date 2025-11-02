@@ -118,7 +118,7 @@ class SynthesisSpec:
         if self.route_length is not None:
             parts.append(f"(route_length {self.route_length})")
         if self.required_sms:
-            sms_str = " ".join(f"(mol {sm})" for sm in self.required_sms)
+            sms_str = " ".join(f"(leaf {sm})" for sm in self.required_sms)
             parts.append(f"(required_sms {sms_str})")
         return " ".join(parts)
 
@@ -296,7 +296,9 @@ def parse_synthesis_generation(generation: str) -> SynthesisResult:
                     isinstance(mol_expr, SExprList)
                     and len(mol_expr.elements) >= 2
                     and isinstance(mol_expr.elements[0], Atom)
-                    and mol_expr.elements[0].value == "mol"
+                    # prior to 2.0.0-alpha.5 required_sms had (mol ), but (leaf ) is more semantically correct
+                    # so checking for (mol ) is backward compatibility
+                    and mol_expr.elements[0].value in {"mol", "leaf"}
                 ):
                     sms.append(_extract_smiles(mol_expr.elements[1:]))
             spec_dict["required_sms"] = sms
@@ -343,7 +345,7 @@ if __name__ == "__main__":
     print(f"Inference prompt:\n{prompt}")
     print()
 
-    generation = "<sos> (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
+    generation = "<sos> (target CCO) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
     result = parse_synthesis_generation(generation)
     print("Parsed result:")
     print(f"  Spec: {result.spec}")
