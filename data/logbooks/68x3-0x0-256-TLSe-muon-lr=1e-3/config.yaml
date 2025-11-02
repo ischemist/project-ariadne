@@ -1,6 +1,6 @@
 run_name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
 seed: 42
-total_tokens_to_train: 4_000_000_000
+total_tokens_to_train: 20_000_000_000
 log_every_n_tokens: 50_000
 val_every_n_tokens: 100_000_000
 gradient_accumulation_steps: 35 

@@ -66,6 +66,31 @@ plots:
         metrics:
           train: true
           total_val: ["TLS"]
+      - name: "24x3-2x5-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x5-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "96x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "96x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "48x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "48x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "24x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+      - name: "12x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          train: true
+          total_val: ["TLS"]
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
@@ -102,5 +127,25 @@ plots:
           total_val: ["T", "TL", "TS", "TLS"]
       - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
         display_name: "68x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "24x3-2x5-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x5-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "96x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "96x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "48x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "48x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "24x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-0x0-256 (TLSe) Muon (lr=1e-3)"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "12x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-0x0-256 (TLSe) Muon (lr=1e-3)"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]

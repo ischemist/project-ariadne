@@ -8,7 +8,7 @@ plots:
     runs:
       - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "12x3-2x4-256 TLSe (Muon)"
-        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+        eval_names: ["n1-50-TLSd", "n1-50-TL"]
       - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "24x3-2x4-256 TLSe (Muon)"
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
@@ -18,17 +18,44 @@ plots:
       - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
         display_name: "18x3-3x8-256 TLSe (Muon)"
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "24x3-2x3-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x3-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "30x3-2x3-256-TLSe-muon-lr=1e-3"
+        display_name: "30x3-2x3-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "48x5-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "48x5-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "68x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "24x3-2x5-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x5-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "96x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "96x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "48x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "48x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "24x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "12x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
 
-  - # second plot definition - top-10 accuracy across different eval sets
-    output_filename: "n1-50_top-10_comparison.html"
-    title: "Model Performance on 50 routes from n1 (Top-10)"
+  - # second plot definition - top-50 accuracy across different eval sets
+    output_filename: "n1-50_top-50_comparison.html"
+    title: "Model Performance on 50 routes from n1 (Top-50)"
     x_axis_scale: "log"
-    top_k_metrics: [10]
+    top_k_metrics: [50]
 
     runs:
       - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "12x3-2x4-256 TLSe (Muon)"
-        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+        eval_names: ["n1-50-TLSd", "n1-50-TL"]
       - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
         display_name: "24x3-2x4-256 TLSe (Muon)"
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
@@ -37,4 +64,31 @@ plots:
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
       - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
         display_name: "18x3-3x8-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "24x3-2x3-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x3-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "30x3-2x3-256-TLSe-muon-lr=1e-3"
+        display_name: "30x3-2x3-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "48x5-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "48x5-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "68x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "24x3-2x5-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-2x5-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "96x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "96x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "48x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "48x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "24x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "24x3-0x0-256 TLSe (Muon)"
+        eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+      - name: "12x3-0x0-256-TLSe-muon-lr=1e-3"
+        display_name: "12x3-0x0-256 TLSe (Muon)"
         eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
