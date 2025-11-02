@@ -84,7 +84,7 @@ def test_synthesis_spec_to_generation_prompt_with_required_sms():
     result = spec.to_generation_prompt()
 
     # 3. Assert
-    expected = "<sos> (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children "
+    expected = "<sos> (target CCO) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children "
     assert result == expected
 
 
@@ -97,7 +97,7 @@ def test_synthesis_spec_to_generation_prompt_full():
     result = spec.to_generation_prompt()
 
     # 3. Assert
-    expected = "<sos> (target CCO) (route_length 2) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children "
+    expected = "<sos> (target CCO) (route_length 2) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children "
     assert result == expected
 
 
@@ -136,7 +136,7 @@ def test_synthesis_spec_to_training_prefix_with_required_sms():
     result = spec.to_training_prefix()
 
     # 3. Assert
-    expected = "<sos> (target CCO) (required_sms (mol CC) (mol O))"
+    expected = "<sos> (target CCO) (required_sms (leaf CC) (leaf O))"
     assert result == expected
 
 
@@ -149,7 +149,7 @@ def test_synthesis_spec_to_training_prefix_full():
     result = spec.to_training_prefix()
 
     # 3. Assert
-    expected = "<sos> (target CCO) (route_length 2) (required_sms (mol CC) (mol O))"
+    expected = "<sos> (target CCO) (route_length 2) (required_sms (leaf CC) (leaf O))"
     assert result == expected
 
 
@@ -251,7 +251,7 @@ def test_build_training_sequence():
     result = build_training_sequence(route, spec)
 
     # 3. Assert
-    expected = "<sos> (target CCO) (route_length 1) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
+    expected = "<sos> (target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
     assert result == expected
 
 
@@ -274,7 +274,7 @@ def test_infer_spec_from_route():
 @pytest.mark.unit
 def test_parse_synthesis_generation_valid():
     # 1. Arrange
-    generation = "<sos> (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
+    generation = "<sos> (target CCO) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
 
     # 2. Act
     result = parse_synthesis_generation(generation)
