@@ -3,9 +3,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from directmultistep.training.config import TrainConfig
 from directmultistep.training.utils import (
     find_latest_checkpoint,
     smooth_warmup_and_cosine_decay,
+    vibe_check_config_and_path,
     warmup_and_cosine_decay,
 )
 
@@ -159,3 +161,121 @@ def test_scheduler_final_phase_is_flat(scheduler_fn):
     # 3. assert
     assert lr1 == pytest.approx(decay_factor)
     assert lr2 == pytest.approx(decay_factor)
+
+
+# a minimal, valid config object fixture
+@pytest.fixture
+def base_config() -> TrainConfig:
+    # pydantic requires all fields, so we need to mock a lot.
+    # this is annoying but it's the price of static types.
+    mock_config_dict = {
+        "run_name": "placeholder",
+        "data": {
+            "logbook_dir": "a",
+            "dataset_dir": "b",
+            "train_file": "c",
+            "val_files": {},
+            "vocab_name": "d",
+            "bucket_boundaries": [],
+        },
+        "checkpoint": {"save_dir": "e"},
+        "model": {
+            "vocab_dim": 56,
+            "hid_dim": 256,
+            "n_layers": 96,
+            "n_heads": 8,
+            "ff_mult": 3,
+            "n_experts": 0,
+            "top_k": 0,
+        },
+        "optimizer": {"muon_lr": 1e-3, "adam_lrs": {"default": 1e-4}},
+    }
+    return TrainConfig.model_validate(mock_config_dict)
+
+
+@pytest.mark.unit
+def test_vibe_check_passes_on_consistent_name_and_params(base_config):
+    # 1. Arrange
+    run_name = "r2-96x3-0x0-256-TLSe-muon-lr=1e-3"
+
+    # create a new config object with the desired parameters instead of mutating a frozen one
+    updated_model_config = base_config.model.model_copy(
+        update={"n_layers": 96, "ff_mult": 3, "top_k": 0, "n_experts": 0, "hid_dim": 256}
+    )
+    updated_optimizer_config = base_config.optimizer.model_copy(update={"muon_lr": 1e-3})
+    config = base_config.model_copy(
+        update={"run_name": run_name, "model": updated_model_config, "optimizer": updated_optimizer_config}
+    )
+    run_folder = Path(f"/fake/path/{run_name}")
+
+    # 2. Act & 3. Assert (should not raise)
+    vibe_check_config_and_path(config, run_folder)
+
+
+@pytest.mark.unit
+def test_vibe_check_raises_value_error_on_name_mismatch(base_config):
+    # 1. Arrange
+    config = base_config.model_copy(update={"run_name": "i-am-the-config"})
+    run_folder = Path("/fake/path/i-am-the-folder")
+
+    # 2. Act & 3. Assert
+    with pytest.raises(ValueError, match="run_name mismatch"):
+        vibe_check_config_and_path(config, run_folder)
+
+
+@pytest.mark.unit
+def test_vibe_check_skips_param_check_on_unmatched_name(base_config, capfd):
+    # 1. Arrange
+    run_name = "some-other-naming-convention-that-does-not-match"
+    config = base_config.model_copy(update={"run_name": run_name})
+    run_folder = Path(f"/fake/path/{run_name}")
+
+    # 2. Act (should not raise)
+    vibe_check_config_and_path(config, run_folder)
+
+    # 3. Assert a warning was printed
+    out, _ = capfd.readouterr()
+    assert "⚠️  could not parse hyperparameters from folder name" in out
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "param_path, bad_value, expected_msg",
+    [
+        (("model", "n_layers"), 12, "n_layers mismatch"),
+        (("model", "ff_mult"), 4, "ff_mult mismatch"),
+        (("model", "top_k"), 1, "top_k mismatch"),
+        (("model", "n_experts"), 2, "n_experts mismatch"),
+        (("model", "hid_dim"), 512, "hid_dim mismatch"),
+        (("optimizer", "muon_lr"), 1e-4, "muon_lr mismatch"),
+    ],
+)
+def test_vibe_check_raises_assertion_error_on_param_mismatch(base_config, param_path, bad_value, expected_msg):
+    # 1. Arrange
+    run_name = "r2-96x3-0x0-256-TLSe-muon-lr=1e-3"
+
+    # start with a fully correct config
+    config = base_config.model_copy(
+        update={
+            "run_name": run_name,
+            "model": base_config.model.model_copy(
+                update={"n_layers": 96, "ff_mult": 3, "top_k": 0, "n_experts": 0, "hid_dim": 256}
+            ),
+            "optimizer": base_config.optimizer.model_copy(update={"muon_lr": 1e-3}),
+        }
+    )
+
+    # now, introduce the specific mismatch for this test case
+    outer_key, inner_key = param_path
+    if outer_key == "model":
+        mismatched_model = config.model.model_copy(update={inner_key: bad_value})
+        final_config = config.model_copy(update={"model": mismatched_model})
+    else:  # optimizer
+        mismatched_optimizer = config.optimizer.model_copy(update={inner_key: bad_value})
+        final_config = config.model_copy(update={"optimizer": mismatched_optimizer})
+
+    run_folder = Path(f"/fake/path/{run_name}")
+
+    # 2. Act & 3. Assert
+    with pytest.raises(AssertionError, match=expected_msg):
+        vibe_check_config_and_path(final_config, run_folder)
