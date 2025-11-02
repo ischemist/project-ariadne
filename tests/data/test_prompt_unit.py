@@ -274,7 +274,7 @@ def test_infer_spec_from_route():
 @pytest.mark.unit
 def test_parse_synthesis_generation_valid():
     # 1. Arrange
-    generation = "<sos> (target CCO) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
+    generation = "<sos> (target CCO) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
 
     # 2. Act
     result = parse_synthesis_generation(generation)
