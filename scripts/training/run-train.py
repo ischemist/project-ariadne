@@ -1,9 +1,10 @@
 """
 Usage:
-    CUDA_VISIBLE_DEVICES=0 accelerate launch scripts/training/run-train.py --run-folder 12x3-0x0-256-TLSe-muon-lr=1e-3
-    CUDA_VISIBLE_DEVICES=1 accelerate launch scripts/training/run-train.py --run-folder 24x3-0x0-256-TLSe-muon-lr=1e-3
-    CUDA_VISIBLE_DEVICES=2 accelerate launch scripts/training/run-train.py --run-folder 48x3-0x0-256-TLSe-muon-lr=1e-3
-    CUDA_VISIBLE_DEVICES=3 accelerate launch scripts/training/run-train.py --run-folder 96x3-0x0-256-TLSe-muon-lr=1e-3
+    CUDA_VISIBLE_DEVICES=0 accelerate launch scripts/training/run-train.py --run-folder r2-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3
+    CUDA_VISIBLE_DEVICES=1 accelerate launch scripts/training/run-train.py --run-folder r2-ft-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-4
+    CUDA_VISIBLE_DEVICES=2 accelerate launch scripts/training/run-train.py --run-folder r2-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3
+    CUDA_VISIBLE_DEVICES=3 accelerate launch scripts/training/run-train.py --run-folder r2-ft-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4
+
     uv run scripts/training/run-train.py --run-folder 24x3-2x4-256-TLSe --dry-run
 """
 
