@@ -32,7 +32,6 @@ def load_benchmark(path: Path) -> list[tuple[SynthesisSpec, RouteNode]]:
 def load_model_for_inference(config: ModelConfig, checkpoint_path: Path, device: str = "cuda") -> DirectMultiStepV2:
     """instantiates a model and loads weights from an accelerate checkpoint file."""
     model = create_model(config)
-    model.to(torch.bfloat16)  # trained in bf16
 
     model_file = checkpoint_path / "model.safetensors"
     if not model_file.exists():
@@ -48,6 +47,7 @@ def load_model_for_inference(config: ModelConfig, checkpoint_path: Path, device:
             unwrapped_state_dict[key] = value
 
     model.load_state_dict(unwrapped_state_dict)
+    model.to(torch.bfloat16)  # trained in bf16
     model.to(device)
     model.eval()
     return model

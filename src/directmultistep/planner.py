@@ -24,7 +24,7 @@ class SynthesisPlanner:
         checkpoint_path: Path,
         model_config: ModelConfig,
         vocab_version: str = "v2_sexp_dms",
-        device: str | torch.device = "cuda",
+        device: str = "cuda",
     ):
         """
         initializes the planner by loading the model, tokenizer, and generator.
