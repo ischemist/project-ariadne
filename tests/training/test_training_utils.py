@@ -198,14 +198,7 @@ def test_vibe_check_passes_on_consistent_name_and_params(base_config):
     # 1. Arrange
     run_name = "r2-96x3-0x0-256-TLSe-muon-lr=1e-3"
 
-    # create a new config object with the desired parameters instead of mutating a frozen one
-    updated_model_config = base_config.model.model_copy(
-        update={"n_layers": 96, "ff_mult": 3, "top_k": 0, "n_experts": 0, "hid_dim": 256}
-    )
-    updated_optimizer_config = base_config.optimizer.model_copy(update={"muon_lr": 1e-3})
-    config = base_config.model_copy(
-        update={"run_name": run_name, "model": updated_model_config, "optimizer": updated_optimizer_config}
-    )
+    config = base_config.model_copy(update={"run_name": run_name})
     run_folder = Path(f"/fake/path/{run_name}")
 
     # 2. Act & 3. Assert (should not raise)
