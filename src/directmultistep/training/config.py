@@ -77,6 +77,7 @@ class TrainConfig(BaseModel):
     total_tokens_to_train: int = 15_000_000_000  # ~20 epochs of 740M tokens
     log_every_n_tokens: int = 200_000_000  # log every 200m tokens
     val_every_n_tokens: int = 5_000_000_000  # validate every 5b tokens
+    initial_weights_path: Path | None = None
 
     gradient_accumulation_steps: int = 1
 

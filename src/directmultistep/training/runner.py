@@ -3,6 +3,7 @@ from typing import Any
 
 import torch
 from accelerate import Accelerator
+from safetensors.torch import load_file
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
@@ -142,6 +143,26 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
 
     # 4. build model, optimizer, and scheduler
     model = create_model(config.model)
+    # ---initialize from pretrained weights ---
+    if config.initial_weights_path is not None:
+        # check that we aren't about to resume a run, which would overwrite these weights.
+        if not find_latest_checkpoint(config.checkpoint_dir):
+            accelerator.print(f"initializing model from weights at: {config.initial_weights_path}")
+            # we expect a path to a checkpoint *folder*, so we grab the model file from it.
+            model_weights_file = config.initial_weights_path / "model.safetensors"
+            if not model_weights_file.exists():
+                raise FileNotFoundError(f"model.safetensors not found in {config.initial_weights_path}")
+            state_dict = load_file(model_weights_file, device="cpu")
+            # use strict=False. if you change vocab size, this will gracefully
+            # load all matching weights and ignore the mismatched embedding/lm_head layers.
+            missing_keys, unexpected_keys = model.load_state_dict(state_dict, strict=False)
+            if missing_keys:
+                accelerator.print("weights not loaded from checkpoint:", missing_keys)
+            if unexpected_keys:
+                accelerator.print("checkpoint weights not used by model:", unexpected_keys)
+        else:
+            accelerator.print("checkpoint found for current run, skipping initial_weights_path.")
+    #
     optimizer: torch.optim.Optimizer
     if config.optimizer.use_muon:
         param_groups = partition_parameters(model)
