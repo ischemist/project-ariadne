@@ -161,7 +161,7 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tu
         margin=dict(l=50, r=50, t=80, b=50),
         legend=dict(orientation="h", y=-0.21),
         hovermode="closest",
-        height=600,
+        height=1000,
     )
 
     Styler(dark_mode=True).apply_style(fig)
