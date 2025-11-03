@@ -5,7 +5,7 @@ log_every_n_tokens: 50_000
 val_every_n_tokens: 100_000_000
 gradient_accumulation_steps: 20
 # 5.2B tokens has highest n1 top-1 on T, TL, and TLSd prompts
-initial_weights_path: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/96x3-0x0-256-TLSe-muon-lr=1e-3/training/checkpoints/tokens_5200215150"
+initial_weights_path: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/24x3-2x4-256-TLSe-muon-lr=1e-3/training/checkpoints/tokens_5200215150"
 
 data:
   logbook_dir: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/"
