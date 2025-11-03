@@ -1,6 +1,6 @@
 """
 usage:
-    uv run scripts/evaluation/prep-evals.py --run-folder r2-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3
+    uv run scripts/evaluation/prep-evals.py --run-folder r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-4
 """
 
 import argparse
