@@ -107,28 +107,94 @@ def _load_evaluation_data(run_dir: Path, eval_name: str) -> list[EvalResult]:
     return sorted(results, key=lambda x: x.tokens)
 
 
-HOVER_TEMPLATE = (
+HOVER_TEMPLATE_ACCURACY = (
     "<b>%{fullData.name}</b><br>"
     "<b>Tokens</b>: %{customdata[0]:,}<br>"
     "<b>Accuracy</b>: %{customdata[1]:.2%}<extra></extra>"
 )
+
+HOVER_TEMPLATE_AVG_ROUTES = (
+    "<b>%{fullData.name}</b><br>"
+    "<b>Tokens</b>: %{customdata[0]:,}<br>"
+    "<b>Avg Routes</b>: %{customdata[1]:.2f}<extra></extra>"
+)
+
+HOVER_TEMPLATE_TARGETS_SOLVED = (
+    "<b>%{fullData.name}</b><br>"
+    "<b>Tokens</b>: %{customdata[0]:,}<br>"
+    "<b>Targets</b>: %{customdata[1]:.0f}<extra></extra>"
+)
+
 MARKER_SYMBOLS = ["circle", "square", "diamond", "cross", "x", "triangle-up", "triangle-down", "star"]
 DASH_STYLES = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+
+
+def _extract_metric_arrays(results: list[EvalResult], k: int) -> tuple[np.ndarray, np.ndarray]:
+    """extracts token counts and accuracy values for a specific k from EvalResults."""
+    tokens_list = []
+    accuracy_list = []
+
+    for result in results:
+        # find the TopK entry matching this k value
+        matching = [tk for tk in result.top_k if tk.k == k]
+        if matching:
+            tokens_list.append(result.tokens)
+            accuracy_list.append(matching[0].accuracy)
+
+    return np.array(tokens_list), np.array(accuracy_list)
+
+
+def _extract_avg_routes_per_target(results: list[EvalResult]) -> tuple[np.ndarray, np.ndarray]:
+    """extracts token counts and avg_routes_per_target values from EvalResults."""
+    tokens_list = []
+    avg_routes_list = []
+
+    for result in results:
+        if result.avg_routes_per_target is not None:
+            tokens_list.append(result.tokens)
+            avg_routes_list.append(result.avg_routes_per_target)
+
+    return np.array(tokens_list), np.array(avg_routes_list)
+
+
+def _extract_targets_with_n_routes(results: list[EvalResult], n_routes: int) -> tuple[np.ndarray, np.ndarray]:
+    """extracts token counts and count of targets with at least n routes."""
+    tokens_list = []
+    count_list = []
+
+    for result in results:
+        # find the SolvedCount entry matching this n_routes value
+        matching = [sc for sc in result.targets_with_at_least if sc.n_valid == n_routes]
+        if matching:
+            tokens_list.append(result.tokens)
+            count_list.append(matching[0].count)
+
+    return np.array(tokens_list), np.array(count_list)
 
 
 def plot_evaluation_curves(
     runs: list[dict[str, Any]], plot_config: dict[str, Any], logbook_dir: Path
 ) -> tuple[go.Figure, list[dict[str, Any]]]:
-    """generates evaluation accuracy plots from a configuration dictionary.
+    """generates evaluation plots from a configuration dictionary.
+
+    supports multiple metric types:
+    - top_k_metrics: plots top-k accuracy curves
+    - avg_routes_per_target: plots average routes per target
+    - targets_with_n_routes: plots number of targets with at least n routes
 
     returns:
-        a tuple containing the plotly Figure object and the raw, unprocessed
-        data for all runs, which can be used for subsequent analysis like
-        generating summary tables.
+        a tuple containing the plotly Figure object and the evaluation data
+        for all runs (as list[EvalResult]), which can be used for subsequent
+        analysis like generating summary tables.
     """
     fig = go.Figure()
+
+    # determine metric type from config
+    metric_type = plot_config.get("metric_type", "top_k")
     top_k_to_plot = plot_config.get("top_k_metrics", [1, 10])
-    all_runs_data = []
+    n_routes_threshold = plot_config.get("n_routes_threshold", 1)
+
+    all_runs_data: list[dict[str, Any]] = []
 
     for i, run_config in enumerate(runs):
         run_name = run_config["name"]
@@ -144,15 +210,16 @@ def plot_evaluation_curves(
 
         for eval_idx, eval_name in enumerate(eval_names):
             try:
-                eval_data = _load_evaluation_data(run_dir, eval_name)
-                # store raw data for summarization
-                all_runs_data.append(
-                    {
-                        "name": display_name,
-                        "eval_name": eval_name,
-                        "data": eval_data,
-                    }
-                )
+                eval_results = _load_evaluation_data(run_dir, eval_name)
+                # store eval results for summarization (only once per eval)
+                if i == 0 or not any(d["name"] == display_name and d["eval_name"] == eval_name for d in all_runs_data):
+                    all_runs_data.append(
+                        {
+                            "name": display_name,
+                            "eval_name": eval_name,
+                            "results": eval_results,
+                        }
+                    )
             except (FileNotFoundError, ValueError) as e:
                 print(f"  (warning) could not load data for run '{run_name}' with eval_name '{eval_name}': {e}")
                 continue
@@ -160,45 +227,96 @@ def plot_evaluation_curves(
             marker_symbol = MARKER_SYMBOLS[eval_idx % len(MARKER_SYMBOLS)]
             dash_style = DASH_STYLES[eval_idx % len(DASH_STYLES)]
 
-            for k in top_k_to_plot:
-                if k not in eval_data["accuracies"]:
-                    print(f"  (info) top_{k} metric not found for {run_name}/{eval_name}. skipping plot trace.")
+            # plot based on metric type
+            if metric_type == "avg_routes":
+                tokens, avg_routes = _extract_avg_routes_per_target(eval_results)
+
+                if len(tokens) == 0:
+                    print(f"  (info) avg_routes_per_target not found for {run_name}/{eval_name}. skipping.")
                     continue
 
-                tokens = np.array(eval_data["tokens"])
-                accuracy_data = np.array(eval_data["accuracies"][k])
-
-                # filter out nans for plotting
-                valid_indices = ~np.isnan(accuracy_data)
-                if not np.any(valid_indices):
-                    continue
-
-                custom_data = np.stack([tokens[valid_indices], accuracy_data[valid_indices]], axis=-1)
+                custom_data = np.stack([tokens, avg_routes], axis=-1)
 
                 fig.add_trace(
                     go.Scatter(
-                        x=tokens[valid_indices],
-                        y=accuracy_data[valid_indices],
+                        x=tokens,
+                        y=avg_routes,
                         mode="lines+markers",
-                        name=f"{display_name} - {eval_name} - Top {k}",
+                        name=f"{display_name} - {eval_name}",
                         line=dict(color=base_color.hex_code, width=2, dash=dash_style),
                         marker=dict(symbol=marker_symbol, size=5),
                         legendgroup=display_name,
                         customdata=custom_data,
-                        hovertemplate=HOVER_TEMPLATE,
+                        hovertemplate=HOVER_TEMPLATE_AVG_ROUTES,
                     )
                 )
 
+            elif metric_type == "targets_solved":
+                tokens, count = _extract_targets_with_n_routes(eval_results, n_routes_threshold)
+
+                if len(tokens) == 0:
+                    print(
+                        f"  (info) targets_with_{n_routes_threshold}_routes not found for {run_name}/{eval_name}. skipping."
+                    )
+                    continue
+
+                custom_data = np.stack([tokens, count], axis=-1)
+
+                fig.add_trace(
+                    go.Scatter(
+                        x=tokens,
+                        y=count,
+                        mode="lines+markers",
+                        name=f"{display_name} - {eval_name}",
+                        line=dict(color=base_color.hex_code, width=2, dash=dash_style),
+                        marker=dict(symbol=marker_symbol, size=5),
+                        legendgroup=display_name,
+                        customdata=custom_data,
+                        hovertemplate=HOVER_TEMPLATE_TARGETS_SOLVED,
+                    )
+                )
+
+            else:  # default to top_k
+                for k in top_k_to_plot:
+                    tokens, accuracies = _extract_metric_arrays(eval_results, k)
+
+                    if len(tokens) == 0:
+                        print(f"  (info) top_{k} metric not found for {run_name}/{eval_name}. skipping plot trace.")
+                        continue
+
+                    custom_data = np.stack([tokens, accuracies], axis=-1)
+
+                    fig.add_trace(
+                        go.Scatter(
+                            x=tokens,
+                            y=accuracies,
+                            mode="lines+markers",
+                            name=f"{display_name} - {eval_name} - Top {k}",
+                            line=dict(color=base_color.hex_code, width=2, dash=dash_style),
+                            marker=dict(symbol=marker_symbol, size=5),
+                            legendgroup=display_name,
+                            customdata=custom_data,
+                            hovertemplate=HOVER_TEMPLATE_ACCURACY,
+                        )
+                    )
+
+    # configure axes based on metric type
     x_axis_type = plot_config.get("x_axis_scale", "log")
     if x_axis_type not in ["linear", "log"]:
         x_axis_type = "log"
 
+    if metric_type == "avg_routes":
+        yaxis_config = dict(title="Avg Routes per Target")
+    elif metric_type == "targets_solved":
+        yaxis_config = dict(title=f"Targets with ≥{n_routes_threshold} Route(s)")
+    else:
+        yaxis_config = dict(title="Top-k Accuracy", tickformat=".0%")
+
     fig.update_layout(
-        title_text=plot_config.get("title", "Evaluation Accuracy"),
+        title_text=plot_config.get("title", "Evaluation Metrics"),
         xaxis_title="Tokens Trained",
-        yaxis_title="Top-k Accuracy",
         xaxis_type=x_axis_type,
-        yaxis=dict(tickformat=".0%"),
+        yaxis=yaxis_config,
         margin=dict(l=50, r=50, t=80, b=50),
         legend=dict(orientation="h", y=-0.21),
         hovermode="closest",
@@ -207,6 +325,25 @@ def plot_evaluation_curves(
 
     Styler(dark_mode=True).apply_style(fig)
     return fig, all_runs_data
+
+
+def _find_metric_at_milestone(results: list[EvalResult], k: int, milestone_tokens: int | str) -> float | str:
+    """finds the metric value at or after a milestone token count."""
+    tokens, accuracies = _extract_metric_arrays(results, k)
+
+    if len(tokens) == 0:
+        return "N/A"
+
+    if milestone_tokens == "best":
+        return float(np.max(accuracies))
+
+    milestone_count = milestone_tokens * 1_000_000_000
+    idx = np.searchsorted(tokens, milestone_count)
+
+    if idx >= len(tokens):
+        return "N/A"
+
+    return float(accuracies[idx])
 
 
 def _calculate_milestone_performance(
@@ -219,34 +356,12 @@ def _calculate_milestone_performance(
     interpolation and reports what was actually measured near the milestone.
     """
     result_row = {"run": run_data["name"], "eval_name": run_data["eval_name"]}
-    tokens = np.array(run_data["data"]["tokens"])
+    results = run_data["results"]
 
     for m in milestones_b:
         for k in top_k_to_report:
             header_key = f"top{k} @ {m}B" if isinstance(m, int | float) else f"top{k} @ best"
-            accuracies = np.array(run_data["data"]["accuracies"].get(k, []))
-
-            # if metric doesn't exist for this run at all, it's n/a everywhere.
-            if accuracies.size == 0 or np.all(np.isnan(accuracies)):
-                result_row[header_key] = "N/A"
-                continue
-
-            if m == "best":
-                # "best" is the only case where we look backwards via nanmax.
-                value = np.nanmax(accuracies)
-            else:
-                milestone_tokens = m * 1_000_000_000
-                idx = np.searchsorted(tokens, milestone_tokens)
-
-                # if idx is out of bounds, no checkpoint exists after the milestone.
-                if idx >= len(tokens):
-                    value = "N/A"
-                else:
-                    # report the value at that specific checkpoint.
-                    acc = accuracies[idx]
-                    value = "N/A" if np.isnan(acc) else acc
-
-            result_row[header_key] = value
+            result_row[header_key] = _find_metric_at_milestone(results, k, m)
 
     return result_row
 
