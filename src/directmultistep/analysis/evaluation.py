@@ -1,6 +1,7 @@
 import json
 import re
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -8,6 +9,26 @@ import numpy as np
 import plotly.graph_objects as go
 from ischemist.style.colors import qualitative_light
 from ischemist.style.plotly import Styler
+
+
+@dataclass(frozen=True)
+class TopK:
+    k: int
+    accuracy: float
+
+
+@dataclass(frozen=True)
+class SolvedCount:
+    n_valid: int
+    count: int
+
+
+@dataclass(frozen=True)
+class EvalResult:
+    eval_name: str
+    top_k: list[TopK]
+    targets_with_at_least: list[SolvedCount]
+    avg_routes_per_target: float
 
 
 def _load_evaluation_data(run_dir: Path, eval_name: str) -> dict[str, Any]:
