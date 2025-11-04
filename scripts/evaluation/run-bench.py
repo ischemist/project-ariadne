@@ -2,10 +2,10 @@
 Usage:
     uv run scripts/evaluation/run-bench.py 24x3-2x4-256-tls-adamw/evaluations/n1-50/eval_config.yaml
 
-    python scripts/evaluation/run-bench.py r2-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/n1-50-T/eval_config.yaml --device cuda:0
-    python scripts/evaluation/run-bench.py r2-ft-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4/evaluations/n1-50-T/eval_config.yaml --device cuda:1
-    python scripts/evaluation/run-bench.py r2-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/n1-50-T/eval_config.yaml --device cuda:2
-    python scripts/evaluation/run-bench.py r2-ft-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-4/evaluations/n1-50-T/eval_config.yaml --device cuda:3
+    python scripts/evaluation/run-bench.py r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-4/evaluations/n1-50-T/eval_config.yaml --device cuda:0
+    python scripts/evaluation/run-bench.py r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=3e-4/evaluations/n1-50-T/eval_config.yaml --device cuda:1
+    python scripts/evaluation/run-bench.py r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=6e-4/evaluations/n1-50-T/eval_config.yaml --device cuda:2
+    python scripts/evaluation/run-bench.py r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/n1-50-T/eval_config.yaml --device cuda:3
 
 """
 

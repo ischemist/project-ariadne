@@ -1,10 +1,8 @@
-import csv
-import io
 import json
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 import plotly.graph_objects as go
@@ -85,7 +83,9 @@ MARKER_SYMBOLS = ["circle", "square", "diamond", "cross", "x", "triangle-up", "t
 DASH_STYLES = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
 
 
-def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tuple[go.Figure, list[dict[str, Any]]]:
+def plot_evaluation_curves(
+    runs: list[dict[str, Any]], plot_config: dict[str, Any], logbook_dir: Path
+) -> tuple[go.Figure, list[dict[str, Any]]]:
     """generates evaluation accuracy plots from a configuration dictionary.
 
     returns:
@@ -97,7 +97,7 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tu
     top_k_to_plot = plot_config.get("top_k_metrics", [1, 10])
     all_runs_data = []
 
-    for i, run_config in enumerate(plot_config["runs"]):
+    for i, run_config in enumerate(runs):
         run_name = run_config["name"]
         display_name = run_config.get("display_name", run_name)
         eval_names = run_config.get("eval_names", [])
@@ -176,76 +176,101 @@ def plot_evaluation_curves(plot_config: dict[str, Any], logbook_dir: Path) -> tu
     return fig, all_runs_data
 
 
-def generate_summary_tables(
+def _calculate_milestone_performance(
+    run_data: dict[str, Any], milestones_b: list[int | str], top_k_to_report: list[int]
+) -> dict[str, Any]:
+    """calculates performance for a single run against a set of milestones.
+
+    for a given milestone (e.g., 5b tokens), this function finds the first
+    evaluation checkpoint at or after that point and reports its value. this avoids
+    interpolation and reports what was actually measured near the milestone.
+    """
+    result_row = {"run": run_data["name"], "eval_name": run_data["eval_name"]}
+    tokens = np.array(run_data["data"]["tokens"])
+
+    for m in milestones_b:
+        for k in top_k_to_report:
+            header_key = f"top{k} @ {m}B" if isinstance(m, int | float) else f"top{k} @ best"
+            accuracies = np.array(run_data["data"]["accuracies"].get(k, []))
+
+            # if metric doesn't exist for this run at all, it's n/a everywhere.
+            if accuracies.size == 0 or np.all(np.isnan(accuracies)):
+                result_row[header_key] = "N/A"
+                continue
+
+            if m == "best":
+                # "best" is the only case where we look backwards via nanmax.
+                value = np.nanmax(accuracies)
+            else:
+                milestone_tokens = m * 1_000_000_000
+                idx = np.searchsorted(tokens, milestone_tokens)
+
+                # if idx is out of bounds, no checkpoint exists after the milestone.
+                if idx >= len(tokens):
+                    value = "N/A"
+                else:
+                    # report the value at that specific checkpoint.
+                    acc = accuracies[idx]
+                    value = "N/A" if np.isnan(acc) else acc
+
+            result_row[header_key] = value
+
+    return result_row
+
+
+def _format_as_markdown(headers: list[str], data_rows: list[dict[str, Any]]) -> str:
+    """formats summary data into a github-flavored markdown table string."""
+    md_header = f"| {' | '.join(headers)} |"
+    md_separator = f"|{'|'.join(['---'] * len(headers))}|"
+    md_rows = [md_header, md_separator]
+    for row in data_rows:
+        row_values = [row.get(h, "") for h in headers]
+        formatted_values = [
+            str(v) if isinstance(v, str) else f"{v:.1%}" if isinstance(v, (float, np.floating)) else str(v)
+            for v in row_values
+        ]
+        md_rows.append(f"| {' | '.join(formatted_values)} |")
+    return "\n".join(md_rows)
+
+
+def generate_summary_table(
     runs_data: list[dict[str, Any]],
     milestones_b: list[int | str],
     top_k_to_report: list[int],
-) -> tuple[str, str]:
-    """creates summary tables in csv and markdown format.
+    mode: str = "wide",
+) -> dict[str, str]:
+    """creates summary tables by orchestrating calculation and formatting.
 
-    this function distills training runs into a compact table showing peak
-    performance at given token milestones (e.g., 5b, 10b) and the absolute
-    best performance, enabling quick, high-level comparisons.
+    supports two modes:
+    - "wide": a single table with metrics interleaved as columns.
+    - "split": one table per top-k metric, for easier comparison on that metric.
     """
-    headers = ["run", "eval_name"]
-    for m in milestones_b:
+    # this part is the same: calculate a full dataset containing all possible values.
+    # each dict in summary_data contains all metrics for one run.
+    summary_data = [_calculate_milestone_performance(run, milestones_b, top_k_to_report) for run in runs_data]
+
+    # this is the new part: dispatch to different formatting logic based on mode.
+    if mode == "split":
+        outputs = {}
         for k in top_k_to_report:
-            headers.append(f"top{k} @ {m}B" if isinstance(m, int) else f"top{k} @ best")
-
-    summary_data = []
-    for run in runs_data:
-        row = {"run": run["name"], "eval_name": run["eval_name"]}
-        tokens = np.array(run["data"]["tokens"])
-
-        for k in top_k_to_report:
-            accuracies = np.array(run["data"]["accuracies"].get(k, []))
-            if accuracies.size == 0:
-                for m in milestones_b:
-                    key = f"top{k} @ {m}B" if isinstance(m, int) else f"top{k} @ best"
-                    row[key] = "N/A"
-                continue
-
+            # for each metric, define the headers for its dedicated table.
+            split_headers = ["run", "eval_name"]
             for m in milestones_b:
-                key = f"top{k} @ {m}B" if isinstance(m, int) else f"top{k} @ best"
+                header = f"top{k} @ {m}B" if isinstance(m, int | float) else f"top{k} @ best"
+                split_headers.append(header)
 
-                if m == "best":
-                    peak_acc = np.nanmax(accuracies) if not np.all(np.isnan(accuracies)) else "N/A"
-                else:
-                    milestone_tokens = cast(int, m) * 1_000_000_000
-                    # find peak performance *up to* the milestone
-                    indices = np.where(tokens <= milestone_tokens)[0]
-                    if indices.size == 0:
-                        peak_acc = "N/A"
-                    else:
-                        relevant_acc = accuracies[indices]
-                        if np.all(np.isnan(relevant_acc)):
-                            peak_acc = "N/A"
-                        else:
-                            peak_acc = np.nanmax(relevant_acc)
+            # the formatting functions will correctly pick out the needed keys
+            # from the comprehensive `summary_data` dicts.
+            md_string = _format_as_markdown(split_headers, summary_data)
+            outputs[f"top_{k}"] = md_string
+        return outputs
 
-                row[key] = peak_acc
-        summary_data.append(row)
+    # default "wide" mode
+    else:
+        wide_headers = ["run", "eval_name"]
+        for m in milestones_b:
+            for k in top_k_to_report:
+                wide_headers.append(f"top{k} @ {m}B" if isinstance(m, int | float) else f"top{k} @ best")
 
-    # generate csv string
-    with io.StringIO() as f:
-        writer = csv.DictWriter(f, fieldnames=headers)
-        writer.writeheader()
-        for row in summary_data:
-            # format for csv (raw numbers)
-            csv_row = {h: f"{v:.4f}" if isinstance(v, (float, np.floating)) else v for h, v in row.items()}
-            writer.writerow(csv_row)
-        csv_string = f.getvalue()
-
-    # generate markdown string
-    md_header = f"| {' | '.join(headers)} |"
-    md_separator = f"| {'| '.join(['--- '] * len(headers))}|"
-    md_rows = [md_header, md_separator]
-    for row in summary_data:
-        md_row_values = [
-            str(v) if isinstance(v, str) else f"{v:.1%}" if isinstance(v, (float, np.floating)) else str(v)
-            for h, v in row.items()
-        ]
-        md_rows.append(f"| {' | '.join(md_row_values)} |")
-    md_string = "\n".join(md_rows)
-
-    return csv_string, md_string
+        md_string = _format_as_markdown(wide_headers, summary_data)
+        return {"wide": md_string}

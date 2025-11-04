@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from directmultistep.analysis.evaluation import generate_summary_tables, plot_evaluation_curves
+from directmultistep.analysis.evaluation import generate_summary_table, plot_evaluation_curves
 
 base_dir = Path(__file__).resolve().parents[3]
 
@@ -31,39 +31,36 @@ def main() -> None:
         config = yaml.safe_load(f)
 
     for plot_config in config.get("plots", []):
-        filename_base = plot_config["output_filename"].removesuffix(".html")
+        filename_base = plot_config["output_filename"]
         print(f"processing plot config: {filename_base}")
 
         # 1. generate and save the plot
-        fig, runs_data = plot_evaluation_curves(plot_config, logbook_dir)
+        fig, runs_data = plot_evaluation_curves(config.get("runs"), plot_config, logbook_dir)
         html_path = plot_dir / f"{filename_base}.html"
         fig.write_html(str(html_path), include_plotlyjs="cdn")
         print(f"  -> saved plot to {html_path}")
 
-        # 2. generate and save summary tables, if configured
-        summary_config = plot_config.get("summary")
-        if not summary_config:
-            print("  (info) no 'summary' configuration found. skipping table generation.")
-            continue
+    # 2. generate and save summary tables, if configured
+    summary_config = config.get("summary")
+    if not summary_config:
+        print("  (info) no 'summary' configuration found. skipping table generation.")
+        exit(1)
 
-        milestones_b = summary_config.get("milestones_b")
-        top_k_to_report = summary_config.get("top_k_to_report")
+    milestones_b = summary_config.get("milestones_b")
+    top_k_to_report = summary_config.get("top_k_to_report")
+    summary_mode = summary_config.get("mode", "wide")
 
-        if not milestones_b or not top_k_to_report:
-            print("  (warning) 'milestones_b' or 'top_k_to_report' missing in summary config. skipping tables.")
-            continue
+    if not milestones_b or not top_k_to_report:
+        print("  (warning) 'milestones_b' or 'top_k_to_report' missing in summary config. skipping tables.")
+        exit(1)
 
-        print("  generating summary tables...")
-        csv_string, md_string = generate_summary_tables(runs_data, milestones_b, top_k_to_report)
+    print("  generating summary tables...")
+    summary_outputs = generate_summary_table(runs_data, milestones_b, top_k_to_report, mode=summary_mode)
 
-        # save csv summary
-        csv_path = plot_dir / f"{filename_base}_summary.csv"
-        with open(csv_path, "w", newline="") as f:
-            f.write(csv_string)
-        print(f"  -> saved csv summary to {csv_path}")
+    for table_name, (md_string) in summary_outputs.items():
+        suffix = f"_summary_{table_name}"
 
-        # save markdown summary
-        md_path = plot_dir / f"{filename_base}_summary.md"
+        md_path = plot_dir / f"{filename_base}{suffix}.md"
         with open(md_path, "w") as f:
             f.write(md_string)
         print(f"  -> saved markdown summary to {md_path}")
