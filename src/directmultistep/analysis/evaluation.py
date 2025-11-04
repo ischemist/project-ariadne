@@ -1,7 +1,5 @@
 import json
 import re
-from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -9,34 +7,54 @@ import numpy as np
 import plotly.graph_objects as go
 from ischemist.style.colors import qualitative_light
 from ischemist.style.plotly import Styler
+from pydantic import BaseModel, Field
 
 
-@dataclass(frozen=True)
-class TopK:
+class TopK(BaseModel):
     k: int
     accuracy: float
 
 
-@dataclass(frozen=True)
-class SolvedCount:
+class SolvedCount(BaseModel):
     n_valid: int
     count: int
 
 
-@dataclass(frozen=True)
-class EvalResult:
+class EvalResult(BaseModel):
     eval_name: str
-    top_k: list[TopK]
-    targets_with_at_least: list[SolvedCount]
-    avg_routes_per_target: float
+    tokens: int
+    top_k: list[TopK] = Field(default_factory=list)
+    targets_with_at_least: list[SolvedCount] = Field(default_factory=list)
+    avg_routes_per_target: float | None = None
 
 
-def _load_evaluation_data(run_dir: Path, eval_name: str) -> dict[str, Any]:
-    """loads all top-k accuracy metrics from a run's evaluation directory.
+def _parse_top_k_from_dict(top_k_dict: dict[str, float]) -> list[TopK]:
+    """extracts TopK objects from top_k_accuracy dict."""
+    top_k_list = []
+    for key, value in top_k_dict.items():
+        k_match = re.search(r"top_(\d+)", key)
+        if k_match:
+            k = int(k_match.group(1))
+            top_k_list.append(TopK(k=k, accuracy=float(value)))
+    return sorted(top_k_list, key=lambda x: x.k)
 
-    this function is agnostic to which 'k' values are present, parsing all 'top_k'
-    entries it finds in the json files. it's designed to be robust against missing
-    or malformed files within a sequence of evaluations.
+
+def _parse_solved_counts_from_dict(targets_dict: dict[str, int]) -> list[SolvedCount]:
+    """extracts SolvedCount objects from targets_with_at_least dict."""
+    solved_list = []
+    for key, count in targets_dict.items():
+        n_match = re.search(r"(\d+)_routes", key)
+        if n_match:
+            n_valid = int(n_match.group(1))
+            solved_list.append(SolvedCount(n_valid=n_valid, count=int(count)))
+    return sorted(solved_list, key=lambda x: x.n_valid)
+
+
+def _load_evaluation_data(run_dir: Path, eval_name: str) -> list[EvalResult]:
+    """loads all evaluation results from a run's evaluation directory.
+
+    returns one EvalResult per checkpoint, sorted by token count. designed to be
+    robust against missing or malformed files within a sequence of evaluations.
     """
     eval_dir = run_dir / "evaluations" / eval_name
     if not eval_dir.exists():
@@ -46,9 +64,7 @@ def _load_evaluation_data(run_dir: Path, eval_name: str) -> dict[str, Any]:
     if not metric_files:
         raise FileNotFoundError(f"no metric files ('metrics_tokens_*.json') found in: {eval_dir}")
 
-    # use a temporary dict to collect data before sorting
-    # format: {token: {k: accuracy}}
-    raw_data: dict[int, dict[int, float]] = defaultdict(dict)
+    results: list[EvalResult] = []
 
     for metric_file in metric_files:
         match = re.search(r"tokens_(\d+)", metric_file.name)
@@ -59,40 +75,36 @@ def _load_evaluation_data(run_dir: Path, eval_name: str) -> dict[str, Any]:
             with open(metric_file) as f:
                 data = json.load(f)
 
-            top_k_data = data.get("top_k_accuracy", {})
-            if not isinstance(top_k_data, dict):
+            # parse top-k accuracy metrics
+            top_k_list = _parse_top_k_from_dict(data.get("top_k_accuracy", {}))
+            if not top_k_list:
                 continue
 
-            for key, value in top_k_data.items():
-                k_match = re.search(r"top_(\d+)", key)
-                if k_match:
-                    k = int(k_match.group(1))
-                    raw_data[tokens][k] = float(value)
+            # parse targets_with_at_least metrics (may not exist in older files)
+            targets_list = _parse_solved_counts_from_dict(data.get("targets_with_at_least", {}))
+
+            # parse avg_routes_per_target (may not exist in older files)
+            avg_routes = data.get("avg_routes_per_target")
+
+            results.append(
+                EvalResult(
+                    eval_name=eval_name,
+                    tokens=tokens,
+                    top_k=top_k_list,
+                    targets_with_at_least=targets_list,
+                    avg_routes_per_target=avg_routes,
+                )
+            )
 
         except (KeyError, json.JSONDecodeError, ValueError) as e:
             print(f"  (warning) could not parse {metric_file.name}: {e}. skipping.")
             continue
 
-    if not raw_data:
+    if not results:
         raise ValueError(f"no valid metric data could be parsed from {eval_dir}")
 
-    # sort by token count and unpack into the final structure
-    sorted_tokens = sorted(raw_data.keys())
-
-    # create a structure to hold unpacked, sorted data
-    # format: {k: [acc_t1, acc_t2, ...]}
-    accuracies: dict[int, list[float]] = defaultdict(list)
-
-    # get all unique k values found across all time steps
-    all_k = sorted({k for token_data in raw_data.values() for k in token_data})
-
-    for t in sorted_tokens:
-        for k in all_k:
-            # append value if it exists for this token, otherwise append nan
-            # to maintain alignment between token and accuracy lists
-            accuracies[k].append(raw_data[t].get(k, np.nan))
-
-    return {"tokens": sorted_tokens, "accuracies": accuracies}
+    # sort by token count
+    return sorted(results, key=lambda x: x.tokens)
 
 
 HOVER_TEMPLATE = (
