@@ -273,4 +273,4 @@ def generate_summary_table(
                 wide_headers.append(f"top{k} @ {m}B" if isinstance(m, int | float) else f"top{k} @ best")
 
         md_string = _format_as_markdown(wide_headers, summary_data)
-        return {"wide": md_string}
+        return {"wide": (md_string)}
