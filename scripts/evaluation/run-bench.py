@@ -66,7 +66,7 @@ def main() -> None:
             evaluator = Evaluator(
                 config, checkpoint_path=checkpoint_info.path, token_count=checkpoint_info.tokens, device=args.device
             )
-            evaluator.run_benchmark(show_target_pbar=False)
+            evaluator.run_benchmark(show_target_pbar=False, recalculate=True)
 
         logger.info("benchmark run finished successfully.")
 
