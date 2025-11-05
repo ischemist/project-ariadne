@@ -44,7 +44,7 @@ def main() -> None:
     summary_config = config.get("summary")
     if not summary_config:
         print("  (info) no 'summary' configuration found. skipping table generation.")
-        exit(1)
+        return
 
     milestones_b = summary_config.get("milestones_b")
     top_k_to_report = summary_config.get("top_k_to_report")
@@ -52,12 +52,12 @@ def main() -> None:
 
     if not milestones_b or not top_k_to_report:
         print("  (warning) 'milestones_b' or 'top_k_to_report' missing in summary config. skipping tables.")
-        exit(1)
+        return
 
     print("  generating summary tables...")
     summary_outputs = generate_summary_table(runs_data, milestones_b, top_k_to_report, mode=summary_mode)
 
-    for table_name, (md_string) in summary_outputs.items():
+    for table_name, md_string in summary_outputs.items():
         suffix = f"_summary_{table_name}"
 
         md_path = plot_dir / f"{filename_base}{suffix}.md"
