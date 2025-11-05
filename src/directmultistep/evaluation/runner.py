@@ -112,9 +112,20 @@ class Evaluator:
             ranks=all_ranks, k_values=[1, 2, 3, 5, 10, 20, 50], total_samples=len(benchmark_data)
         )
 
+        # calculate coverage metrics
+        total_valid_routes = sum(res.num_valid_routes for res in self.results)
+        avg_routes_per_target = total_valid_routes / len(self.results) if self.results else 0.0
+
+        # calculate targets with at least N routes
+        n_solved: dict[str, int] = {}
+        for n_valid in [1, 2, 3, 4, 5, 10, 15, 20]:
+            n_solved[f"{n_valid}_routes"] = sum(1 for res in self.results if res.num_valid_routes >= n_valid)
+
         final_output = {
             "config": self.config.model_dump(mode="json"),
             "top_k_accuracy": top_k_stats,
+            "targets_with_at_least": n_solved,
+            "avg_routes_per_target": avg_routes_per_target,
             "per_target_ranks": {res.target: res.rank for res in self.results},
         }
 
