@@ -35,8 +35,8 @@ runs:
     eval_names: ["n1-50-TLSd", "n1-50-T"]
   - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-4"
     eval_names: ["n1-50-TLSd", "n1-50-T"]
-  # - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=3e-4"
-  #   eval_names: ["n1-50-TLSd", "n1-50-T"]
+  - name: "r2-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-T"]
   # - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=6e-4"
   #   eval_names: ["n1-50-TLSd", "n1-50-T"]
   # - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"

@@ -350,9 +350,9 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
         print(f"  (warning) invalid x_axis_scale '{x_axis_type}'. defaulting to 'log'.")
         x_axis_type = "log"
 
-    y_axis_type_loss = plot_config.get("y_scale_loss", "log")
+    y_axis_type_loss = plot_config.get("y_axis_scale", "log")
     if y_axis_type_loss not in ["linear", "log"]:
-        print(f"  (warning) invalid y_scale_loss '{y_axis_type_loss}'. defaulting to 'log'.")
+        print(f"  (warning) invalid y_axis_scale '{y_axis_type_loss}'. defaulting to 'log'.")
         y_axis_type_loss = "log"
 
     fig.update_layout(
