@@ -54,3 +54,5 @@ data/processed/**/*.sexpr.gz
 data/processed/**/*.sexpr.lengths
 
 data/processed/enamine
+
+slurm-scripts/
