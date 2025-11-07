@@ -26,17 +26,17 @@ runs:
   - name: "12x3-0x0-256-TLSe-muon-lr=1e-3"
     eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   - name: "r2-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-    eval_names: ["n1-50-TLSd", "n1-50-T"]
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   - name: "r2-ft-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-4"
     eval_names: ["n1-50-TLSd", "n1-50-T"]
   - name: "r2-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-    eval_names: ["n1-50-TLSd", "n1-50-T"]
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   - name: "r2-ft-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4"
     eval_names: ["n1-50-TLSd", "n1-50-T"]
   - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-4"
-    eval_names: ["n1-50-TLSd", "n1-50-T"]
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   - name: "r2-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-    eval_names: ["n1-50-TLSd", "n1-50-T"]
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   # - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=6e-4"
   #   eval_names: ["n1-50-TLSd", "n1-50-T"]
   # - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"

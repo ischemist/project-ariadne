@@ -138,3 +138,9 @@ plots:
       - name: "r2-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
