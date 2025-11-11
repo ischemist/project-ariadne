@@ -26,21 +26,38 @@ runs:
   - name: "12x3-0x0-256-TLSe-muon-lr=1e-3"
     eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   - name: "r2-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-    eval_names: ["n1-50-TLSd", "n1-50-T"]
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   - name: "r2-ft-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-4"
     eval_names: ["n1-50-TLSd", "n1-50-T"]
   - name: "r2-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-    eval_names: ["n1-50-TLSd", "n1-50-T"]
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   - name: "r2-ft-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4"
     eval_names: ["n1-50-TLSd", "n1-50-T"]
   - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-4"
-    eval_names: ["n1-50-TLSd", "n1-50-T"]
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
   - name: "r2-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-    eval_names: ["n1-50-TLSd", "n1-50-T"]
-  # - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=6e-4"
-  #   eval_names: ["n1-50-TLSd", "n1-50-T"]
-  # - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-  #   eval_names: ["n1-50-TLSd", "n1-50-T"]
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T"]
+  - name: "r2-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-6x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-24x3-3x8-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-30x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-36x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+  - name: "r2-48x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names: ["n1-50-TLSd", "n1-50-TL", "n1-50-T", "n1-50-TSd"]
+
 plots:
   - # first plot definition - top-1 accuracy across different eval sets
     output_filename: "n1-50_top-1_comparison"

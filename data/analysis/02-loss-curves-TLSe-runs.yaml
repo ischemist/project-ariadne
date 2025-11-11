@@ -75,6 +75,10 @@ plots:
         metrics:
           train: true
           total_val: ["TLS"]
+      - name: "r2-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          train: true
+          total_val: ["TLS"]
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
@@ -136,5 +140,35 @@ plots:
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
       - name: "r2-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-6x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-24x3-3x8-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-30x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-36x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r2-48x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
