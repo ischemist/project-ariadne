@@ -23,25 +23,25 @@ def main() -> None:
     # --- configuration ---
     # path to the top-level directory of your training run.
     # this dir should contain the config.yaml and a checkpoints/ subdir.
-    LOGBOOK_DIR = Path("data/logbooks/24x3-2x4-256-tls-adamw/")
+    LOGBOOK_DIR = Path("data/logbooks/r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/")
 
     # which checkpoint to use. "latest" finds the highest step number automatically.
-    CHECKPOINT_TOKENS: str | int = "latest"
+    CHECKPOINT_TOKENS: str | int = "18400300614"
 
     # beam search parameters.
-    BEAM_SIZE = 10
+    BEAM_SIZE = 50
     MAX_NEW_TOKENS = 1024
     LENGTH_PENALTY = 0.5
 
     # define the synthesis problem here.
     spec = SynthesisSpec.from_str(
-        # target="O=C(C)Oc1ccccc1C(=O)O",  # aspirin
-        # route_length=2,  # 1,
-        # required_sms=["CC(=O)OC(C)=O"],
+        target="O=C=NC(=O)c1cc(F)c(F)c(OCF)c1F",  # aspirin
+        route_length=5,  # 1,
+        required_sms=["CC(=O)OC(C)=O"],
         # target="CC(=O)OC",
-        target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
-        route_length=3,
-        required_sms=["CCOC(=O)c1ccc(N)cc1"],
+        # target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
+        # route_length=3,
+        # required_sms=["CCOC(=O)c1ccc(N)cc1"],
     )
     # --- end configuration ---
 
@@ -87,6 +87,7 @@ def main() -> None:
         beam_size=BEAM_SIZE,
         max_new_tokens=MAX_NEW_TOKENS,
         length_penalty=LENGTH_PENALTY,
+        show_pbar=True,
     )
 
     # 5. display results
@@ -98,6 +99,7 @@ def main() -> None:
             # assuming RouteNode has a to_sexpr() method
             print(f"\n--- rank {i + 1} ---")
             print(route.to_s_expr())
+            print(route.to_dict())
 
     print("\n... done.")
 

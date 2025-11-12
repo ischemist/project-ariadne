@@ -102,3 +102,85 @@ class SynthesisPlanner:
         )
 
         return valid_routes
+
+    @torch.no_grad()
+    def batch_predict(
+        self,
+        specifications: list[SynthesisSpec],
+        stock: set[SmilesStr] | None = None,
+        beam_size: int = 10,
+        max_new_tokens: int = 512,
+        length_penalty: float = 0.5,
+        show_pbar: bool = False,
+    ) -> list[list[RouteNode]]:
+        """
+        generates and validates retrosynthesis plans for multiple target molecules in a single batch.
+
+        this method is functionally equivalent to calling predict() on each specification
+        sequentially, but batches the model forward passes for improved throughput.
+
+        args:
+            specifications: list of synthesis problems to solve.
+            stock: optional set of available starting materials (applied to all specs).
+            beam_size: number of beams for beam search.
+            max_new_tokens: maximum number of tokens to generate per sequence.
+            length_penalty: length penalty for beam search scoring.
+            show_pbar: whether to show a progress bar during generation.
+
+        returns:
+            list of route lists, one per input specification. each inner list contains
+            valid, unique RouteNode objects ranked by model score. empty lists are
+            returned for specs where no valid routes are found.
+        """
+        if not specifications:
+            return []
+
+        # 1. encode all prompts and create batched input
+        batch_prompt_strs = [spec.to_generation_prompt() for spec in specifications]
+        batch_encoded_ids = [self.tokenizer.encode(prompt, add_special_tokens=False) for prompt in batch_prompt_strs]
+
+        # convert to tensors (each can have different length)
+        prompt_tensors = [
+            torch.tensor(encoded_ids, dtype=torch.long, device=self.model.device) for encoded_ids in batch_encoded_ids
+        ]
+
+        # stack into a batch tensor (generator will handle padding internally)
+        prompt_ids_BL = torch.nn.utils.rnn.pad_sequence(
+            [t.flip(0) for t in prompt_tensors],  # flip for left-padding
+            batch_first=True,
+            padding_value=self.pad_token_id,
+        ).flip(1)  # flip back
+
+        # 2. generate sequences with the model (batched)
+        raw_sequences_tensors_BsL, _ = self.generator.generate(
+            input_ids_BL=prompt_ids_BL,
+            beam_size=beam_size,
+            max_new_tokens=max_new_tokens,
+            eos_token_id=self.eos_token_id,
+            pad_token_id=self.pad_token_id,
+            length_penalty=length_penalty,
+            use_tqdm=show_pbar,
+        )
+
+        # 3. decode and post-process each batch item separately
+        batch_results: list[list[RouteNode]] = []
+
+        for batch_idx, spec in enumerate(specifications):
+            generated_beams_sL = raw_sequences_tensors_BsL[batch_idx]
+
+            # decode all beams for this batch item
+            decoded_routes: list[str] = []
+            for seq_tensor_L in generated_beams_sL:
+                full_sequence_str = self.tokenizer.decode(seq_tensor_L.tolist(), strip_special_tokens=True)
+                decoded_routes.append(full_sequence_str)
+
+            # validate and filter routes for this specific spec
+            valid_routes = filter_and_deduplicate_beam(
+                generations=decoded_routes,
+                spec=spec,
+                stock=stock,
+            )
+
+            batch_results.append(valid_routes)
+
+        return batch_results

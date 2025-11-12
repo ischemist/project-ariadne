@@ -6,6 +6,7 @@ import torch
 
 from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.representation import RouteNode
+from directmultistep.model import create_model
 from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
 
@@ -162,3 +163,212 @@ def test_synthesis_planner_predict_with_stock(mock_dependencies):
     assert len(predicted_routes) == 1
     assert predicted_routes[0].smiles == "CCO"
     assert "CCN" not in [r.smiles for r in predicted_routes]
+
+
+# ============================================================================
+# determinism tests: batch_predict should match sequential predict
+# ============================================================================
+
+
+@pytest.fixture(scope="module")
+def tiny_model_config() -> ModelConfig:
+    """
+    a minimal model config for fast testing.
+    small enough to run quickly but large enough to be realistic.
+    """
+    return ModelConfig(
+        vocab_dim=56,  # match actual v2_sexp_dms vocab size
+        hid_dim=32,  # tiny hidden dim
+        n_layers=2,  # few layers
+        n_heads=2,  # minimal heads
+        ff_mult=2,  # small feedforward
+        dropout=0.0,  # no dropout for determinism
+        context_window=512,  # short context
+    )
+
+
+@pytest.fixture(scope="module")
+def tiny_planner(tiny_model_config: ModelConfig, tmp_path_factory: pytest.TempPathFactory) -> SynthesisPlanner:
+    """
+    creates a planner with a tiny, randomly-initialized model.
+    the model is saved to a temp checkpoint to mimic real usage.
+    """
+    from safetensors.torch import save_file as save_safetensors
+
+    # 1. create and save a tiny model
+    torch.manual_seed(42)
+    model = create_model(tiny_model_config)
+
+    # save to temp checkpoint
+    checkpoint_dir = tmp_path_factory.mktemp("checkpoints") / "tiny_model"
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+
+    # save in safetensors format (expected by load_model_for_inference)
+    save_safetensors(model.state_dict(), checkpoint_dir / "model.safetensors")
+
+    # 2. create planner (which loads the checkpoint)
+    planner = SynthesisPlanner(
+        checkpoint_path=checkpoint_dir,
+        model_config=tiny_model_config,
+        vocab_version="v2_sexp_dms",
+        device="cpu",
+    )
+
+    return planner
+
+
+@pytest.fixture
+def test_specs() -> list[SynthesisSpec]:
+    """
+    a set of diverse synthesis specs for testing.
+    covers different constraint combinations.
+    """
+    return [
+        # simple target only
+        SynthesisSpec.from_str(target="CCO"),
+        # target with route length
+        SynthesisSpec.from_str(target="O=C(C)Oc1ccccc1C(=O)O", route_length=1),
+        # target with required starting materials
+        SynthesisSpec.from_str(target="CC(=O)OC", required_sms=["CC(=O)O", "CO"]),
+    ]
+
+
+@pytest.mark.unit
+def test_batch_predict_matches_sequential_single_spec(
+    tiny_planner: SynthesisPlanner, test_specs: list[SynthesisSpec]
+) -> None:
+    """
+    verify that batch_predict with a single spec gives identical results to predict.
+
+    this is the simplest case: batch size = 1.
+    """
+    # 1. Arrange: use first test spec
+    spec = test_specs[0]
+
+    # 2. Act: run sequential prediction
+    torch.manual_seed(1337)
+    sequential_routes = tiny_planner.predict(
+        specification=spec,
+        beam_size=5,
+        max_new_tokens=64,
+        length_penalty=0.0,
+    )
+
+    # run batched prediction (batch of 1)
+    torch.manual_seed(1337)
+    batched_routes_list = tiny_planner.batch_predict(
+        specifications=[spec],
+        beam_size=5,
+        max_new_tokens=64,
+        length_penalty=0.0,
+    )
+    batched_routes = batched_routes_list[0]
+
+    # 3. Assert: results should be identical
+    assert len(sequential_routes) == len(batched_routes), (
+        f"different number of routes: sequential={len(sequential_routes)}, batched={len(batched_routes)}"
+    )
+
+    for i, (seq_route, batch_route) in enumerate(zip(sequential_routes, batched_routes, strict=True)):
+        assert seq_route.to_s_expr() == batch_route.to_s_expr(), (
+            f"route {i} differs:\nsequential: {seq_route.to_s_expr()}\nbatched: {batch_route.to_s_expr()}"
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("beam_size", [5, 10, 20, 50])
+def test_batch_predict_matches_sequential_multiple_specs(
+    tiny_planner: SynthesisPlanner, test_specs: list[SynthesisSpec], beam_size: int
+) -> None:
+    """
+    verify that batch_predict gives identical results to sequential predict calls.
+
+    this is the core determinism test: batching should not change outputs.
+    tests with multiple diverse specs to ensure robustness across different
+    prompt lengths and constraint types.
+    """
+    # 1. Arrange: use all test specs
+    specs = test_specs
+
+    # 2. Act: run sequential predictions
+    sequential_results: list[list] = []
+    for spec in specs:
+        torch.manual_seed(42)  # same seed for each
+        routes = tiny_planner.predict(
+            specification=spec,
+            beam_size=beam_size,
+            max_new_tokens=64,
+            length_penalty=0.5,
+        )
+        sequential_results.append(routes)
+
+    # run batched prediction
+    torch.manual_seed(42)  # same seed as sequential
+    batched_results = tiny_planner.batch_predict(
+        specifications=specs,
+        beam_size=beam_size,
+        max_new_tokens=64,
+        length_penalty=0.5,
+    )
+
+    # 3. Assert: results should be identical for each spec
+    assert len(sequential_results) == len(batched_results), (
+        f"batch size mismatch: sequential={len(sequential_results)}, batched={len(batched_results)}"
+    )
+
+    for spec_idx, (seq_routes, batch_routes) in enumerate(zip(sequential_results, batched_results, strict=True)):
+        assert len(seq_routes) == len(batch_routes), (
+            f"spec {spec_idx} ({specs[spec_idx].target}): "
+            f"different route counts: sequential={len(seq_routes)}, batched={len(batch_routes)}"
+        )
+
+        for route_idx, (seq_route, batch_route) in enumerate(zip(seq_routes, batch_routes, strict=True)):
+            seq_expr = seq_route.to_s_expr()
+            batch_expr = batch_route.to_s_expr()
+            assert seq_expr == batch_expr, (
+                f"spec {spec_idx}, route {route_idx} differs:\nsequential: {seq_expr}\nbatched: {batch_expr}"
+            )
+
+
+@pytest.mark.unit
+def test_batch_predict_empty_list(tiny_planner: SynthesisPlanner) -> None:
+    """
+    verify that batch_predict handles edge case of empty input list.
+    """
+    # 1. Arrange: empty specs list
+    specs: list[SynthesisSpec] = []
+
+    # 2. Act: run batch prediction
+    results = tiny_planner.batch_predict(specifications=specs)
+
+    # 3. Assert: should return empty list
+    assert results == []
+
+
+@pytest.mark.unit
+def test_batch_predict_preserves_order(tiny_planner: SynthesisPlanner, test_specs: list[SynthesisSpec]) -> None:
+    """
+    verify that batch_predict returns results in the same order as input specs.
+    """
+    # 1. Arrange: use test specs
+    specs = test_specs
+
+    # 2. Act: run batch prediction
+    torch.manual_seed(99)
+    results = tiny_planner.batch_predict(
+        specifications=specs,
+        beam_size=3,
+        max_new_tokens=32,
+    )
+
+    # 3. Assert: output list length matches input, preserving order
+    assert len(results) == len(specs), f"expected {len(specs)} results, got {len(results)}"
+
+    # verify each result corresponds to the correct spec by checking target
+    for i, (spec, routes) in enumerate(zip(specs, results, strict=True)):
+        if routes:  # if any valid routes were found
+            # all routes should have the target matching the spec
+            for route in routes:
+                assert route.smiles == spec.target, (
+                    f"result {i}: route target {route.smiles} doesn't match spec target {spec.target}"
+                )
