@@ -146,7 +146,7 @@ def test_create_balanced_batches_groups_by_smiles_complexity_when_no_length():
     for batch in batches:
         lengths = [len(s.target) for s in batch]
         # all specs in a batch should have same length (or very close)
-        assert max(lengths) - min(lengths) <= 1  # allow 1 char difference due to binning
+        assert len(set(lengths)) == 1  # all specs in a batch should have the same length
 
 
 @pytest.mark.unit

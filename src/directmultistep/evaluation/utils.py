@@ -101,18 +101,12 @@ def create_balanced_batches(
     # create batches from each group
     batches: list[list[SynthesisSpec]] = []
 
-    # process specs with route_length first
-    for length in sorted(specs_with_length.keys()):
-        group_specs = specs_with_length[length]
-        # split group into batches of size batch_size
-        for i in range(0, len(group_specs), batch_size):
-            batches.append(group_specs[i : i + batch_size])
-
-    # then process specs without route_length
-    for smiles_len in sorted(specs_without_length.keys()):
-        group_specs = specs_without_length[smiles_len]
-        # split group into batches of size batch_size
-        for i in range(0, len(group_specs), batch_size):
-            batches.append(group_specs[i : i + batch_size])
+    # process specs with route_length first, then those without
+    for group_dict in [specs_with_length, specs_without_length]:
+        for key in sorted(group_dict.keys()):
+            group_specs = group_dict[key]
+            # split group into batches of size batch_size
+            for i in range(0, len(group_specs), batch_size):
+                batches.append(group_specs[i : i + batch_size])
 
     return batches

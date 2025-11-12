@@ -8,11 +8,8 @@ Usage:
     uv run scripts/evaluation/benchmark-batch-speedup.py
 """
 
-import json
 import time
-from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import yaml
 from tqdm import tqdm
@@ -125,35 +122,6 @@ def benchmark_batched(*, planner: SynthesisPlanner, batches: list[list[Synthesis
     return time.perf_counter() - start
 
 
-def save_results(results: list[dict[str, Any]], *, n_specs: int) -> Path:
-    """saves benchmark results to a JSON file."""
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    output_file = OUTPUT_DIR / f"batch_benchmark_{timestamp}.json"
-
-    output_data = {
-        "metadata": {
-            "timestamp": datetime.now().isoformat(),
-            "checkpoint": f"tokens_{CHECKPOINT_TOKENS}",
-            "test_data": str(TEST_DATA_PATH.relative_to(BASE_DIR)),
-            "n_specs": n_specs,
-        },
-        "config": {
-            "batch_sizes": BATCH_SIZES,
-            "beam_size": BEAM_SIZE,
-            "max_new_tokens": MAX_NEW_TOKENS,
-            "length_penalty": LENGTH_PENALTY,
-        },
-        "results": results,
-    }
-
-    with open(output_file, "w") as f:
-        json.dump(output_data, f, indent=2)
-
-    return output_file
-
-
 def main() -> None:
     """main benchmark function."""
     print("=" * 80)
@@ -229,30 +197,6 @@ def main() -> None:
     print()
     print(f"{'Batch Size':<12} {'Batches':<10} {'Time (s)':<12} {'Speedup':<10} {'Throughput (specs/s)':<22}")
     print("-" * 80)
-
-    for r in results:
-        print(
-            f"{r['batch_size']:<12} {r['n_batches']:<10} {r['batched_time']:<12.2f} "
-            f"{r['speedup']:<10.2f}x {r['throughput_batched']:<22.2f}"
-        )
-
-    print()
-
-    # save results
-    output_file = save_results(results, n_specs=len(all_specs))
-    print(f"results saved to: {output_file.relative_to(BASE_DIR)}")
-    print()
-
-    # analysis
-    avg_speedup = sum(r["speedup"] for r in results) / len(results)
-    max_result = max(results, key=lambda r: r["speedup"])
-
-    print("=" * 80)
-    print("key findings")
-    print("=" * 80)
-    print(f"  average speedup: {avg_speedup:.2f}x")
-    print(f"  max speedup: {max_result['speedup']:.2f}x (batch_size={max_result['batch_size']})")
-    print()
 
 
 if __name__ == "__main__":
