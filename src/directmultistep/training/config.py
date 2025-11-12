@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from directmultistep.model.config import ModelConfig
 
@@ -71,6 +71,31 @@ class LRFinderConfig(BaseModel):
     smoothing_beta: float = 0.98  # for ema smoothing of the loss
 
 
+class GRPOConfig(BaseModel):
+    """configuration for a grpo reinforcement learning run."""
+
+    # paths and data
+    sft_checkpoint_path: Path = Field(..., description="path to the sft model checkpoint to start rl from.")
+    prompt_dataset_path: Path = Field(..., description="path to the .txt.gz file containing one prompt per line.")
+    stock_path: Path
+
+    # algorithm hyperparameters
+    group_size: int = Field(..., gt=1, description="number of trajectories to sample per prompt (g).")
+    kl_coeff: float = Field(default=0.04, ge=0.0, description="coefficient for the kl penalty (β).")
+    ppo_clip_eps: float = Field(default=0.2, ge=0.0, description="clipping epsilon for the ppo objective (ε).")
+    reward_shaping: bool = Field(default=False, description="if true, use shaped reward instead of binary.")
+    reward_clipping: float | None = Field(default=10.0, description="clip absolute reward values to this magnitude.")
+
+    # optimizer and scheduler for rl phase
+    learning_rate: float = 1e-6
+    warmup_steps: int = 100
+    total_steps: int = 10_000
+
+    # logging and saving during rl is step-based, not token-based
+    log_every_n_steps: int = 20
+    save_every_n_steps: int = 500
+
+
 class TrainConfig(BaseModel):
     run_name: str
     seed: int = 42
@@ -86,6 +111,7 @@ class TrainConfig(BaseModel):
     optimizer: OptimizerConfig
     checkpoint: CheckpointConfig
     lr_finder: LRFinderConfig | None = None
+    grpo: GRPOConfig | None = None
 
     @property
     def checkpoint_dir(self) -> Path:
