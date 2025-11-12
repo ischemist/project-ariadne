@@ -382,3 +382,106 @@ def test_parse_synthesis_generation_non_atom_keyword():
     # Should skip the invalid keyword
     assert result.spec.target == "CCO"
     assert result.route.smiles == "CCO"
+
+
+# --- CoT (Chain of Thought) prompt tests ---
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_generation_prompt_with_cot_route_length():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO")
+
+    # 2. Act
+    result = spec.to_generation_prompt(cot_step="route_length")
+
+    # 3. Assert
+    expected = "<sos> (target CCO) (route_length "
+    assert result == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_generation_prompt_with_cot_required_sms():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO")
+
+    # 2. Act
+    result = spec.to_generation_prompt(cot_step="required_sms")
+
+    # 3. Assert
+    expected = "<sos> (target CCO) (required_sms "
+    assert result == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_generation_prompt_with_cot_and_existing_route_length():
+    # 1. Arrange
+    # even if route_length is already in spec, cot_step should prompt for it
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2)
+
+    # 2. Act
+    result = spec.to_generation_prompt(cot_step="route_length")
+
+    # 3. Assert
+    # the spec's route_length should still be included in the prefix
+    expected = "<sos> (target CCO) (route_length 2) (route_length "
+    assert result == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_generation_prompt_with_cot_and_existing_required_sms():
+    # 1. Arrange
+    # even if required_sms is already in spec, cot_step should prompt for it
+    spec = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "O"])
+
+    # 2. Act
+    result = spec.to_generation_prompt(cot_step="required_sms")
+
+    # 3. Assert
+    # the spec's required_sms should still be included in the prefix
+    expected = "<sos> (target CCO) (required_sms (leaf CC) (leaf O)) (required_sms "
+    assert result == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_generation_prompt_cot_none_is_default():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2)
+
+    # 2. Act
+    result_explicit_none = spec.to_generation_prompt(cot_step=None)
+    result_default = spec.to_generation_prompt()
+
+    # 3. Assert
+    # cot_step=None should behave identically to the default (no cot_step argument)
+    assert result_explicit_none == result_default
+    expected = "<sos> (target CCO) (route_length 2) (reaction (mol CCO) (children "
+    assert result_explicit_none == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_generation_prompt_with_cot_custom_field():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO")
+
+    # 2. Act
+    # the implementation is general and should work with any field name
+    result = spec.to_generation_prompt(cot_step="custom_field")
+
+    # 3. Assert
+    expected = "<sos> (target CCO) (custom_field "
+    assert result == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_generation_prompt_with_cot_full_spec():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2, required_sms=["CC", "O"])
+
+    # 2. Act
+    result = spec.to_generation_prompt(cot_step="route_length")
+
+    # 3. Assert
+    # all metadata should be in prefix, then cot_step prompt
+    expected = "<sos> (target CCO) (route_length 2) (required_sms (leaf CC) (leaf O)) (route_length "
+    assert result == expected

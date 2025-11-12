@@ -118,6 +118,84 @@ def test_synthesis_planner_predict(mock_dependencies):
     assert predicted_routes[0].smiles == "CCO"
 
 
+def test_synthesis_planner_predict_with_cot_step(mock_dependencies):
+    # 1. arrange
+    planner = SynthesisPlanner(
+        mock_dependencies["checkpoint_path"],
+        mock_dependencies["model_config_path"],
+    )
+
+    # configure mock generator - need to include proper route length to pass validation
+    valid_full_sequence = "(target CCO) (route_length 1) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    valid_route_tensor = torch.tensor([1, 2, 3])
+
+    mock_dependencies["mock_generator"].generate.return_value = (
+        [[valid_route_tensor]],
+        torch.tensor([[-1.0]]),
+    )
+
+    def mock_decode(tensor_list, **kwargs):
+        return valid_full_sequence
+
+    mock_dependencies["mock_tokenizer"].decode.side_effect = mock_decode
+    mock_dependencies["mock_tokenizer"].encode.return_value = [10, 11]
+
+    spec = SynthesisSpec(target="CCO")
+
+    # 2. act
+    predicted_routes = planner.predict(specification=spec, beam_size=1, cot_step="route_length")
+
+    # 3. assert
+    # verify that the tokenizer was called with the cot_step prompt
+    encode_call_args = mock_dependencies["mock_tokenizer"].encode.call_args[0]
+    prompt_str = encode_call_args[0]
+    # the prompt should end with "(route_length " for cot_step
+    assert "(route_length " in prompt_str
+    assert len(predicted_routes) == 1
+
+
+def test_synthesis_planner_batch_predict_with_cot_step(mock_dependencies):
+    # 1. arrange
+    planner = SynthesisPlanner(
+        mock_dependencies["checkpoint_path"],
+        mock_dependencies["model_config_path"],
+    )
+
+    # need to set pad_token_id to an int for batch_predict to work
+    planner.pad_token_id = 0
+
+    # configure mock generator
+    valid_full_sequence = (
+        "(target CCO) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    )
+    valid_route_tensor = torch.tensor([1, 2, 3])
+
+    mock_dependencies["mock_generator"].generate.return_value = (
+        [[valid_route_tensor], [valid_route_tensor]],  # two batch items
+        torch.tensor([[-1.0], [-1.0]]),
+    )
+
+    def mock_decode(tensor_list, **kwargs):
+        return valid_full_sequence
+
+    mock_dependencies["mock_tokenizer"].decode.side_effect = mock_decode
+    mock_dependencies["mock_tokenizer"].encode.return_value = [10, 11]
+
+    specs = [SynthesisSpec(target="CCO"), SynthesisSpec(target="CCO")]
+
+    # 2. act
+    batch_results = planner.batch_predict(specifications=specs, beam_size=1, cot_step="required_sms")
+
+    # 3. assert
+    # verify that the tokenizer was called with the cot_step prompt
+    encode_call_args = mock_dependencies["mock_tokenizer"].encode.call_args_list
+    for call in encode_call_args:
+        prompt_str = call[0][0]
+        # all prompts should end with "(required_sms " for cot_step
+        assert "(required_sms " in prompt_str
+    assert len(batch_results) == 2
+
+
 def test_synthesis_planner_predict_with_stock(mock_dependencies):
     # 1. arrange
     planner = SynthesisPlanner(
@@ -372,3 +450,57 @@ def test_batch_predict_preserves_order(tiny_planner: SynthesisPlanner, test_spec
                 assert route.smiles == spec.target, (
                     f"result {i}: route target {route.smiles} doesn't match spec target {spec.target}"
                 )
+
+
+@pytest.mark.unit
+def test_batch_predict_matches_sequential_with_cot_step(
+    tiny_planner: SynthesisPlanner, test_specs: list[SynthesisSpec]
+) -> None:
+    """
+    verify that batch_predict with cot_step gives identical results to sequential
+    predict calls with cot_step. ensures the cot_step parameter is correctly
+    handled in both code paths.
+    """
+    # 1. Arrange: use first two test specs
+    specs = test_specs[:2]
+    cot_step = "route_length"
+
+    # 2. Act: run sequential predictions with cot_step
+    sequential_results: list[list] = []
+    for spec in specs:
+        torch.manual_seed(1337)
+        routes = tiny_planner.predict(
+            specification=spec,
+            beam_size=5,
+            max_new_tokens=64,
+            length_penalty=0.0,
+            cot_step=cot_step,
+        )
+        sequential_results.append(routes)
+
+    # run batched prediction with cot_step
+    torch.manual_seed(1337)
+    batched_results = tiny_planner.batch_predict(
+        specifications=specs,
+        beam_size=5,
+        max_new_tokens=64,
+        length_penalty=0.0,
+        cot_step=cot_step,
+    )
+
+    # 3. Assert: results should be identical for each spec
+    assert len(sequential_results) == len(batched_results)
+
+    for spec_idx, (seq_routes, batch_routes) in enumerate(zip(sequential_results, batched_results, strict=True)):
+        assert len(seq_routes) == len(batch_routes), (
+            f"spec {spec_idx} with cot_step={cot_step}: "
+            f"different route counts: sequential={len(seq_routes)}, batched={len(batch_routes)}"
+        )
+
+        for route_idx, (seq_route, batch_route) in enumerate(zip(seq_routes, batch_routes, strict=True)):
+            seq_expr = seq_route.to_s_expr()
+            batch_expr = batch_route.to_s_expr()
+            assert seq_expr == batch_expr, (
+                f"spec {spec_idx}, route {route_idx} with cot_step={cot_step} differs:\n"
+                f"sequential: {seq_expr}\nbatched: {batch_expr}"
+            )
