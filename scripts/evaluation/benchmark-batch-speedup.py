@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from tqdm import tqdm
 
 from directmultistep.data.io import stream_sequence_from_sexpr
 from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_generation
@@ -40,7 +41,7 @@ OUTPUT_DIR = BASE_DIR / "data" / "analysis"
 # benchmark parameters
 BATCH_SIZES = [1, 2, 4, 8, 16]
 BEAM_SIZE = 10
-MAX_NEW_TOKENS = 256
+MAX_NEW_TOKENS = 1024
 LENGTH_PENALTY = 0.5
 
 
@@ -62,7 +63,7 @@ def load_planner() -> SynthesisPlanner:
         checkpoint_path=checkpoint_path,
         model_config=model_config,
         vocab_version="v2_sexp_dms",
-        device="cuda:0",  # use CPU for fair comparison (GPU would require more careful timing)
+        device="cuda:0",
     )
     print("planner loaded successfully.\n")
     return planner
@@ -88,41 +89,40 @@ def load_benchmark_specs() -> list[SynthesisSpec]:
     return specs
 
 
-def benchmark_batch_size(
-    *,
-    planner: SynthesisPlanner,
-    batches: list[list[SynthesisSpec]],
-) -> tuple[float, float]:
+def benchmark_sequential(*, planner: SynthesisPlanner, specs: list[SynthesisSpec]) -> float:
     """
-    benchmarks sequential vs batched inference for given batches.
+    benchmarks sequential inference (one spec at a time).
 
     returns:
-        (sequential_time, batched_time) in seconds
+        total time in seconds
     """
-    # sequential: process each spec individually
     start = time.perf_counter()
-    for batch in batches:
-        for spec in batch:
-            _ = planner.predict(
-                specification=spec,
-                beam_size=BEAM_SIZE,
-                max_new_tokens=MAX_NEW_TOKENS,
-                length_penalty=LENGTH_PENALTY,
-            )
-    seq_time = time.perf_counter() - start
+    for spec in tqdm(specs, desc="sequential", unit="spec"):
+        _ = planner.predict(
+            specification=spec,
+            beam_size=BEAM_SIZE,
+            max_new_tokens=MAX_NEW_TOKENS,
+            length_penalty=LENGTH_PENALTY,
+        )
+    return time.perf_counter() - start
 
-    # batched: process each batch at once
+
+def benchmark_batched(*, planner: SynthesisPlanner, batches: list[list[SynthesisSpec]]) -> float:
+    """
+    benchmarks batched inference.
+
+    returns:
+        total time in seconds
+    """
     start = time.perf_counter()
-    for batch in batches:
+    for batch in tqdm(batches, desc="batched", unit="batch"):
         _ = planner.batch_predict(
             specifications=batch,
             beam_size=BEAM_SIZE,
             max_new_tokens=MAX_NEW_TOKENS,
             length_penalty=LENGTH_PENALTY,
         )
-    batch_time = time.perf_counter() - start
-
-    return seq_time, batch_time
+    return time.perf_counter() - start
 
 
 def save_results(results: list[dict[str, Any]], *, n_specs: int) -> Path:
@@ -174,9 +174,19 @@ def main() -> None:
     print(f"benchmarking on {len(all_specs)} specs from n1-50 test set")
     print()
 
-    # run benchmarks for each batch size
+    # run sequential benchmark once (same for all batch sizes)
     print("=" * 80)
-    print("running benchmarks...")
+    print("running sequential baseline...")
+    print("=" * 80)
+    print()
+
+    seq_time = benchmark_sequential(planner=planner, specs=all_specs)
+    print(f"sequential time: {seq_time:.2f}s ({len(all_specs) / seq_time:.2f} specs/s)")
+    print()
+
+    # run batched benchmarks for each batch size
+    print("=" * 80)
+    print("running batched benchmarks...")
     print("=" * 80)
     print()
 
@@ -188,30 +198,24 @@ def main() -> None:
 
         # create balanced batches
         batches = create_balanced_batches(all_specs, batch_size)
-        total_specs = sum(len(b) for b in batches)
-        print(f"  created {len(batches)} balanced batches ({total_specs} specs total)")
+        print(f"  created {len(batches)} balanced batches")
 
-        # benchmark
-        seq_time, batch_time = benchmark_batch_size(planner=planner, batches=batches)
+        # benchmark batched
+        batch_time = benchmark_batched(planner=planner, batches=batches)
         speedup = seq_time / batch_time if batch_time > 0 else 0
-        throughput_seq = total_specs / seq_time if seq_time > 0 else 0
-        throughput_batch = total_specs / batch_time if batch_time > 0 else 0
+        throughput_batch = len(all_specs) / batch_time if batch_time > 0 else 0
 
-        print(f"  sequential time: {seq_time:.2f}s")
         print(f"  batched time: {batch_time:.2f}s")
         print(f"  speedup: {speedup:.2f}x")
-        print(f"  throughput: {throughput_seq:.2f} -> {throughput_batch:.2f} specs/s")
+        print(f"  throughput: {throughput_batch:.2f} specs/s")
         print()
 
         results.append(
             {
                 "batch_size": batch_size,
                 "n_batches": len(batches),
-                "n_specs": total_specs,
-                "sequential_time": seq_time,
                 "batched_time": batch_time,
                 "speedup": speedup,
-                "throughput_sequential": throughput_seq,
                 "throughput_batched": throughput_batch,
             }
         )
@@ -221,12 +225,15 @@ def main() -> None:
     print("summary")
     print("=" * 80)
     print()
-    print(f"{'Batch Size':<12} {'Specs':<8} {'Sequential (s)':<16} {'Batched (s)':<14} {'Speedup':<10}")
+    print(f"sequential baseline: {seq_time:.2f}s ({len(all_specs)} specs)")
+    print()
+    print(f"{'Batch Size':<12} {'Batches':<10} {'Time (s)':<12} {'Speedup':<10} {'Throughput (specs/s)':<22}")
     print("-" * 80)
 
     for r in results:
         print(
-            f"{r['batch_size']:<12} {r['n_specs']:<8} {r['sequential_time']:<16.2f} {r['batched_time']:<14.2f} {r['speedup']:<10.2f}x"
+            f"{r['batch_size']:<12} {r['n_batches']:<10} {r['batched_time']:<12.2f} "
+            f"{r['speedup']:<10.2f}x {r['throughput_batched']:<22.2f}"
         )
 
     print()
