@@ -47,7 +47,9 @@ def test_parse_and_canonicalize():
 
     parsed_non_canon = parse_and_canonicalize(non_canon_full_sequence)
     assert parsed_non_canon is not None
-    parsed_route = parsed_non_canon[1]
+    parsed_spec, parsed_route = parsed_non_canon
+    assert isinstance(parsed_spec, SynthesisSpec)
+    assert parsed_spec.target == "CCO"  # target is canonicalized from "OCC"
     assert isinstance(parsed_route, RouteNode)
     assert parsed_route.smiles == "CCO"  # check canonicalization
     assert parsed_route.children[0].smiles == "C=C"
