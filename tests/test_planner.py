@@ -276,8 +276,9 @@ def test_batch_predict_matches_sequential_single_spec(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("beam_size", [5, 10, 20, 50])
 def test_batch_predict_matches_sequential_multiple_specs(
-    tiny_planner: SynthesisPlanner, test_specs: list[SynthesisSpec]
+    tiny_planner: SynthesisPlanner, test_specs: list[SynthesisSpec], beam_size: int
 ) -> None:
     """
     verify that batch_predict gives identical results to sequential predict calls.
@@ -295,7 +296,7 @@ def test_batch_predict_matches_sequential_multiple_specs(
         torch.manual_seed(42)  # same seed for each
         routes = tiny_planner.predict(
             specification=spec,
-            beam_size=5,
+            beam_size=beam_size,
             max_new_tokens=64,
             length_penalty=0.5,
         )
@@ -305,7 +306,7 @@ def test_batch_predict_matches_sequential_multiple_specs(
     torch.manual_seed(42)  # same seed as sequential
     batched_results = tiny_planner.batch_predict(
         specifications=specs,
-        beam_size=5,
+        beam_size=beam_size,
         max_new_tokens=64,
         length_penalty=0.5,
     )
