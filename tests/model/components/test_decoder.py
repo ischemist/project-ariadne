@@ -225,6 +225,136 @@ def test_transformer_block_with_kv_cache_contract(block_class):
     assert present_v.shape == (B, H, expected_cache_len, head_dim)
 
 
+@pytest.mark.contract
+@pytest.mark.parametrize("use_prefix_lm", [True, False])
+def test_decoder_instantiation_prefix_lm_toggle(decoder_config: dict, use_prefix_lm: bool):
+    # 1. arrange
+    config = decoder_config.copy()
+    config["use_prefix_lm"] = use_prefix_lm
+
+    # 2. act
+    model = Decoder(**config)
+
+    # 3. assert
+    assert model.use_prefix_lm == use_prefix_lm
+
+
+@pytest.mark.contract
+def test_decoder_forward_with_prefix_lm_contract(decoder_config: dict, dummy_input: tuple[Tensor, Tensor]):
+    # 1. arrange
+    config = decoder_config.copy()
+    config["use_prefix_lm"] = True
+    model = Decoder(**config)
+    input_ids_BL, padding_mask_BL = dummy_input
+    B, L = input_ids_BL.shape
+    V = config["vocab_dim"]
+
+    # create varying prompt lengths for the batch
+    prompt_lengths_B = torch.tensor([3, 5], dtype=torch.long)
+
+    # 2. act
+    logits_BLV, cache, aux = model(
+        input_ids_BL, padding_mask_BL=padding_mask_BL, use_cache=False, prompt_lengths_B=prompt_lengths_B
+    )
+
+    # 3. assert
+    assert logits_BLV.shape == (B, L, V)
+    assert logits_BLV.dtype == torch.float32
+    assert cache is None
+    assert aux == []
+
+
+@pytest.mark.contract
+def test_decoder_forward_without_prefix_lm_ignores_prompt_lengths(
+    decoder_config: dict, dummy_input: tuple[Tensor, Tensor]
+):
+    # 1. arrange
+    config = decoder_config.copy()
+    config["use_prefix_lm"] = False
+    model = Decoder(**config)
+    input_ids_BL, padding_mask_BL = dummy_input
+    B, L = input_ids_BL.shape
+    V = config["vocab_dim"]
+
+    # create prompt lengths (should be ignored)
+    prompt_lengths_B = torch.tensor([3, 5], dtype=torch.long)
+
+    # 2. act
+    logits_BLV, cache, aux = model(
+        input_ids_BL, padding_mask_BL=padding_mask_BL, use_cache=False, prompt_lengths_B=prompt_lengths_B
+    )
+
+    # 3. assert
+    # model should still produce valid output even though use_prefix_lm=False
+    assert logits_BLV.shape == (B, L, V)
+    assert logits_BLV.dtype == torch.float32
+    assert cache is None
+    assert aux == []
+
+
+@pytest.mark.contract
+def test_decoder_prefix_lm_mask_shape_with_batch(decoder_config: dict):
+    # 1. arrange
+    config = decoder_config.copy()
+    config["use_prefix_lm"] = True
+    model = Decoder(**config)
+
+    B, L = 3, 10
+    V = config["vocab_dim"]
+    input_ids_BL = torch.randint(0, V, (B, L))
+
+    # create varying prompt lengths across batch
+    prompt_lengths_B = torch.tensor([2, 5, 8], dtype=torch.long)
+
+    # 2. act
+    logits_BLV, _, _ = model(input_ids_BL, prompt_lengths_B=prompt_lengths_B, use_cache=False)
+
+    # 3. assert
+    # verify output shapes are correct with varying prompt lengths
+    assert logits_BLV.shape == (B, L, V)
+    assert logits_BLV.dtype == torch.float32
+
+
+@pytest.mark.regression
+def test_decoder_prefix_lm_without_prompt_lengths_matches_causal():
+    """
+    verify that use_prefix_lm=True with prompt_lengths_B=None behaves identically
+    to use_prefix_lm=False (pure causal masking). this ensures the prefix LM mode
+    degrades gracefully when no prompt boundaries are provided.
+    """
+    # 1. arrange
+    torch.manual_seed(42)
+    config = {
+        "vocab_dim": 100,
+        "hid_dim": 32,
+        "n_layers": 2,
+        "n_heads": 2,
+        "ff_mult": 4,
+        "dropout": 0.0,
+        "attn_bias": False,
+        "context_window": 128,
+    }
+
+    model_with_prefix_lm = Decoder(**config, use_prefix_lm=True)
+    model_without_prefix_lm = Decoder(**config, use_prefix_lm=False)
+
+    # copy weights to ensure identical initialization
+    model_without_prefix_lm.load_state_dict(model_with_prefix_lm.state_dict())
+
+    input_ids_BL = torch.randint(0, config["vocab_dim"], (2, 10))
+
+    # 2. act
+    with torch.no_grad():
+        logits_with_prefix_BLV, _, _ = model_with_prefix_lm(input_ids_BL, prompt_lengths_B=None)
+        logits_without_prefix_BLV, _, _ = model_without_prefix_lm(input_ids_BL, prompt_lengths_B=None)
+
+    # 3. assert
+    assert torch.allclose(logits_with_prefix_BLV, logits_without_prefix_BLV, atol=1e-6), (
+        "use_prefix_lm=True with prompt_lengths_B=None should produce identical "
+        "results to use_prefix_lm=False (pure causal masking)"
+    )
+
+
 @pytest.mark.regression
 @pytest.mark.parametrize("use_abs_pos", [True, False])
 def test_decoder_numerical_regression(

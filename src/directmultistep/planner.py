@@ -57,6 +57,7 @@ class SynthesisPlanner:
         max_new_tokens: int = 512,
         length_penalty: float = 0.5,
         show_pbar: bool = False,
+        cot_step: str | None = None,
     ) -> list[RouteNode]:
         """
         generates and validates retrosynthesis plans for a target molecule.
@@ -65,7 +66,7 @@ class SynthesisPlanner:
         an empty list is returned if no valid routes are found.
         """
         # 1. create the synthesis spec and prompt
-        prompt_str = specification.to_generation_prompt()
+        prompt_str = specification.to_generation_prompt(cot_step=cot_step)
         encoded_ids = self.tokenizer.encode(prompt_str, add_special_tokens=False)
         prompt_ids = torch.tensor(
             encoded_ids,
@@ -112,6 +113,7 @@ class SynthesisPlanner:
         max_new_tokens: int = 512,
         length_penalty: float = 0.5,
         show_pbar: bool = False,
+        cot_step: str | None = None,
     ) -> list[list[RouteNode]]:
         """
         generates and validates retrosynthesis plans for multiple target molecules in a single batch.
@@ -136,7 +138,7 @@ class SynthesisPlanner:
             return []
 
         # 1. encode all prompts and create batched input
-        batch_prompt_strs = [spec.to_generation_prompt() for spec in specifications]
+        batch_prompt_strs = [spec.to_generation_prompt(cot_step=cot_step) for spec in specifications]
         batch_encoded_ids = [self.tokenizer.encode(prompt, add_special_tokens=False) for prompt in batch_prompt_strs]
 
         # convert to tensors (each can have different length)

@@ -35,6 +35,7 @@ class DummyModel(nn.Module):
     def __init__(self, vocab_size: int = 20):
         super().__init__()
         self.vocab_size = vocab_size
+        self.use_prefix_lm = True
         # a dummy parameter to make .to(device) work
         self.parameter = nn.Parameter(torch.empty(0))
 

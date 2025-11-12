@@ -125,10 +125,12 @@ class Decoder(nn.Module):
         top_k: int = 0,
         capacity_factor: float = 1.25,
         use_abs_pos: bool = False,
+        use_prefix_lm: bool = True,
     ):
         super().__init__()
         self.tok_embedding = nn.Embedding(vocab_dim, hid_dim)
         self.use_abs_pos = use_abs_pos
+        self.use_prefix_lm = use_prefix_lm
         if self.use_abs_pos:
             self.pos_embedding = nn.Embedding(context_window, hid_dim)
         self.dropout = nn.Dropout(dropout)
@@ -194,7 +196,7 @@ class Decoder(nn.Module):
         causal_mask_LL = torch.tril(torch.ones(L, L, device=device, dtype=torch.bool))
 
         # 2. if prompt_lengths are given, create a bidirectional mask for the prompt part
-        if prompt_lengths_B is not None:
+        if self.use_prefix_lm and prompt_lengths_B is not None:
             prompt_mask_BL = torch.arange(L, device=device).expand(B, -1) < prompt_lengths_B.unsqueeze(-1)
             # (B, L, 1) & (B, 1, L) -> (B, L, L)
             bidirectional_prompt_mask_BLL = prompt_mask_BL.unsqueeze(2) & prompt_mask_BL.unsqueeze(1)

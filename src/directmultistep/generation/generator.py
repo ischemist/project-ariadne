@@ -78,10 +78,12 @@ class Generator:
             # this is necessary for the model to apply the bidirectional mask to the prompt correctly.
             prompt_lengths_B = (input_ids_BL != pad_token_id).sum(dim=1)
 
+            prompt_lengths_for_model = prompt_lengths_B.to(self.device) if self.model.use_prefix_lm else None
+
             outputs = self.model.forward(
                 input_ids_BL=padded_input_ids_BL.to(self.device),
                 padding_mask_BL=attention_mask_BL.to(self.device),
-                prompt_lengths_B=prompt_lengths_B.to(self.device),
+                prompt_lengths_B=prompt_lengths_for_model,
                 use_cache=True,
             )
             next_logits_BLV, past_key_values, _ = outputs

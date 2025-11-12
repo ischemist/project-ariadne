@@ -122,17 +122,31 @@ class SynthesisSpec:
             parts.append(f"(required_sms {sms_str})")
         return " ".join(parts)
 
-    def to_generation_prompt(self) -> str:
+    def to_generation_prompt(self, cot_step: str | None = None) -> str:
         """
         build inference prompt for this synthesis problem.
 
         creates a partial sequence that the model will complete:
         <sos> (target T) [(route_length N)] [(required_sms ...)] (reaction (mol T) (children
 
+        if cot_step is provided, it creates a "chain of thought" prompt that
+        prompts the model for that piece of metadata first.
+
+        args:
+            cot_step: the name of the s-expression field to prompt for,
+                      e.g., "route_length" or "required_sms".
+                      if none, creates the standard generation prompt.
+
+
         the model is expected to complete the children and close all parentheses.
         """
         prefix = self._build_prefix()
-        return f"{prefix} (reaction (mol {self.target}) (children "
+        if cot_step is None:
+            # standard prompt: model completes the children
+            return f"{prefix} (reaction (mol {self.target}) (children "
+        else:
+            # generalized cot prompt: model must first generate the named field
+            return f"{prefix} ({cot_step} "
 
     def to_training_prefix(self) -> str:
         """
