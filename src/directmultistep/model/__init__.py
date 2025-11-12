@@ -24,6 +24,7 @@ def create_model(config: ModelConfig) -> DirectMultiStepV2:
         capacity_factor=config.capacity_factor,
         use_abs_pos=config.use_abs_pos,
         context_window=config.context_window,
+        use_prefix_lm=config.use_prefix_lm,
     )
 
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)

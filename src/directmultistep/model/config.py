@@ -14,6 +14,7 @@ class ModelConfig(BaseModel):
     dropout: float = Field(default=0.1, ge=0.0, le=1.0)
     attn_bias: bool = False
     use_abs_pos: bool = False
+    use_prefix_lm: bool = True  # enables bidirectional attention on the prompt spec
 
     # moe-specific (optional)
     n_experts: int = Field(default=0, ge=0)

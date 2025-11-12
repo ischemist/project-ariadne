@@ -29,18 +29,18 @@ def main() -> None:
     CHECKPOINT_TOKENS: str | int = "18400300614"
 
     # beam search parameters.
-    BEAM_SIZE = 50
+    BEAM_SIZE = 10
     MAX_NEW_TOKENS = 1024
     LENGTH_PENALTY = 0.5
 
     # define the synthesis problem here.
     spec = SynthesisSpec.from_str(
-        target="O=C=NC(=O)c1cc(F)c(F)c(OCF)c1F",  # aspirin
-        route_length=5,  # 1,
-        required_sms=["CC(=O)OC(C)=O"],
+        # target="O=C=NC(=O)c1cc(F)c(F)c(OCF)c1F",  # aspirin
+        # route_length=5,  # 1,
+        # required_sms=["CC(=O)OC(C)=O"],
         # target="CC(=O)OC",
-        # target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
-        # route_length=3,
+        target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
+        route_length=3,
         # required_sms=["CCOC(=O)c1ccc(N)cc1"],
     )
     # --- end configuration ---
