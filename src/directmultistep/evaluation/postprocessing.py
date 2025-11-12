@@ -4,7 +4,7 @@ from directmultistep.exceptions import DMSException
 from directmultistep.types import SmilesStr
 
 
-def parse_and_canonicalize(generation_str: str) -> RouteNode | None:
+def parse_and_canonicalize(generation_str: str) -> tuple[SynthesisSpec, RouteNode] | None:
     """
     tries to parse a full generation sequence, then canonicalizes the route.
     returns none on any failure (syntax, invalid smiles, etc.).
@@ -15,7 +15,7 @@ def parse_and_canonicalize(generation_str: str) -> RouteNode | None:
     """
     try:
         result = parse_synthesis_generation(generation_str)
-        return result.route.canonicalize()
+        return result.spec, result.route.canonicalize()
     except DMSException:
         # catches RouteParsingError, InvalidSmilesError, etc.
         return None
@@ -45,15 +45,21 @@ def filter_and_deduplicate_beam(
     unique_valid_routes: list[RouteNode] = []
 
     for gen_str in generations:
-        route = parse_and_canonicalize(gen_str)
-        if route is None:
+        parsed_result = parse_and_canonicalize(gen_str)
+        if parsed_result is None:
+            continue
+
+        parsed_spec, route = parsed_result
+
+        # sanity check: did the model hallucinate a different target?
+        if parsed_spec.target != spec.target:
             continue
 
         # check for duplicates before doing more expensive checks
         if route in unique_valid_routes:
             continue
 
-        if not is_route_valid_for_spec(route, spec):
+        if not is_route_valid_for_spec(route, parsed_spec):
             continue
 
         if stock and not is_route_valid_for_stock(route, stock):
