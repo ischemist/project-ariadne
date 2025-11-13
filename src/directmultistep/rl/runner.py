@@ -27,7 +27,7 @@ class PromptDataset(IterableDataset[SynthesisSpec]):
     def __init__(self, data_path: str):
         self.data_path = data_path
 
-    def __iter__(self) -> Iterator[SynthesisSpec]:  # <--- CHANGE YIELD TYPE
+    def __iter__(self) -> Iterator[SynthesisSpec]:
         with gzip.open(self.data_path, "rt", encoding="utf-8") as f:
             for line in f:
                 spec_str = line.strip()
@@ -96,8 +96,8 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     generator = Generator(policy_model)  # generator uses the policy model
 
     # 6. prepare with accelerator
-    policy_model, reference_model, optimizer, scheduler, prompt_loader = accelerator.prepare(
-        policy_model, reference_model, optimizer, scheduler, prompt_loader
+    policy_model, reference_model, optimizer, scheduler = accelerator.prepare(
+        policy_model, reference_model, optimizer, scheduler
     )
 
     # 7. load checkpoint if available to resume a GRPO run

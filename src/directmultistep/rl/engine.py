@@ -38,7 +38,7 @@ def train_grpo(
     generator: Generator,
     optimizer: Optimizer,
     scheduler: LambdaLR,
-    prompt_loader: DataLoader[list[SynthesisSpec]],
+    prompt_loader: DataLoader[SynthesisSpec],
     reward_fn: StockCheckReward,
     tokenizer: SExpressionTokenizer,
     logger: CSVLogger,
