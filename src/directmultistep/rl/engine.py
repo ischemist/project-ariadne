@@ -94,6 +94,7 @@ def train_grpo(
             max_new_tokens=1024,  # or get from config
             eos_token_id=tokenizer.eos_token_id,
             pad_token_id=pad_id,
+            use_tqdm=config.grpo.show_pbar,
         )
 
         # flatten outputs: B lists of G trajectories -> 1 list of B*G trajectories

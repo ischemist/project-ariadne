@@ -94,6 +94,7 @@ class GRPOConfig(BaseModel):
     # logging and saving during rl is step-based, not token-based
     log_every_n_steps: int = 20
     save_every_n_steps: int = 500
+    show_pbar: bool = False
 
 
 class TrainConfig(BaseModel):
