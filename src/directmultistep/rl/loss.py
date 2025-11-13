@@ -1,3 +1,5 @@
+import math
+
 import torch
 
 type Tensor = torch.Tensor
@@ -11,6 +13,7 @@ def calculate_grpo_loss(
     action_mask: Tensor,
     ppo_clip_eps: float,
     kl_coeff: float,
+    ratio_clipping: float,
 ) -> tuple[Tensor, dict[str, Tensor]]:
     """
     calculates the full grpo loss, including the clipped surrogate objective
@@ -36,6 +39,8 @@ def calculate_grpo_loss(
 
     # 1. calculate ppo ratio (π_policy / π_reference) for the surrogate objective
     log_ratio_ppo = log_probs_policy - log_probs_reference
+    # this is a critical stability fix: prevent the ratio from exploding.
+    log_ratio_ppo = torch.clamp(log_ratio_ppo, max=math.log(ratio_clipping))
     ratio_ppo = torch.exp(log_ratio_ppo)
 
     # 2. calculate the clipped surrogate objective (the ppo part)
@@ -57,6 +62,7 @@ def calculate_grpo_loss(
     # calculate kl divergence using the unbiased estimator from Schulman (2020), as cited in DeepSeekMath (Eq 4).
     # the estimator is for KL(ref || policy), which uses the ratio π_ref / π_policy.
     log_ratio_kl = log_probs_reference - log_probs_policy
+    log_ratio_kl = torch.clamp(log_ratio_kl, min=-math.log(ratio_clipping), max=math.log(ratio_clipping))
     ratio_kl = torch.exp(log_ratio_kl)
     # the estimator formula is: (ratio - 1) - log(ratio)
     kl_div_per_token = (ratio_kl - 1) - log_ratio_kl

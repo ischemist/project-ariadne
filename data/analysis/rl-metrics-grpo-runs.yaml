@@ -1,0 +1,6 @@
+plots:
+  - output_filename: "rl-metrics-grpo.html"
+    title: "GRPO Training Metrics"
+    runs:
+      - name: "r2-grpo-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4"
+        display_name: "GRPO 24x3 lr=1e-4"

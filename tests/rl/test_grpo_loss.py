@@ -52,6 +52,7 @@ def test_kl_divergence_is_always_non_negative():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: the mean KL divergence per token must be non-negative
@@ -85,6 +86,7 @@ def test_kl_divergence_is_zero_when_policies_are_identical():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: KL divergence should be exactly zero
@@ -124,6 +126,7 @@ def test_kl_divergence_increases_with_policy_divergence():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     _, stats_far = calculate_grpo_loss(
@@ -133,6 +136,7 @@ def test_kl_divergence_increases_with_policy_divergence():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: KL should increase with divergence
@@ -175,6 +179,7 @@ def test_ppo_clipping_activates_for_large_positive_ratios():
         action_mask=action_mask,
         ppo_clip_eps=ppo_clip_eps,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: the ratio should be large, indicating clipping likely occurred
@@ -214,6 +219,7 @@ def test_ppo_clipping_activates_for_small_ratios():
         action_mask=action_mask,
         ppo_clip_eps=ppo_clip_eps,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: the ratio should be small
@@ -250,12 +256,174 @@ def test_no_clipping_when_ratio_is_in_bounds():
         action_mask=action_mask,
         ppo_clip_eps=ppo_clip_eps,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: ratio should be within clipping bounds
     ratio = stats["policy/ratio"]
     assert (1.0 - ppo_clip_eps) <= ratio <= (1.0 + ppo_clip_eps), (
         f"Ratio should be within [{1.0 - ppo_clip_eps}, {1.0 + ppo_clip_eps}], got {ratio}"
+    )
+
+
+@pytest.mark.unit
+def test_ratio_clipping_does_not_affect_normal_ratios():
+    """
+    Property: When ratios are within normal bounds (< ratio_clipping),
+    the ratio_clipping parameter should not affect the loss or statistics.
+
+    This verifies that ratio_clipping only activates for extreme cases.
+    """
+    # 1. Arrange: create log_probs with moderate ratio (~2.7)
+    batch_size, seq_len = 2, 4
+    log_probs_policy = torch.full((batch_size, seq_len), -1.0)
+    log_probs_reference = torch.full((batch_size, seq_len), -2.0)  # ratio = exp(1.0) ≈ 2.7
+    advantages = torch.ones(batch_size)
+    action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
+
+    # 2. Act: calculate loss with two different ratio_clipping values
+    # Both should be well above the actual ratio
+    loss_high_clip, stats_high_clip = calculate_grpo_loss(
+        log_probs_policy=log_probs_policy,
+        log_probs_reference=log_probs_reference,
+        advantages=advantages,
+        action_mask=action_mask,
+        ppo_clip_eps=0.2,
+        kl_coeff=0.1,
+        ratio_clipping=100.0,
+    )
+
+    loss_medium_clip, stats_medium_clip = calculate_grpo_loss(
+        log_probs_policy=log_probs_policy,
+        log_probs_reference=log_probs_reference,
+        advantages=advantages,
+        action_mask=action_mask,
+        ppo_clip_eps=0.2,
+        kl_coeff=0.1,
+        ratio_clipping=10.0,
+    )
+
+    # 3. Assert: losses and ratios should be identical
+    # (since actual ratio ~2.7 is below both clipping thresholds)
+    assert torch.isclose(loss_high_clip, loss_medium_clip, atol=1e-6), (
+        f"Losses should be identical when ratio_clipping doesn't activate: "
+        f"high={loss_high_clip}, medium={loss_medium_clip}"
+    )
+
+    ratio_high = stats_high_clip["policy/ratio"]
+    ratio_medium = stats_medium_clip["policy/ratio"]
+    assert torch.isclose(ratio_high, ratio_medium, atol=1e-6), (
+        f"Ratios should be identical: high={ratio_high}, medium={ratio_medium}"
+    )
+
+    # The ratio should be the natural exp(1.0) ≈ 2.718
+    expected_ratio = torch.exp(torch.tensor(1.0))
+    assert torch.isclose(ratio_high, expected_ratio, atol=0.01), (
+        f"Ratio should be approximately {expected_ratio}, got {ratio_high}"
+    )
+
+
+@pytest.mark.unit
+def test_ratio_clipping_caps_extreme_ratios():
+    """
+    Property: When the policy is extremely more confident than the reference
+    (ratio >> ratio_clipping), the ratio should be clamped to ratio_clipping.
+
+    This is the critical stability fix that prevents ratio explosion.
+    """
+    # 1. Arrange: create extreme log_prob difference
+    batch_size, seq_len = 2, 4
+    # Create a very large difference: policy is extremely confident
+    log_probs_policy = torch.full((batch_size, seq_len), -0.1)  # very high confidence
+    log_probs_reference = torch.full((batch_size, seq_len), -10.0)  # very low confidence
+    # ratio = exp(9.9) ≈ 19,930 (without clipping)
+
+    advantages = torch.ones(batch_size)
+    action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
+    ratio_clipping_value = 10.0
+
+    # 2. Act: calculate loss with ratio_clipping
+    loss, stats = calculate_grpo_loss(
+        log_probs_policy=log_probs_policy,
+        log_probs_reference=log_probs_reference,
+        advantages=advantages,
+        action_mask=action_mask,
+        ppo_clip_eps=0.2,
+        kl_coeff=0.1,
+        ratio_clipping=ratio_clipping_value,
+    )
+
+    # 3. Assert: the ratio should be clamped to ratio_clipping_value
+    ratio = stats["policy/ratio"]
+    assert torch.isclose(ratio, torch.tensor(ratio_clipping_value), atol=1e-5), (
+        f"Ratio should be clamped to {ratio_clipping_value}, got {ratio}"
+    )
+
+    # Verify it's not the unclamped value
+    unclamped_ratio = torch.exp(torch.tensor(9.9))
+    assert ratio < unclamped_ratio / 100, (
+        f"Ratio should be much smaller than unclamped value {unclamped_ratio}, got {ratio}"
+    )
+
+    # Loss should still be finite and well-behaved
+    assert torch.isfinite(loss), f"Loss should be finite even with extreme ratios, got {loss}"
+
+
+@pytest.mark.unit
+def test_ratio_clipping_affects_loss_when_active():
+    """
+    Property: When ratio_clipping is active (i.e., it caps the ratio),
+    the loss should differ from the unclamped case.
+
+    This verifies that ratio_clipping actually changes the optimization.
+    """
+    # 1. Arrange: create extreme log_prob difference
+    batch_size, seq_len = 2, 4
+    log_probs_policy = torch.full((batch_size, seq_len), -0.5)
+    log_probs_reference = torch.full((batch_size, seq_len), -5.0)  # ratio = exp(4.5) ≈ 90
+    advantages = torch.ones(batch_size)
+    action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
+
+    # 2. Act: calculate with two different ratio_clipping values
+    loss_tight_clip, stats_tight_clip = calculate_grpo_loss(
+        log_probs_policy=log_probs_policy,
+        log_probs_reference=log_probs_reference,
+        advantages=advantages,
+        action_mask=action_mask,
+        ppo_clip_eps=0.2,
+        kl_coeff=0.1,
+        ratio_clipping=5.0,  # will clip (since natural ratio ≈ 90)
+    )
+
+    loss_loose_clip, stats_loose_clip = calculate_grpo_loss(
+        log_probs_policy=log_probs_policy,
+        log_probs_reference=log_probs_reference,
+        advantages=advantages,
+        action_mask=action_mask,
+        ppo_clip_eps=0.2,
+        kl_coeff=0.1,
+        ratio_clipping=1000.0,  # won't clip (since natural ratio ≈ 90 << 1000)
+    )
+
+    # 3. Assert: losses should differ because tight clipping activates
+    assert not torch.isclose(loss_tight_clip, loss_loose_clip, atol=1e-5), (
+        f"Losses should differ when ratio_clipping is active: tight={loss_tight_clip}, loose={loss_loose_clip}"
+    )
+
+    # The tight clip should have capped the ratio
+    ratio_tight = stats_tight_clip["policy/ratio"]
+    ratio_loose = stats_loose_clip["policy/ratio"]
+    assert ratio_tight < ratio_loose, (
+        f"Tight clipping should produce smaller ratio: tight={ratio_tight}, loose={ratio_loose}"
+    )
+    assert torch.isclose(ratio_tight, torch.tensor(5.0), atol=1e-5), (
+        f"Tight ratio should be clamped to 5.0, got {ratio_tight}"
+    )
+
+    # The loose clip should leave the ratio at its natural value
+    expected_natural_ratio = torch.exp(torch.tensor(4.5))
+    assert torch.isclose(ratio_loose, expected_natural_ratio, atol=1.0), (
+        f"Loose ratio should be close to natural ratio {expected_natural_ratio}, got {ratio_loose}"
     )
 
 
@@ -288,7 +456,8 @@ def test_positive_advantage_with_identical_policies_yields_negative_loss():
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
-        kl_coeff=0.0,  # turn off KL to isolate PPO objective
+        kl_coeff=0.0,  # turn off KL ot isolate PPO objective
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: PPO objective should be positive (before negation)
@@ -322,6 +491,7 @@ def test_negative_advantage_with_identical_policies_yields_positive_loss():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.0,  # turn off KL
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: PPO objective loss should be positive for negative advantages
@@ -346,7 +516,6 @@ def test_zero_advantage_isolates_kl_penalty():
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
     advantages = torch.zeros(batch_size)  # zero advantages
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
-    kl_coeff = 0.5
 
     # 2. Act: calculate loss
     loss, stats = calculate_grpo_loss(
@@ -354,8 +523,9 @@ def test_zero_advantage_isolates_kl_penalty():
         log_probs_reference=log_probs_reference,
         advantages=advantages,
         action_mask=action_mask,
-        ppo_clip_eps=0.2,
-        kl_coeff=kl_coeff,
+        ppo_clip_eps=0.02,
+        kl_coeff=0.5,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: PPO objective should be zero
@@ -407,6 +577,7 @@ def test_action_mask_correctly_ignores_tokens():
         action_mask=full_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     loss_partial, stats_partial = calculate_grpo_loss(
@@ -416,6 +587,7 @@ def test_action_mask_correctly_ignores_tokens():
         action_mask=partial_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: losses should be different
@@ -452,6 +624,7 @@ def test_empty_action_mask_raises_error_or_nan():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # The loss should be NaN because we're averaging over zero elements
@@ -488,6 +661,7 @@ def test_action_mask_only_affects_masked_tokens():
         action_mask=mask_first_half,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     _, stats_second = calculate_grpo_loss(
@@ -497,6 +671,7 @@ def test_action_mask_only_affects_masked_tokens():
         action_mask=mask_second_half,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: since all values are uniform, masking different positions
@@ -534,6 +709,7 @@ def test_loss_is_scalar_tensor():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: loss should be 0-dimensional
@@ -563,6 +739,7 @@ def test_stats_dict_contains_required_keys():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: all required keys are present
@@ -609,6 +786,7 @@ def test_gradient_flows_through_policy_logprobs():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     loss.backward()
@@ -641,6 +819,7 @@ def test_loss_is_finite():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: loss and all stats should be finite
@@ -674,6 +853,7 @@ def test_single_token_sequence():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: should work without errors
@@ -701,6 +881,7 @@ def test_large_batch_size():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: should complete without errors
@@ -727,6 +908,7 @@ def test_extreme_advantages():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.1,
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: should still produce finite results
@@ -756,6 +938,7 @@ def test_zero_kl_coefficient_disables_penalty():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=0.0,  # disable KL penalty
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: KL penalty should be zero
@@ -793,6 +976,7 @@ def test_large_kl_coefficient_dominates_loss():
         action_mask=action_mask,
         ppo_clip_eps=0.2,
         kl_coeff=1000.0,  # very large
+        ratio_clipping=100.0,
     )
 
     # 3. Assert: KL penalty should be much larger than PPO objective

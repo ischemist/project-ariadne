@@ -48,12 +48,10 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     accelerator.register_for_checkpointing(training_state)
 
     # 2. setup logging and checkpointing dirs (use a subdirectory for rl)
-    rl_checkpoint_dir = config.checkpoint_dir.parent / "grpo_checkpoints"
-    rl_metrics_dir = config.metrics_dir.parent / "grpo_metrics"
     if accelerator.is_main_process:
-        rl_checkpoint_dir.mkdir(parents=True, exist_ok=True)
-        rl_metrics_dir.mkdir(parents=True, exist_ok=True)
-    logger = CSVLogger(log_dir=rl_metrics_dir)
+        config.rl_checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        config.rl_metrics_dir.mkdir(parents=True, exist_ok=True)
+    logger = CSVLogger(log_dir=config.rl_metrics_dir)
 
     # 3. load tokenizer and data
     tokenizer = SExpressionTokenizer()
@@ -101,7 +99,7 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     )
 
     # 7. load checkpoint if available to resume a GRPO run
-    latest_checkpoint = find_latest_checkpoint(rl_checkpoint_dir)
+    latest_checkpoint = find_latest_checkpoint(config.rl_checkpoint_dir)
     if latest_checkpoint:
         accelerator.print(f"resuming grpo training from checkpoint: {latest_checkpoint}")
         accelerator.load_state(str(latest_checkpoint))

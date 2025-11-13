@@ -39,14 +39,15 @@ grpo:
   stock_path: "/pscratch/sd/m/morgunov/project-ariadne/data/datasets/paroutes/n1-stock.txt"
 
   group_size: 50
-  kl_coeff: 0.04
+  kl_coeff: 0.1
   ppo_clip_eps: 0.2
-  reward_shaping: False
+  ratio_clipping: 100.0
+  reward_shaping: True
   reward_clipping: 10
 
   log_every_n_steps: 1
   save_every_n_steps: 100
-  show_pbar: true
+  show_pbar: false
 
 optimizer:
   grad_clip: 1.0

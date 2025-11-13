@@ -379,3 +379,222 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
     Styler(dark_mode=True).apply_style(fig)
 
     return fig
+
+
+def _load_rl_run_data(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
+    """loads all rl metrics csv data for a run into a dictionary."""
+    log_files = sorted(list(grpo_metrics_dir.glob("iter_*.csv")))
+    if not log_files:
+        raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {grpo_metrics_dir}")
+
+    data: dict[str, list[Any]] = defaultdict(list)
+
+    for log_file in log_files:
+        with open(log_file, newline="") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                try:
+                    step = int(row["step"])
+                    for key, value in row.items():
+                        if value and key != "step":
+                            data[key].append(float(value))
+                            # store step for each metric (for alignment)
+                            if f"{key}_steps" not in data or len(data[f"{key}_steps"]) < len(data[key]):
+                                data[f"{key}_steps"] = data.get(f"{key}_steps", []) + [step]
+                    # also store step as a metric itself
+                    data["step"].append(step)
+                except (ValueError, KeyError, TypeError):
+                    continue
+
+    return data
+
+
+HOVER_RL = (
+    "<b>%{fullData.name}</b><br><b>Step</b>: %{customdata[0]:,}<br><b>Value</b>: %{customdata[1]:.4f}<extra></extra>"
+)
+
+
+def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure:
+    """generates rl metrics plots from a configuration dictionary."""
+    fig = make_subplots(
+        rows=4,
+        cols=1,
+        subplot_titles=("KL Divergence", "Reward", "Loss Components", "Learning Rate"),
+        vertical_spacing=0.10,
+        specs=[[{"secondary_y": False}], [{"secondary_y": False}], [{"secondary_y": True}], [{"secondary_y": False}]],
+    )
+
+    for i, run_config in enumerate(plot_config["runs"]):
+        run_name = run_config["name"]
+        display_name = run_config.get("display_name", run_name)
+        grpo_metrics_dir = logbook_dir / run_name / "training" / "grpo_metrics"
+
+        try:
+            run_data = _load_rl_run_data(grpo_metrics_dir)
+        except FileNotFoundError as e:
+            print(f"  (warning) could not load data for run '{run_name}': {e}")
+            continue
+
+        # color for this run
+        palette = qualitative_light
+        color = palette[i % len(palette)]
+
+        # --- subplot 1: kl divergence ---
+        kl_metric = "kl/mean_kl_per_token"
+        if kl_metric in run_data:
+            custom_data = np.stack(
+                [
+                    run_data[f"{kl_metric}_steps"],
+                    run_data[kl_metric],
+                ],
+                axis=-1,
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=run_data[f"{kl_metric}_steps"],
+                    y=run_data[kl_metric],
+                    mode="lines",
+                    name=f"{display_name} - KL",
+                    line=dict(color=color.hex_code, width=2),
+                    customdata=custom_data,
+                    hovertemplate=HOVER_RL,
+                    legendgroup=f"run_{i}_kl",
+                ),
+                row=1,
+                col=1,
+            )
+
+        # --- subplot 2: reward ---
+        reward_metric = "reward/mean"
+        if reward_metric in run_data:
+            custom_data = np.stack(
+                [
+                    run_data[f"{reward_metric}_steps"],
+                    run_data[reward_metric],
+                ],
+                axis=-1,
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=run_data[f"{reward_metric}_steps"],
+                    y=run_data[reward_metric],
+                    mode="lines",
+                    name=f"{display_name} - Reward",
+                    line=dict(color=color.hex_code, width=2),
+                    customdata=custom_data,
+                    hovertemplate=HOVER_RL,
+                    legendgroup=f"run_{i}_reward",
+                ),
+                row=2,
+                col=1,
+            )
+
+        # --- subplot 3: loss components (dual y-axis) ---
+        ppo_metric = "loss/ppo_objective"
+        kl_penalty_metric = "loss/kl_penalty"
+
+        # use different color shades for the two loss components
+        color_dark = qualitative_dark[i % len(qualitative_dark)]
+
+        if ppo_metric in run_data:
+            custom_data = np.stack(
+                [
+                    run_data[f"{ppo_metric}_steps"],
+                    run_data[ppo_metric],
+                ],
+                axis=-1,
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=run_data[f"{ppo_metric}_steps"],
+                    y=run_data[ppo_metric],
+                    mode="lines",
+                    name=f"{display_name} - PPO",
+                    line=dict(color=color.hex_code, width=2, dash="solid"),
+                    customdata=custom_data,
+                    hovertemplate=HOVER_RL,
+                    legendgroup=f"run_{i}_ppo",
+                    yaxis="y5",
+                ),
+                row=3,
+                col=1,
+            )
+
+        if kl_penalty_metric in run_data:
+            custom_data = np.stack(
+                [
+                    run_data[f"{kl_penalty_metric}_steps"],
+                    run_data[kl_penalty_metric],
+                ],
+                axis=-1,
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=run_data[f"{kl_penalty_metric}_steps"],
+                    y=run_data[kl_penalty_metric],
+                    mode="lines",
+                    name=f"{display_name} - KL Penalty",
+                    line=dict(color=color_dark.hex_code, width=2, dash="dash"),
+                    customdata=custom_data,
+                    hovertemplate=HOVER_RL,
+                    legendgroup=f"run_{i}_kl_penalty",
+                    yaxis="y6",
+                ),
+                secondary_y=True,
+                row=3,
+                col=1,
+            )
+
+        # --- subplot 4: learning rate ---
+        lr_metric = "lr"
+        if lr_metric in run_data:
+            custom_data = np.stack(
+                [
+                    run_data[f"{lr_metric}_steps"],
+                    run_data[lr_metric],
+                ],
+                axis=-1,
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=run_data[f"{lr_metric}_steps"],
+                    y=run_data[lr_metric],
+                    mode="lines",
+                    name=f"{display_name} - LR",
+                    line=dict(color=color.hex_code, width=2),
+                    customdata=custom_data,
+                    hovertemplate=HOVER_RL,
+                    legendgroup=f"run_{i}_lr",
+                ),
+                row=4,
+                col=1,
+            )
+
+    # layout and styling
+    fig.update_layout(
+        title_text=plot_config.get("title", "RL Training Metrics"),
+        margin=dict(l=50, r=50, t=80, b=50),
+        legend=dict(orientation="v"),
+        hovermode="closest",
+    )
+
+    # y-axis labels for subplots 1 and 2
+    fig.update_yaxes(title_text="KL per Token", row=1, col=1)
+    fig.update_yaxes(title_text="Mean Reward", row=2, col=1)
+
+    # dual y-axes for subplot 3
+    fig.update_yaxes(title_text="PPO Objective", row=3, col=1, secondary_y=False)
+    fig.update_yaxes(title_text="KL Penalty", row=3, col=1, secondary_y=True)
+
+    # y-axis label for subplot 4
+    fig.update_yaxes(title_text="Learning Rate", row=4, col=1)
+
+    # x-axis labels
+    fig.update_xaxes(title_text="Step", row=1, col=1)
+    fig.update_xaxes(title_text="Step", row=2, col=1)
+    fig.update_xaxes(title_text="Step", row=3, col=1)
+    fig.update_xaxes(title_text="Step", row=4, col=1)
+
+    Styler(dark_mode=True).apply_style(fig)
+
+    return fig

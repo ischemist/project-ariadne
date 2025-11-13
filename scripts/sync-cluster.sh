@@ -108,6 +108,7 @@ if $DOWNLOAD_METRICS || $DOWNLOAD_CHECKPOINTS || $DOWNLOAD_EVALUATIONS; then
         filter_opts+=(--include='*/training/')
         filter_opts+=(--include='*/config.yaml')
         filter_opts+=(--include='*/training/metrics/**')
+        filter_opts+=(--include='*/training/grpo_metrics/**')
         filter_opts+=(--exclude='*')
 
     elif ! $DOWNLOAD_METRICS && $DOWNLOAD_CHECKPOINTS && ! $DOWNLOAD_EVALUATIONS; then

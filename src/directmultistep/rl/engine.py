@@ -153,6 +153,7 @@ def train_grpo(
                 action_mask=action_mask,
                 ppo_clip_eps=grpo_config.ppo_clip_eps,
                 kl_coeff=grpo_config.kl_coeff,
+                ratio_clipping=grpo_config.ratio_clipping,
             )
             accelerator.backward(loss)
 
@@ -186,6 +187,6 @@ def train_grpo(
 
             if training_state.global_step % grpo_config.save_every_n_steps == 0:
                 accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
-                accelerator.save_state()
+                accelerator.save_state(str(config.rl_checkpoint_dir / f"step_{training_state.global_step}"))
 
     accelerator.print("max_steps reached. grpo training complete.")

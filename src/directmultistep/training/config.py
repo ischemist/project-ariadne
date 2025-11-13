@@ -83,6 +83,9 @@ class GRPOConfig(BaseModel):
     group_size: int = Field(..., gt=1, description="number of trajectories to sample per prompt (g).")
     kl_coeff: float = Field(default=0.04, ge=0.0, description="coefficient for the kl penalty (β).")
     ppo_clip_eps: float = Field(default=0.2, ge=0.0, description="clipping epsilon for the ppo objective (ε).")
+    ratio_clipping: float = Field(
+        default=10.0, ge=1.0, description="upper bound for probability ratios to prevent instability."
+    )
     reward_shaping: bool = Field(default=False, description="if true, use shaped reward instead of binary.")
     reward_clipping: float | None = Field(default=10.0, description="clip absolute reward values to this magnitude.")
 
@@ -121,6 +124,14 @@ class TrainConfig(BaseModel):
     @property
     def metrics_dir(self) -> Path:
         return self.data.logbook_dir / self.run_name / "training" / "metrics"
+
+    @property
+    def rl_checkpoint_dir(self) -> Path:
+        return self.data.logbook_dir / self.run_name / "training" / "grpo_checkpoints"
+
+    @property
+    def rl_metrics_dir(self) -> Path:
+        return self.data.logbook_dir / self.run_name / "training" / "grpo_metrics"
 
 
 if __name__ == "__main__":
