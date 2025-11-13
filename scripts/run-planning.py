@@ -27,7 +27,10 @@ def main() -> None:
     # CHECKPOINT_TOKENS: str | int = "18400300614"
 
     LOGBOOK_DIR = Path("data/logbooks/r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4/")
-    CHECKPOINT_TOKENS: str | int = "1500368800"
+    CHECKPOINT_TOKENS: str | int = "3700270285"
+
+    # LOGBOOK_DIR = Path("data/logbooks/r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=3e-4/")
+    # CHECKPOINT_TOKENS: str | int = "1500368800"
 
     # LOGBOOK_DIR = Path("data/logbooks/r2-causal-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4/")
     # CHECKPOINT_TOKENS: str | int = "500217974"
