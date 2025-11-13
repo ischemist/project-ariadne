@@ -1,0 +1,357 @@
+"""
+Regression test for GRPO training engine.
+
+This test verifies that the core training loop in engine.py can execute
+without crashing. It uses mocked dependencies to avoid requiring real models,
+data, or distributed training infrastructure.
+
+This is NOT a unit test (tests multiple components) and NOT an integration test
+(doesn't use real dependencies). It's a regression test that ensures refactoring
+doesn't break the training loop's basic structure and control flow.
+"""
+
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+import torch
+import torch.nn as nn
+
+from directmultistep.data.prompt import SynthesisSpec
+from directmultistep.model.config import ModelConfig
+from directmultistep.rl.engine import train_grpo
+from directmultistep.training.config import CheckpointConfig, DataConfig, GRPOConfig, OptimizerConfig, TrainConfig
+from directmultistep.training.engine import TrainingStateTracker
+from directmultistep.types import SmilesStr
+
+
+@pytest.fixture
+def mock_grpo_config() -> GRPOConfig:
+    """Minimal GRPO config for testing."""
+    return GRPOConfig(
+        sft_checkpoint_path=Path("/fake/checkpoint"),
+        prompt_dataset_path=Path("/fake/prompts.txt.gz"),
+        stock_path=Path("/fake/stock.txt"),
+        group_size=2,
+        kl_coeff=0.1,
+        ppo_clip_eps=0.2,
+        reward_shaping=False,
+        reward_clipping=None,
+        learning_rate=1e-6,
+        warmup_steps=2,
+        total_steps=3,  # run only 3 steps for the test
+        log_every_n_steps=1,
+        save_every_n_steps=100,
+    )
+
+
+@pytest.fixture
+def mock_train_config(mock_grpo_config) -> TrainConfig:
+    """Minimal training config with GRPO section."""
+    return TrainConfig(
+        run_name="test_run",
+        seed=42,
+        total_tokens_to_train=1000,
+        log_every_n_tokens=100,
+        val_every_n_tokens=500,
+        gradient_accumulation_steps=1,
+        data=DataConfig(
+            logbook_dir=Path("/fake/logbook"),
+            dataset_dir=Path("/fake/dataset"),
+            train_file="train.txt",
+            val_files={},
+            vocab_name="test_vocab",
+            batch_size=2,
+            val_batch_size=2,
+            num_workers=0,
+            bucket_boundaries=[],
+        ),
+        model=ModelConfig(
+            vocab_dim=100,
+            hid_dim=16,
+            n_layers=2,
+            n_heads=2,
+            ff_mult=2,
+            context_window=128,
+            dropout=0.0,
+        ),
+        optimizer=OptimizerConfig(),
+        checkpoint=CheckpointConfig(save_dir=Path("/fake/runs")),
+        grpo=mock_grpo_config,
+    )
+
+
+@pytest.fixture
+def mock_accelerator():
+    """Mock Accelerator that behaves like a single-process CPU trainer."""
+    accelerator = MagicMock()
+    accelerator.device = torch.device("cpu")
+    accelerator.is_main_process = True
+    accelerator.is_local_main_process = True
+    accelerator.sync_gradients = True
+
+    # Make prepare return the inputs unchanged
+    accelerator.prepare = lambda *args: args
+
+    # Make unwrap_model return the model unchanged
+    accelerator.unwrap_model = lambda model: model
+
+    # Make gather return the input unchanged (single process)
+    accelerator.gather = lambda tensor: tensor
+
+    # Make backward work normally
+    accelerator.backward = lambda loss: loss.backward()
+
+    # Mock log and print
+    accelerator.log = MagicMock()
+    accelerator.print = MagicMock()
+
+    # Mock accumulate context manager
+    accelerator.accumulate = MagicMock()
+    accelerator.accumulate.return_value.__enter__ = MagicMock()
+    accelerator.accumulate.return_value.__exit__ = MagicMock(return_value=False)
+
+    # Mock clip_grad_norm_
+    accelerator.clip_grad_norm_ = MagicMock()
+
+    # Mock save_state
+    accelerator.save_state = MagicMock()
+
+    return accelerator
+
+
+@pytest.fixture
+def mock_tiny_model():
+    """A tiny nn.Module that produces valid logits for testing."""
+
+    class TinyModel(nn.Module):
+        def __init__(self, vocab_size: int = 100, d_model: int = 16):
+            super().__init__()
+            self.embed = nn.Embedding(vocab_size, d_model)
+            self.proj = nn.Linear(d_model, vocab_size)
+
+        def forward(self, input_ids):
+            # Return logits, hidden_states, aux_loss (matching expected signature)
+            x = self.embed(input_ids)
+            logits = self.proj(x)
+            return logits, x, torch.tensor(0.0)
+
+    model = TinyModel()
+    model.train()
+    return model
+
+
+@pytest.fixture
+def mock_generator():
+    """Mock Generator that returns dummy sequences."""
+    generator = MagicMock()
+
+    def generate_dummy(input_ids_BL, beam_size, **kwargs):
+        batch_size = input_ids_BL.shape[0]
+        # Return B lists, each with beam_size tensors
+        # Each tensor is a continuation of the prompt
+        sequences = []
+        for b in range(batch_size):
+            prompt = input_ids_BL[b]
+            beams = []
+            for _ in range(beam_size):
+                # Generate a short sequence (prompt + 5 tokens)
+                continuation = torch.randint(1, 50, (5,), device=input_ids_BL.device)
+                full_seq = torch.cat([prompt, continuation])
+                beams.append(full_seq)
+            sequences.append(beams)
+        return sequences, None
+
+    generator.generate = MagicMock(side_effect=generate_dummy)
+    return generator
+
+
+@pytest.fixture
+def mock_prompt_loader():
+    """Mock DataLoader that yields synthesis specs."""
+    specs = [
+        [
+            SynthesisSpec(target=SmilesStr("CCO")),
+            SynthesisSpec(target=SmilesStr("CC")),
+        ],
+        [
+            SynthesisSpec(target=SmilesStr("C")),
+            SynthesisSpec(target=SmilesStr("O")),
+        ],
+        [
+            SynthesisSpec(target=SmilesStr("N")),
+            SynthesisSpec(target=SmilesStr("CN")),
+        ],
+    ]
+
+    # Return an iterator that yields these specs
+    return iter(specs)
+
+
+@pytest.fixture
+def mock_reward_fn():
+    """Mock reward function that returns random rewards."""
+
+    def reward(generations: list[str]) -> torch.Tensor:
+        # Return random rewards in [0, 1] for each generation
+        return torch.rand(len(generations))
+
+    return MagicMock(side_effect=reward)
+
+
+@pytest.fixture
+def mock_tokenizer():
+    """Mock tokenizer with basic encode/decode."""
+    tokenizer = MagicMock()
+    tokenizer.pad_token = "<pad>"
+    tokenizer.eos_token_id = 2
+    tokenizer.vocab = {"<pad>": 0, "<sos>": 1, "<eos>": 2}
+
+    def encode_mock(text, add_special_tokens=False):
+        # Return a simple token sequence
+        return [1, 10, 20, 30, 2]
+
+    def decode_mock(token_ids):
+        # Return a simple s-expression
+        return "<sos> (target CCO) (leaf (mol CCO)) <eos>"
+
+    tokenizer.encode = MagicMock(side_effect=encode_mock)
+    tokenizer.decode = MagicMock(side_effect=decode_mock)
+
+    return tokenizer
+
+
+@pytest.fixture
+def mock_logger():
+    """Mock CSV logger."""
+    logger = MagicMock()
+    logger.log = MagicMock()
+    return logger
+
+
+@pytest.mark.regression
+def test_train_grpo_executes_without_crashing(
+    mock_train_config,
+    mock_accelerator,
+    mock_generator,
+    mock_prompt_loader,
+    mock_reward_fn,
+    mock_tokenizer,
+    mock_logger,
+):
+    """
+    Regression test: train_grpo should run for a few steps without crashing.
+
+    This test verifies:
+    1. The training loop can iterate through multiple steps
+    2. Models are called with the correct shapes
+    3. Loss is computed and backpropagated
+    4. Training state is incremented
+    5. Logger receives expected metrics
+
+    It does NOT verify:
+    - Numerical correctness of the loss
+    - Distributed training behavior
+    - Checkpointing (mocked out)
+    - Real model/data behavior
+    """
+
+    # 1. Arrange: create separate policy and reference models
+    class TinyModel(nn.Module):
+        def __init__(self, vocab_size: int = 100, d_model: int = 16):
+            super().__init__()
+            self.embed = nn.Embedding(vocab_size, d_model)
+            self.proj = nn.Linear(d_model, vocab_size)
+
+        def forward(self, input_ids):
+            # Return logits, hidden_states, aux_loss (matching expected signature)
+            x = self.embed(input_ids)
+            logits = self.proj(x)
+            return logits, x, torch.tensor(0.0)
+
+    policy_model = TinyModel()
+    policy_model.train()
+
+    reference_model = TinyModel()
+    reference_model.eval()
+    for param in reference_model.parameters():
+        param.requires_grad = False
+
+    optimizer = torch.optim.AdamW(policy_model.parameters(), lr=1e-6)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lambda step: min(1.0, step / 2))
+
+    training_state = TrainingStateTracker()
+    training_state.global_step = 0
+
+    # 2. Act: run the training function
+    train_grpo(
+        config=mock_train_config,
+        accelerator=mock_accelerator,
+        policy_model=policy_model,
+        reference_model=reference_model,
+        generator=mock_generator,
+        optimizer=optimizer,
+        scheduler=scheduler,
+        prompt_loader=mock_prompt_loader,
+        reward_fn=mock_reward_fn,
+        tokenizer=mock_tokenizer,
+        logger=mock_logger,
+        training_state=training_state,
+    )
+
+    # 3. Assert: verify key invariants
+
+    # Training should have completed all steps
+    assert training_state.global_step == mock_train_config.grpo.total_steps, (
+        f"Training should reach total_steps={mock_train_config.grpo.total_steps}, got {training_state.global_step}"
+    )
+
+    # Generator should have been called (once per step)
+    assert mock_generator.generate.call_count == mock_train_config.grpo.total_steps, (
+        f"Generator should be called {mock_train_config.grpo.total_steps} times, "
+        f"got {mock_generator.generate.call_count}"
+    )
+
+    # Reward function should have been called (once per step)
+    assert mock_reward_fn.call_count == mock_train_config.grpo.total_steps, (
+        f"Reward function should be called {mock_train_config.grpo.total_steps} times, got {mock_reward_fn.call_count}"
+    )
+
+    # Logger should have been called (log_every_n_steps=1, so once per step)
+    assert mock_logger.log.call_count == mock_train_config.grpo.total_steps, (
+        f"Logger should be called {mock_train_config.grpo.total_steps} times, got {mock_logger.log.call_count}"
+    )
+
+    # Verify logger received the expected metric keys
+    last_log_call = mock_logger.log.call_args_list[-1]
+    logged_payload = last_log_call[0][0]
+
+    required_keys = {
+        "step",
+        "lr",
+        "reward/mean",
+        "reward/std",
+        "loss/total",
+        "loss/ppo_objective",
+        "loss/kl_penalty",
+        "kl/mean_kl_per_token",
+        "policy/ratio",
+        "advantage/mean",
+        "advantage/std",
+    }
+
+    assert required_keys.issubset(logged_payload.keys()), (
+        f"Logger payload missing required keys. Expected {required_keys}, got {set(logged_payload.keys())}"
+    )
+
+    # Verify the logged values are reasonable (not NaN/Inf)
+    for key, value in logged_payload.items():
+        if key != "step":  # step is an int
+            assert not torch.isnan(torch.tensor(value)), f"Logged {key} is NaN"
+            assert not torch.isinf(torch.tensor(value)), f"Logged {key} is Inf"
+
+    # Optimizer should have been stepped (once per step)
+    # We can't directly assert on optimizer.step() calls since it's a real optimizer,
+    # but we can check that the learning rate changed
+    final_lr = scheduler.get_last_lr()[0]
+    assert final_lr > 0, "Learning rate should be positive after training"

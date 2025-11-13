@@ -94,7 +94,8 @@ omit = [
     "*/directmultistep/types.py",
     "*/directmultistep/logging.py",
     "*/directmultistep/exceptions.py",
-    "src/directmultistep/training/runner.py"
+    "src/directmultistep/training/runner.py",
+    "src/directmultistep/rl/runner.py"
 ]
 
 [tool.coverage.report]

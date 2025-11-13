@@ -19,6 +19,7 @@ from directmultistep.data.curation.utils import (
     create_train_val_split,
     create_vocabulary_from_sequences,
     exclude_routes,
+    pre_generate_evaluation_prompts,
     pre_generate_evaluation_sequences,
     pre_generate_training_sequences,
 )
@@ -345,6 +346,73 @@ class TestPreGenerateEvaluationSequences:
         assert file_info["target-length"]["sequence_count"] == 2
         assert file_info["target-sm-each"]["sequence_count"] == 4
         assert file_info["target-length"]["filename"] == "eval-target-length.sexpr.gz"
+
+
+@pytest.mark.unit
+class TestPreGenerateEvaluationPrompts:
+    def test_creates_correct_files_and_manifest(self, tmp_path: Path, route_multi_level, route_one_level):
+        # 1. arrange
+        route1 = RouteNode.from_dict(route_multi_level)  # 2 SMs from fixture
+        route2 = RouteNode.from_dict(route_one_level)  # 2 SMs from fixture
+        input_routes = [route1, route2]
+
+        input_path = tmp_path / "test_routes.sexpr.gz"
+        with gzip.open(input_path, "wt") as f:
+            for r in input_routes:
+                f.write(r.to_s_expr() + "\n")
+
+        variations = [PROMPT_VARIATION_REGISTRY["TL"], PROMPT_VARIATION_REGISTRY["TSe"]]
+        output_dir = tmp_path
+        output_prefix = "test"
+
+        # 2. act
+        pre_generate_evaluation_prompts(
+            input_routes_path=input_path,
+            output_dir=output_dir,
+            output_prefix=output_prefix,
+            variations=variations,
+        )
+
+        # 3. assert
+        # --- assert file creation and content ---
+        file_tl = output_dir / "test-target-length.sexpr.gz"
+        file_tse = output_dir / "test-target-sm-each.sexpr.gz"
+        assert file_tl.exists()
+        assert file_tse.exists()
+
+        with gzip.open(file_tl, "rt") as f:
+            prompts_tl = f.readlines()
+            # no sm strategy = 1 prompt per route
+            assert len(prompts_tl) == len(input_routes)
+            # verify prompts don't contain <sos> or route content (just the prompt prefix)
+            for prompt in prompts_tl:
+                assert "<sos>" not in prompt
+                assert "reaction" not in prompt
+                assert "children" not in prompt
+
+        with gzip.open(file_tse, "rt") as f:
+            prompts_tse = f.readlines()
+            # sm-each = (2 + 2) prompts total
+            assert len(prompts_tse) == len(route1.starting_materials) + len(route2.starting_materials)
+            # verify prompts contain expected conditioning but not route structure
+            for prompt in prompts_tse:
+                assert "<sos>" not in prompt
+                assert "reaction" not in prompt
+                assert "children" not in prompt
+
+        # --- assert manifest file ---
+        manifest_path = output_dir / "test.manifest.json"
+        assert manifest_path.exists()
+        with manifest_path.open("r") as f:
+            manifest = json.load(f)
+
+        assert manifest["source_route_count"] == 2
+        assert len(manifest["files"]) == 2
+
+        file_info = {item["key"]: item for item in manifest["files"]}
+        assert file_info["target-length"]["prompt_count"] == 2
+        assert file_info["target-sm-each"]["prompt_count"] == 4
+        assert file_info["target-length"]["filename"] == "test-target-length.sexpr.gz"
 
 
 @pytest.mark.unit
