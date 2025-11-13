@@ -112,9 +112,16 @@ class SynthesisSpec:
             required_sms=required_sms,
         )
 
-    def _build_prefix(self) -> str:
-        """build common metadata prefix."""
-        parts = [SExpressionTokenizer.sos_token, f"(target {self.target})"]
+    def _build_prefix(self, *, include_sos: bool = True) -> str:
+        """build common metadata prefix.
+
+        args:
+            include_sos: if true, prepend the <sos> token to the prefix.
+        """
+        parts = []
+        if include_sos:
+            parts.append(SExpressionTokenizer.sos_token)
+        parts.append(f"(target {self.target})")
         if self.route_length is not None:
             parts.append(f"(route_length {self.route_length})")
         if self.required_sms:
@@ -158,6 +165,17 @@ class SynthesisSpec:
         this is combined with the route s-expression to create full training sequences.
         """
         return self._build_prefix()
+
+    def to_prompt_prefix(self) -> str:
+        """
+        build metadata prefix for prompts without SOS token.
+
+        creates the specification portion for inference prompts:
+        (target T) [(route_length N)] [(required_sms ...)]
+
+        useful for creating prompt files for evaluation without special tokens.
+        """
+        return self._build_prefix(include_sos=False)
 
     def validate_route(self, route: RouteNode) -> tuple[bool, list[str]]:
         """

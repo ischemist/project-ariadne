@@ -154,6 +154,58 @@ def test_synthesis_spec_to_training_prefix_full():
 
 
 @pytest.mark.unit
+def test_synthesis_spec_to_prompt_prefix_basic():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO")
+
+    # 2. Act
+    result = spec.to_prompt_prefix()
+
+    # 3. Assert
+    expected = "(target CCO)"
+    assert result == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_prompt_prefix_with_route_length():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2)
+
+    # 2. Act
+    result = spec.to_prompt_prefix()
+
+    # 3. Assert
+    expected = "(target CCO) (route_length 2)"
+    assert result == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_prompt_prefix_with_required_sms():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "O"])
+
+    # 2. Act
+    result = spec.to_prompt_prefix()
+
+    # 3. Assert
+    expected = "(target CCO) (required_sms (leaf CC) (leaf O))"
+    assert result == expected
+
+
+@pytest.mark.unit
+def test_synthesis_spec_to_prompt_prefix_full():
+    # 1. Arrange
+    spec = SynthesisSpec.from_str(target="CCO", route_length=2, required_sms=["CC", "O"])
+
+    # 2. Act
+    result = spec.to_prompt_prefix()
+
+    # 3. Assert
+    expected = "(target CCO) (route_length 2) (required_sms (leaf CC) (leaf O))"
+    assert result == expected
+
+
+@pytest.mark.unit
 def test_synthesis_spec_validate_route_valid():
     # 1. Arrange
     spec = SynthesisSpec.from_str(target="CCO", route_length=1, required_sms=["CC", "O"])

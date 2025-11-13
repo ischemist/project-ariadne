@@ -366,6 +366,70 @@ def pre_generate_evaluation_sequences(
     logger.info(f"wrote manifest to {manifest_path}")
 
 
+def pre_generate_evaluation_prompts(
+    *,
+    input_routes_path: Path,
+    output_dir: Path,
+    output_prefix: str,
+    variations: list[PromptVariation],
+) -> None:
+    """
+    generates prompt-only files (without SOS token or routes), creating one file per prompt variation.
+    useful for creating evaluation prompt files without special tokens or full sequences.
+    also creates a manifest file describing the generated prompts.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    manifest_files_info = []
+    final_route_count = -1
+
+    # use a separate pass for each variation to keep tqdm progress bars clean and simple
+    for var in variations:
+        filepath = output_dir / f"{output_prefix}-{var.key}.sexpr.gz"
+        pbar_desc = f"generating '{var.key}' prompts"
+        prompt_count = 0
+        hasher = StreamingContentHasher()
+
+        # we must re-initialize the stream for each pass
+        routes_for_pass = stream_routes_from_sexpr(input_routes_path)
+
+        with gzip.open(filepath, "wt", encoding="utf-8") as f_out:
+            pbar = tqdm(routes_for_pass, desc=pbar_desc, dynamic_ncols=True, leave=False, unit="route")
+            for route_count, route in enumerate(pbar):
+                # create specs for this route and variation
+                specs = create_spec_variations(route, [var])
+                for spec in specs:
+                    prompt = spec.to_prompt_prefix()
+                    f_out.write(prompt + "\n")
+                    prompt_count += 1
+                    hasher.update(prompt)
+                final_route_count = route_count
+
+        file_hash = _calculate_file_sha256(filepath)
+        manifest_files_info.append(
+            {
+                "key": var.key,
+                "filename": filepath.name,
+                "prompt_count": prompt_count,
+                "file_sha256": file_hash,
+                "content_hash_sha256": hasher.hexdigest(),
+            }
+        )
+
+    manifest_path = output_dir / f"{output_prefix}.manifest.json"
+    manifest = {
+        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
+        "source_file": str(input_routes_path),
+        "source_route_count": final_route_count + 1,
+        "files": manifest_files_info,
+    }
+
+    with open(manifest_path, "w") as f:
+        json.dump(manifest, f, indent=2)
+
+    logger.info(f"generated evaluation prompts for {len(variations)} variations in {output_dir}")
+    logger.info(f"wrote manifest to {manifest_path}")
+
+
 def create_vocabulary_from_sequences(
     *,
     train_seq_folder: Path,
