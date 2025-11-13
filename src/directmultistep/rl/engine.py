@@ -1,0 +1,182 @@
+from dataclasses import dataclass
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from accelerate import Accelerator
+from torch.optim import Optimizer
+from torch.optim.lr_scheduler import LambdaLR
+from torch.utils.data import DataLoader
+from tqdm import tqdm
+
+from directmultistep.data.tokenizer import SExpressionTokenizer
+from directmultistep.generation.generator import Generator
+from directmultistep.rl.loss import calculate_grpo_loss
+from directmultistep.rl.reward import StockCheckReward
+from directmultistep.training.config import TrainConfig
+from directmultistep.training.engine import TrainingStateTracker
+from directmultistep.training.logging import CSVLogger
+
+type Tensor = torch.Tensor
+
+
+@dataclass
+class RLBatch:
+    """container for all tensors needed for a single rl optimization step."""
+
+    prompt_ids: list[Tensor]
+    generated_ids: list[Tensor]
+    rewards: Tensor
+
+
+def train_grpo(
+    config: TrainConfig,
+    accelerator: Accelerator,
+    policy_model: nn.Module,
+    reference_model: nn.Module,
+    generator: Generator,
+    optimizer: Optimizer,
+    scheduler: LambdaLR,
+    prompt_loader: DataLoader[list[Tensor]],
+    reward_fn: StockCheckReward,
+    tokenizer: SExpressionTokenizer,
+    logger: CSVLogger,
+    training_state: TrainingStateTracker,
+) -> None:
+    """main training engine for group relative policy optimization."""
+    assert config.grpo is not None
+    grpo_config = config.grpo
+
+    policy_model.train()
+    reference_model.eval()  # reference model is frozen and only used for inference
+
+    progress_bar = tqdm(
+        range(training_state.global_step, grpo_config.total_steps),
+        initial=training_state.global_step,
+        total=grpo_config.total_steps,
+        disable=not accelerator.is_local_main_process,
+        desc="grpo training",
+        dynamic_ncols=True,
+    )
+
+    prompt_iterator = iter(prompt_loader)
+    pad_id = tokenizer.vocab[tokenizer.pad_token] if tokenizer.vocab else 0
+
+    while training_state.global_step < grpo_config.total_steps:
+        try:
+            prompts_batch = next(prompt_iterator)
+        except StopIteration:
+            prompt_iterator = iter(prompt_loader)
+            prompts_batch = next(prompt_iterator)
+
+        # 1. --- SAMPLING PHASE ---
+        # generate trajectories from the current policy
+        # we generate on the unwrapped model for efficiency
+        unwrapped_policy = accelerator.unwrap_model(policy_model)
+        generator.model = unwrapped_policy
+
+        # `prompts_batch` is a list of tensors from our simple prompt dataset
+        prompt_ids_BL = torch.nn.utils.rnn.pad_sequence(
+            [t.flip(0) for t in prompts_batch],
+            batch_first=True,
+            padding_value=pad_id,
+        ).flip(1)
+
+        raw_sequences_BsL, _ = generator.generate(
+            input_ids_BL=prompt_ids_BL,
+            beam_size=grpo_config.group_size,  # use beam search to sample G trajectories
+            max_new_tokens=1024,  # or get from config
+            eos_token_id=tokenizer.eos_token_id,
+            pad_token_id=pad_id,
+        )
+
+        # flatten outputs: B lists of G trajectories -> 1 list of B*G trajectories
+        # and decode for the reward function
+        flat_generations_str: list[str] = []
+        flat_generations_ids: list[Tensor] = []
+        for per_prompt_beams in raw_sequences_BsL:
+            for beam_tensor_L in per_prompt_beams:
+                flat_generations_ids.append(beam_tensor_L.cpu())
+                flat_generations_str.append(tokenizer.decode(beam_tensor_L.tolist()))
+
+        # 2. --- REWARD PHASE ---
+        rewards_NG = reward_fn(flat_generations_str)  # N*G is total trajectories
+        if grpo_config.reward_clipping:
+            rewards_NG = torch.clamp(rewards_NG, min=-grpo_config.reward_clipping, max=grpo_config.reward_clipping)
+
+        # 3. --- LOSS & UPDATE PHASE ---
+        with accelerator.accumulate(policy_model):
+            # collate the B*G trajectories into a single padded batch for the loss models
+            padded_trajectories_NL = torch.nn.utils.rnn.pad_sequence(
+                flat_generations_ids, batch_first=True, padding_value=pad_id
+            ).to(accelerator.device)
+
+            # forward pass through both models to get log probabilities
+            policy_logits, _, _ = policy_model(padded_trajectories_NL[:, :-1])
+            with torch.no_grad():
+                ref_logits, _, _ = reference_model(padded_trajectories_NL[:, :-1])
+
+            policy_log_probs = F.log_softmax(policy_logits, dim=-1)
+            ref_log_probs = F.log_softmax(ref_logits, dim=-1)
+
+            # gather the log probs for the actual tokens in our sequences
+            labels = padded_trajectories_NL[:, 1:]
+            policy_log_probs = torch.gather(policy_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
+            ref_log_probs = torch.gather(ref_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
+
+            # create mask to only compute loss on generated tokens
+            prompt_lengths = torch.tensor([len(p) for p in prompts_batch], device=accelerator.device)
+            prompt_lengths_broadcast = prompt_lengths.repeat_interleave(grpo_config.group_size)
+            seq_len = padded_trajectories_NL.shape[1] - 1
+            action_mask = torch.arange(seq_len, device=accelerator.device)[None, :] >= prompt_lengths_broadcast[:, None]
+            action_mask &= labels != pad_id
+
+            # calculate advantages
+            rewards_reshaped_BG = rewards_NG.view(-1, grpo_config.group_size)
+            advantages_BG = rewards_reshaped_BG - rewards_reshaped_BG.mean(dim=-1, keepdim=True)
+            advantages_flat_NG = advantages_BG.flatten()
+
+            # calculate loss
+            loss, stats = calculate_grpo_loss(
+                log_probs_policy=policy_log_probs,
+                log_probs_reference=ref_log_probs,
+                advantages=advantages_flat_NG,
+                action_mask=action_mask,
+                ppo_clip_eps=grpo_config.ppo_clip_eps,
+                kl_coeff=grpo_config.kl_coeff,
+            )
+            accelerator.backward(loss)
+
+        if accelerator.sync_gradients:
+            if config.optimizer.grad_clip > 0:
+                accelerator.clip_grad_norm_(policy_model.parameters(), config.optimizer.grad_clip)
+
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
+            training_state.global_step += 1
+            progress_bar.update(1)
+
+            if training_state.global_step % grpo_config.log_every_n_steps == 0:
+                # gather stats from all processes for logging
+                stats["reward/mean"] = torch.mean(accelerator.gather(rewards_NG))
+                stats["reward/std"] = torch.std(accelerator.gather(rewards_NG))
+                # log everything
+                log_payload = {k: v.item() for k, v in stats.items()}
+                log_payload["step"] = training_state.global_step
+                log_payload["lr"] = scheduler.get_last_lr()[0]
+                accelerator.log(log_payload, step=training_state.global_step)
+                if accelerator.is_main_process:
+                    logger.log(log_payload)
+                progress_bar.set_postfix(
+                    {
+                        "reward": log_payload["reward/mean"],
+                        "kl": log_payload["kl/mean_kl_per_token"],
+                    }
+                )
+
+            if training_state.global_step % grpo_config.save_every_n_steps == 0:
+                accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
+                accelerator.save_state()
+
+    accelerator.print("max_steps reached. grpo training complete.")

@@ -1,0 +1,78 @@
+import torch
+
+type Tensor = torch.Tensor
+
+
+def calculate_grpo_loss(
+    *,
+    log_probs_policy: Tensor,
+    log_probs_reference: Tensor,
+    advantages: Tensor,
+    action_mask: Tensor,
+    ppo_clip_eps: float,
+    kl_coeff: float,
+) -> tuple[Tensor, dict[str, Tensor]]:
+    """
+    calculates the full grpo loss, including the clipped surrogate objective
+    and the kl divergence penalty.
+
+    args:
+        log_probs_policy: log probabilities from the policy model. shape (N, L)
+        log_probs_reference: log probabilities from the reference model. shape (N, L)
+        advantages: per-trajectory advantages. shape (N,)
+        action_mask: mask for generated (non-prompt, non-pad) tokens. shape (N, L)
+        ppo_clip_eps: the epsilon for ppo clipping.
+        kl_coeff: the beta coefficient for the kl penalty.
+
+    returns:
+        a tuple of (total_loss, stats_dict)
+    """
+    # ensure everything is on the same device and float32 for stable calculation
+    device = log_probs_policy.device
+    advantages = advantages.to(device=device, dtype=torch.float32)
+    log_probs_policy = log_probs_policy.to(device=device, dtype=torch.float32)
+    log_probs_reference = log_probs_reference.to(device=device, dtype=torch.float32)
+    action_mask = action_mask.to(device=device)
+
+    # 1. calculate ppo ratio (π_policy / π_reference) for the surrogate objective
+    log_ratio_ppo = log_probs_policy - log_probs_reference
+    ratio_ppo = torch.exp(log_ratio_ppo)
+
+    # 2. calculate the clipped surrogate objective (the ppo part)
+    # advantage is per-trajectory, so we broadcast it to every token in the trajectory
+    advantages_broadcast = advantages.unsqueeze(-1)
+    unclipped_objective = ratio_ppo * advantages_broadcast
+
+    clipped_ratio = torch.clamp(ratio_ppo, 1.0 - ppo_clip_eps, 1.0 + ppo_clip_eps)
+    clipped_objective = clipped_ratio * advantages_broadcast
+    surrogate_objective = torch.min(unclipped_objective, clipped_objective)
+
+    # 3. --- EXACT DEEPSEEKMATH KL ESTIMATOR ---
+    # calculate kl divergence using the unbiased estimator from Schulman (2020), as cited in DeepSeekMath (Eq 4).
+    # the estimator is for KL(ref || policy), which uses the ratio π_ref / π_policy.
+    log_ratio_kl = log_probs_reference - log_probs_policy
+    ratio_kl = torch.exp(log_ratio_kl)
+    # the estimator formula is: (ratio - 1) - log(ratio)
+    kl_div_per_token = (ratio_kl - 1) - log_ratio_kl
+
+    # 4. combine objective and kl penalty
+    objective_with_kl = surrogate_objective - kl_coeff * kl_div_per_token
+
+    # 5. apply the action mask and compute the mean loss
+    # we only want to reinforce the tokens the model actually generated
+    masked_objective = objective_with_kl[action_mask]
+    total_loss = -masked_objective.mean()  # negate because we want to maximize the objective
+
+    # 6. collect statistics for logging
+    with torch.no_grad():
+        stats = {
+            "loss/total": total_loss,
+            "loss/ppo_objective": -surrogate_objective[action_mask].mean(),
+            "loss/kl_penalty": (kl_coeff * kl_div_per_token[action_mask]).mean(),
+            "kl/mean_kl_per_token": kl_div_per_token[action_mask].mean(),
+            "policy/ratio": ratio_ppo[action_mask].mean(),
+            "advantage/mean": advantages.mean(),
+            "advantage/std": advantages.std(),
+        }
+
+    return total_loss, stats

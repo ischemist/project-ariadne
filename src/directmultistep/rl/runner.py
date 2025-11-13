@@ -1,0 +1,122 @@
+import gzip
+from collections.abc import Iterator
+
+import torch
+from accelerate import Accelerator
+from torch.optim import AdamW
+from torch.optim.lr_scheduler import LambdaLR
+from torch.utils.data import DataLoader, IterableDataset
+
+from directmultistep.data.io import load_stock, load_vocab_config
+from directmultistep.data.tokenizer import SExpressionTokenizer
+from directmultistep.generation.generator import Generator
+from directmultistep.model import create_model
+from directmultistep.rl.engine import train_grpo
+from directmultistep.rl.reward import StockCheckReward
+from directmultistep.training.config import TrainConfig
+from directmultistep.training.engine import TrainingStateTracker
+from directmultistep.training.logging import CSVLogger
+from directmultistep.training.utils import find_latest_checkpoint
+
+
+class PromptDataset(IterableDataset[torch.Tensor]):
+    """a simple dataset that streams prompts from a gzipped text file."""
+
+    def __init__(self, data_path: str, tokenizer: SExpressionTokenizer):
+        self.data_path = data_path
+        self.tokenizer = tokenizer
+
+    def __iter__(self) -> Iterator[torch.Tensor]:
+        with gzip.open(self.data_path, "rt", encoding="utf-8") as f:
+            for line in f:
+                prompt_str = line.strip()
+                if prompt_str:
+                    token_ids = self.tokenizer.encode(prompt_str, add_special_tokens=False)
+                    yield torch.tensor(token_ids, dtype=torch.long)
+
+
+def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
+    """sets up and launches the grpo training session from a config object."""
+    assert config.grpo is not None, "grpo config section must be present to launch grpo training"
+    grpo_config = config.grpo
+
+    # 1. setup accelerator and seed
+    accelerator = Accelerator()
+    torch.manual_seed(config.seed)
+    training_state = TrainingStateTracker()
+    accelerator.register_for_checkpointing(training_state)
+
+    # 2. setup logging and checkpointing dirs (use a subdirectory for rl)
+    rl_checkpoint_dir = config.checkpoint_dir.parent / "grpo_checkpoints"
+    rl_metrics_dir = config.metrics_dir.parent / "grpo_metrics"
+    if accelerator.is_main_process:
+        rl_checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        rl_metrics_dir.mkdir(parents=True, exist_ok=True)
+    logger = CSVLogger(log_dir=rl_metrics_dir)
+
+    # 3. load tokenizer and data
+    tokenizer = SExpressionTokenizer()
+    tokenizer.set_vocab(load_vocab_config(config.data.vocab_name))
+
+    prompt_dataset = PromptDataset(str(grpo_config.prompt_dataset_path), tokenizer)
+    # simple dataloader for prompts, no complex collation needed
+    prompt_loader = DataLoader(
+        prompt_dataset,
+        batch_size=config.data.batch_size,  # re-use batch size from sft config
+        num_workers=config.data.num_workers,
+    )
+
+    # 4. build models: one for the policy (trainable) and one for reference (frozen)
+    accelerator.print("loading models for grpo training...")
+    policy_model = create_model(config.model)
+    reference_model = create_model(config.model)
+
+    # load weights from the specified sft checkpoint
+    sft_weights_path = grpo_config.sft_checkpoint_path / "model.safetensors"
+    if not sft_weights_path.exists():
+        raise FileNotFoundError(f"sft checkpoint not found at {sft_weights_path}")
+    state_dict = torch.load(sft_weights_path, map_location="cpu")
+
+    policy_model.load_state_dict(state_dict)
+    reference_model.load_state_dict(state_dict)
+    accelerator.print(f"policy and reference models initialized from {grpo_config.sft_checkpoint_path.name}")
+
+    # IMPORTANT: freeze the reference model
+    reference_model.eval()
+    for param in reference_model.parameters():
+        param.requires_grad = False
+
+    # 5. build optimizer, scheduler, and reward function
+    optimizer = AdamW(policy_model.parameters(), lr=grpo_config.learning_rate)
+    scheduler = LambdaLR(optimizer, lr_lambda=lambda step: min(1.0, step / grpo_config.warmup_steps))
+    stock = load_stock(grpo_config.stock_path)
+    reward_fn = StockCheckReward(stock, grpo_config.reward_shaping, accelerator.device)
+    generator = Generator(policy_model)  # generator uses the policy model
+
+    # 6. prepare with accelerator
+    policy_model, reference_model, optimizer, scheduler, prompt_loader = accelerator.prepare(
+        policy_model, reference_model, optimizer, scheduler, prompt_loader
+    )
+
+    # 7. load checkpoint if available to resume a GRPO run
+    latest_checkpoint = find_latest_checkpoint(rl_checkpoint_dir)
+    if latest_checkpoint:
+        accelerator.print(f"resuming grpo training from checkpoint: {latest_checkpoint}")
+        accelerator.load_state(str(latest_checkpoint))
+        accelerator.print(f"resumed. global_step is now {training_state.global_step}")
+
+    # 8. launch training engine
+    train_grpo(
+        config=config,
+        accelerator=accelerator,
+        policy_model=policy_model,
+        reference_model=reference_model,
+        generator=generator,
+        optimizer=optimizer,
+        scheduler=scheduler,
+        prompt_loader=prompt_loader,
+        reward_fn=reward_fn,
+        tokenizer=tokenizer,
+        logger=logger,
+        training_state=training_state,
+    )
