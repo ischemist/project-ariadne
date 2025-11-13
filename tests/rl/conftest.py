@@ -184,3 +184,42 @@ def route_real_1step_partial_stock() -> str:
     Tests shaped reward with partial stock using real SMILES."""
     route = "(reaction (mol CCN) (children (leaf (mol CC)) (leaf (mol Cl))))"
     return f"<sos> (target CCN) {route} <eos>"
+
+
+# =============================================================================
+# GRPO Loss Test Fixtures
+# =============================================================================
+
+
+@pytest.fixture
+def grpo_basic_inputs() -> dict:
+    """Basic inputs for GRPO loss calculation with known properties.
+
+    Returns a dict with:
+    - log_probs_policy: shape (2, 4)
+    - log_probs_reference: shape (2, 4)
+    - advantages: shape (2,)
+    - action_mask: shape (2, 4)
+    - ppo_clip_eps: 0.2
+    - kl_coeff: 0.1
+    """
+    import torch
+
+    return {
+        "log_probs_policy": torch.tensor(
+            [
+                [-0.5, -0.3, -0.4, -0.6],
+                [-0.7, -0.2, -0.5, -0.3],
+            ]
+        ),
+        "log_probs_reference": torch.tensor(
+            [
+                [-0.5, -0.3, -0.4, -0.6],
+                [-0.7, -0.2, -0.5, -0.3],
+            ]
+        ),
+        "advantages": torch.tensor([1.0, -0.5]),
+        "action_mask": torch.ones(2, 4, dtype=torch.bool),
+        "ppo_clip_eps": 0.2,
+        "kl_coeff": 0.1,
+    }

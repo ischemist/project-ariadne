@@ -1,4 +1,4 @@
-run_name: "r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+run_name: "r2-grpo-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4"
 seed: 42
 total_tokens_to_train: 20_000_000_000
 log_every_n_tokens: 50_000
@@ -15,7 +15,7 @@ data:
     target-sm: "val-target-sm-deepest.sexpr"
     target-length-sm: "val-target-length-sm-deepest.sexpr"
   vocab_name: "v3_charwise_sexp_dms"
-  batch_size: 100
+  batch_size: 1
   val_batch_size: 32
   num_workers: 22
   bucket_boundaries:
@@ -34,9 +34,9 @@ model:
   capacity_factor: 1.25
 
 grpo:
-  sft_checkpoint_path: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/r2-grpo-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4/training/tokens_18400300614"
-  prompt_dataset_path: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes"
-  stock_path: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes"
+  sft_checkpoint_path: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/training/tokens_18400300614"
+  prompt_dataset_path: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/test_prompts/n1-50-target-length-sm-deepest.sexpr.gz"
+  stock_path: "/pscratch/sd/m/morgunov/project-ariadne/data/datasets/paroutes/n1-stock.txt"
 
   group_size: 50
   kl_coeff: 0.04

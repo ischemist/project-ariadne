@@ -44,8 +44,14 @@ def calculate_grpo_loss(
     unclipped_objective = ratio_ppo * advantages_broadcast
 
     clipped_ratio = torch.clamp(ratio_ppo, 1.0 - ppo_clip_eps, 1.0 + ppo_clip_eps)
-    clipped_objective = clipped_ratio * advantages_broadcast
-    surrogate_objective = torch.min(unclipped_objective, clipped_objective)
+    clipped_objective_term = clipped_ratio * advantages_broadcast
+
+    # the objective is a pessimistic (lower) bound on the policy improvement.
+    # torch.min correctly handles both positive and negative advantages:
+    # - if advantage > 0, it clips the objective from getting too high.
+    # - if advantage < 0, it selects the more negative value, allowing the full
+    #   penalty for a bad action to be applied.
+    surrogate_objective = torch.min(unclipped_objective, clipped_objective_term)
 
     # 3. --- EXACT DEEPSEEKMATH KL ESTIMATOR ---
     # calculate kl divergence using the unbiased estimator from Schulman (2020), as cited in DeepSeekMath (Eq 4).

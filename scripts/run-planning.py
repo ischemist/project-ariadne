@@ -23,11 +23,11 @@ def main() -> None:
     # --- configuration ---
     # path to the top-level directory of your training run.
     # this dir should contain the config.yaml and a checkpoints/ subdir.
-    # LOGBOOK_DIR = Path("data/logbooks/r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/")
-    # CHECKPOINT_TOKENS: str | int = "18400300614"
+    LOGBOOK_DIR = Path("data/logbooks/r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/")
+    CHECKPOINT_TOKENS: str | int = "18400300614"
 
-    LOGBOOK_DIR = Path("data/logbooks/r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4/")
-    CHECKPOINT_TOKENS: str | int = "3700270285"
+    # LOGBOOK_DIR = Path("data/logbooks/r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4/")
+    # CHECKPOINT_TOKENS: str | int = "4800395561"
 
     # LOGBOOK_DIR = Path("data/logbooks/r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=3e-4/")
     # CHECKPOINT_TOKENS: str | int = "1500368800"

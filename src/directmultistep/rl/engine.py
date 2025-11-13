@@ -139,7 +139,9 @@ def train_grpo(
 
             # calculate advantages
             rewards_reshaped_BG = rewards_NG.view(-1, grpo_config.group_size)
-            advantages_BG = rewards_reshaped_BG - rewards_reshaped_BG.mean(dim=-1, keepdim=True)
+            mean_rewards_B1 = rewards_reshaped_BG.mean(dim=-1, keepdim=True)
+            std_rewards_B1 = rewards_reshaped_BG.std(dim=-1, keepdim=True)
+            advantages_BG = (rewards_reshaped_BG - mean_rewards_B1) / (std_rewards_B1 + 1e-8)
             advantages_flat_NG = advantages_BG.flatten()
 
             # calculate loss
