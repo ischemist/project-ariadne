@@ -34,7 +34,7 @@ model:
   capacity_factor: 1.25
 
 grpo:
-  sft_checkpoint_path: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/training/tokens_18400300614"
+  sft_checkpoint_path: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/training/checkpoints/tokens_18400300614"
   prompt_dataset_path: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/test_prompts/n1-50-target-length-sm-deepest.sexpr.gz"
   stock_path: "/pscratch/sd/m/morgunov/project-ariadne/data/datasets/paroutes/n1-stock.txt"
 

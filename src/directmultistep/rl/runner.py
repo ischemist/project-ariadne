@@ -3,6 +3,7 @@ from collections.abc import Iterator
 
 import torch
 from accelerate import Accelerator
+from safetensors.torch import load_file as load_safetensors
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader, IterableDataset
@@ -76,7 +77,7 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     sft_weights_path = grpo_config.sft_checkpoint_path / "model.safetensors"
     if not sft_weights_path.exists():
         raise FileNotFoundError(f"sft checkpoint not found at {sft_weights_path}")
-    state_dict = torch.load(sft_weights_path, map_location="cpu")
+    state_dict = load_safetensors(sft_weights_path, device="cpu")
 
     policy_model.load_state_dict(state_dict)
     reference_model.load_state_dict(state_dict)

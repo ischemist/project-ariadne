@@ -2,7 +2,7 @@
 launches a reinforcement learning (grpo) training session.
 
 usage:
-    accelerate launch scripts/training/run-grpo.py --run-folder your-run-name
+    CUDA_VISIBLE_DEVICES=1 accelerate launch scripts/training/run-grpo.py --run-folder r2-grpo-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4
 """
 
 import argparse
@@ -13,8 +13,7 @@ import yaml
 from directmultistep.rl.runner import launch_grpo_training
 from directmultistep.training.config import TrainConfig
 
-# assumes this script lives in `scripts/`, so base dir is two levels up
-base_dir = Path(__file__).resolve().parents[1]
+base_dir = Path(__file__).resolve().parents[2]
 
 
 def main() -> None:
