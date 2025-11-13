@@ -9,6 +9,7 @@ from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.generation.generator import Generator
 from directmultistep.rl.loss import calculate_grpo_loss
@@ -37,7 +38,7 @@ def train_grpo(
     generator: Generator,
     optimizer: Optimizer,
     scheduler: LambdaLR,
-    prompt_loader: DataLoader[list[Tensor]],
+    prompt_loader: DataLoader[list[SynthesisSpec]],
     reward_fn: StockCheckReward,
     tokenizer: SExpressionTokenizer,
     logger: CSVLogger,
@@ -64,10 +65,11 @@ def train_grpo(
 
     while training_state.global_step < grpo_config.total_steps:
         try:
-            prompts_batch = next(prompt_iterator)
+            # this is now a list of SynthesisSpec objects
+            prompt_specs: list[SynthesisSpec] = next(prompt_iterator)
         except StopIteration:
             prompt_iterator = iter(prompt_loader)
-            prompts_batch = next(prompt_iterator)
+            prompt_specs = next(prompt_iterator)
 
         # 1. --- SAMPLING PHASE ---
         # generate trajectories from the current policy
@@ -76,14 +78,18 @@ def train_grpo(
         generator.model = unwrapped_policy
 
         # `prompts_batch` is a list of tensors from our simple prompt dataset
+        prompt_tensors = [
+            torch.tensor(tokenizer.encode(spec.to_generation_prompt(), add_special_tokens=False))
+            for spec in prompt_specs
+        ]
         prompt_ids_BL = torch.nn.utils.rnn.pad_sequence(
-            [t.flip(0) for t in prompts_batch],
+            [t.flip(0) for t in prompt_tensors],
             batch_first=True,
             padding_value=pad_id,
         ).flip(1)
 
         raw_sequences_BsL, _ = generator.generate(
-            input_ids_BL=prompt_ids_BL,
+            input_ids_BL=prompt_ids_BL.to(accelerator.device),
             beam_size=grpo_config.group_size,  # use beam search to sample G trajectories
             max_new_tokens=1024,  # or get from config
             eos_token_id=tokenizer.eos_token_id,
@@ -125,7 +131,7 @@ def train_grpo(
             ref_log_probs = torch.gather(ref_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
 
             # create mask to only compute loss on generated tokens
-            prompt_lengths = torch.tensor([len(p) for p in prompts_batch], device=accelerator.device)
+            prompt_lengths = torch.tensor([len(p) for p in prompt_tensors], device=accelerator.device)
             prompt_lengths_broadcast = prompt_lengths.repeat_interleave(grpo_config.group_size)
             seq_len = padded_trajectories_NL.shape[1] - 1
             action_mask = torch.arange(seq_len, device=accelerator.device)[None, :] >= prompt_lengths_broadcast[:, None]

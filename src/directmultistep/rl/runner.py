@@ -8,6 +8,7 @@ from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader, IterableDataset
 
 from directmultistep.data.io import load_stock, load_vocab_config
+from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_spec
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.generation.generator import Generator
 from directmultistep.model import create_model
@@ -19,20 +20,19 @@ from directmultistep.training.logging import CSVLogger
 from directmultistep.training.utils import find_latest_checkpoint
 
 
-class PromptDataset(IterableDataset[torch.Tensor]):
+class PromptDataset(IterableDataset[SynthesisSpec]):
     """a simple dataset that streams prompts from a gzipped text file."""
 
-    def __init__(self, data_path: str, tokenizer: SExpressionTokenizer):
+    def __init__(self, data_path: str):
         self.data_path = data_path
-        self.tokenizer = tokenizer
 
-    def __iter__(self) -> Iterator[torch.Tensor]:
+    def __iter__(self) -> Iterator[SynthesisSpec]:  # <--- CHANGE YIELD TYPE
         with gzip.open(self.data_path, "rt", encoding="utf-8") as f:
             for line in f:
-                prompt_str = line.strip()
-                if prompt_str:
-                    token_ids = self.tokenizer.encode(prompt_str, add_special_tokens=False)
-                    yield torch.tensor(token_ids, dtype=torch.long)
+                spec_str = line.strip()
+                if spec_str:
+                    # use the new parser to yield a structured object
+                    yield parse_synthesis_spec(spec_str)
 
 
 def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
@@ -58,12 +58,13 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     tokenizer = SExpressionTokenizer()
     tokenizer.set_vocab(load_vocab_config(config.data.vocab_name))
 
-    prompt_dataset = PromptDataset(str(grpo_config.prompt_dataset_path), tokenizer)
+    prompt_dataset = PromptDataset(str(grpo_config.prompt_dataset_path))
     # simple dataloader for prompts, no complex collation needed
     prompt_loader = DataLoader(
         prompt_dataset,
         batch_size=config.data.batch_size,  # re-use batch size from sft config
         num_workers=config.data.num_workers,
+        collate_fn=lambda batch: batch,
     )
 
     # 4. build models: one for the policy (trainable) and one for reference (frozen)
