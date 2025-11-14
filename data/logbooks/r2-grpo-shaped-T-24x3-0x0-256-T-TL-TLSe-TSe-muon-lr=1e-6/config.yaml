@@ -1,4 +1,4 @@
-run_name: "r2-grpo-binary-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
+run_name: "r2-grpo-shaped-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
 seed: 42
 total_tokens_to_train: 20_000_000_000
 log_every_n_tokens: 50_000
@@ -35,7 +35,7 @@ model:
 
 grpo:
   sft_checkpoint_path: "/pscratch/sd/m/morgunov/project-ariadne/data/logbooks/r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/training/checkpoints/tokens_18400300614"
-  prompt_dataset_path: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/test_prompts/n1/n1-target-length-sm-deepest.sexpr.gz"
+  prompt_dataset_path: "/pscratch/sd/m/morgunov/project-ariadne/data/processed/paroutes/test_prompts/n1/n1-target.sexpr.gz"
   stock_path: "/pscratch/sd/m/morgunov/project-ariadne/data/datasets/paroutes/n1-stock.txt"
 
   group_size: 50
@@ -43,7 +43,7 @@ grpo:
   kl_coeff: 0.1
   ppo_clip_eps: 0.2
   ratio_clipping: 100.0
-  reward_shaping: false
+  reward_shaping: True
   reward_clipping: 10
 
   learning_rate: 1e-6
