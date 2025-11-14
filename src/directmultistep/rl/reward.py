@@ -66,4 +66,8 @@ class StockCheckReward:
                 reward = self._calculate_binary_reward(route)
             rewards.append(reward)
 
-        return torch.tensor(rewards, device=self.device, dtype=torch.float32)
+        result = torch.tensor(rewards, device=self.device, dtype=torch.float32)
+        assert result.shape[0] == len(generations), (
+            f"Reward count mismatch: expected {len(generations)}, got {result.shape[0]}"
+        )
+        return result

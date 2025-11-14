@@ -33,6 +33,7 @@ def mock_grpo_config() -> GRPOConfig:
         prompt_dataset_path=Path("/fake/prompts.txt.gz"),
         stock_path=Path("/fake/stock.txt"),
         group_size=2,
+        max_new_tokens=50,
         kl_coeff=0.1,
         ppo_clip_eps=0.2,
         reward_shaping=False,

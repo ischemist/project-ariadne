@@ -1,5 +1,6 @@
 import gzip
 from collections.abc import Iterator
+from pathlib import Path
 
 import torch
 from accelerate import Accelerator
@@ -24,7 +25,7 @@ from directmultistep.training.utils import find_latest_checkpoint
 class PromptDataset(IterableDataset[SynthesisSpec]):
     """a simple dataset that streams prompts from a gzipped text file."""
 
-    def __init__(self, data_path: str):
+    def __init__(self, data_path: Path):
         self.data_path = data_path
 
     def __iter__(self) -> Iterator[SynthesisSpec]:
@@ -49,15 +50,15 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
 
     # 2. setup logging and checkpointing dirs (use a subdirectory for rl)
     if accelerator.is_main_process:
-        config.rl_checkpoint_dir.mkdir(parents=True, exist_ok=True)
-        config.rl_metrics_dir.mkdir(parents=True, exist_ok=True)
-    logger = CSVLogger(log_dir=config.rl_metrics_dir)
+        config.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        config.metrics_dir.mkdir(parents=True, exist_ok=True)
+    logger = CSVLogger(log_dir=config.metrics_dir)
 
     # 3. load tokenizer and data
     tokenizer = SExpressionTokenizer()
     tokenizer.set_vocab(load_vocab_config(config.data.vocab_name))
 
-    prompt_dataset = PromptDataset(str(grpo_config.prompt_dataset_path))
+    prompt_dataset = PromptDataset(grpo_config.prompt_dataset_path)
     # simple dataloader for prompts, no complex collation needed
     prompt_loader = DataLoader(
         prompt_dataset,
@@ -99,7 +100,7 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     )
 
     # 7. load checkpoint if available to resume a GRPO run
-    latest_checkpoint = find_latest_checkpoint(config.rl_checkpoint_dir)
+    latest_checkpoint = find_latest_checkpoint(config.checkpoint_dir)
     if latest_checkpoint:
         accelerator.print(f"resuming grpo training from checkpoint: {latest_checkpoint}")
         accelerator.load_state(str(latest_checkpoint))

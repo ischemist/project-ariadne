@@ -81,6 +81,7 @@ class GRPOConfig(BaseModel):
 
     # algorithm hyperparameters
     group_size: int = Field(..., gt=1, description="number of trajectories to sample per prompt (g).")
+    max_new_tokens: int = Field(..., gt=0, description="maximum number of tokens to generate per trajectory.")
     kl_coeff: float = Field(default=0.04, ge=0.0, description="coefficient for the kl penalty (β).")
     ppo_clip_eps: float = Field(default=0.2, ge=0.0, description="clipping epsilon for the ppo objective (ε).")
     ratio_clipping: float = Field(
@@ -124,14 +125,6 @@ class TrainConfig(BaseModel):
     @property
     def metrics_dir(self) -> Path:
         return self.data.logbook_dir / self.run_name / "training" / "metrics"
-
-    @property
-    def rl_checkpoint_dir(self) -> Path:
-        return self.data.logbook_dir / self.run_name / "training" / "grpo_checkpoints"
-
-    @property
-    def rl_metrics_dir(self) -> Path:
-        return self.data.logbook_dir / self.run_name / "training" / "grpo_metrics"
 
 
 if __name__ == "__main__":

@@ -91,7 +91,7 @@ def train_grpo(
         raw_sequences_BsL, _ = generator.generate(
             input_ids_BL=prompt_ids_BL.to(accelerator.device),
             beam_size=grpo_config.group_size,  # use beam search to sample G trajectories
-            max_new_tokens=1024,  # or get from config
+            max_new_tokens=grpo_config.max_new_tokens,
             eos_token_id=tokenizer.eos_token_id,
             pad_token_id=pad_id,
             use_tqdm=config.grpo.show_pbar,
@@ -108,7 +108,7 @@ def train_grpo(
 
         # 2. --- REWARD PHASE ---
         rewards_NG = reward_fn(flat_generations_str)  # N*G is total trajectories
-        if grpo_config.reward_clipping:
+        if grpo_config.reward_clipping is not None:
             rewards_NG = torch.clamp(rewards_NG, min=-grpo_config.reward_clipping, max=grpo_config.reward_clipping)
 
         # 3. --- LOSS & UPDATE PHASE ---
@@ -131,18 +131,26 @@ def train_grpo(
             policy_log_probs = torch.gather(policy_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
             ref_log_probs = torch.gather(ref_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
 
-            # create mask to only compute loss on generated tokens
+            # create mask to only compute loss on generated tokens (not prompt or padding)
+            # 1. get the length of each prompt (without special tokens)
             prompt_lengths = torch.tensor([len(p) for p in prompt_tensors], device=accelerator.device)
+            # 2. broadcast prompt lengths to match the flattened batch (B prompts -> B*G sequences)
             prompt_lengths_broadcast = prompt_lengths.repeat_interleave(grpo_config.group_size)
+            # 3. compute sequence length in the labels tensor (subtract 1 due to the shift for next-token prediction)
             seq_len = padded_trajectories_NL.shape[1] - 1
+            # 4. create mask: True for positions >= prompt_length (i.e., generated tokens)
             action_mask = torch.arange(seq_len, device=accelerator.device)[None, :] >= prompt_lengths_broadcast[:, None]
+            # 5. exclude padding tokens from the mask
             action_mask &= labels != pad_id
 
-            # calculate advantages
+            # calculate advantages: standardize within each group to reduce variance
             rewards_reshaped_BG = rewards_NG.view(-1, grpo_config.group_size)
             mean_rewards_B1 = rewards_reshaped_BG.mean(dim=-1, keepdim=True)
             std_rewards_B1 = rewards_reshaped_BG.std(dim=-1, keepdim=True)
-            advantages_BG = (rewards_reshaped_BG - mean_rewards_B1) / (std_rewards_B1 + 1e-8)
+            # use higher threshold for std to prevent extreme advantages when rewards are similar
+            advantages_BG = (rewards_reshaped_BG - mean_rewards_B1) / torch.clamp(std_rewards_B1, min=1e-4)
+            # clip advantages to prevent instability from extreme values
+            advantages_BG = torch.clamp(advantages_BG, min=-10.0, max=10.0)
             advantages_flat_NG = advantages_BG.flatten()
 
             # calculate loss
@@ -187,6 +195,6 @@ def train_grpo(
 
             if training_state.global_step % grpo_config.save_every_n_steps == 0:
                 accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
-                accelerator.save_state(str(config.rl_checkpoint_dir / f"step_{training_state.global_step}"))
+                accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
 
     accelerator.print("max_steps reached. grpo training complete.")

@@ -82,8 +82,6 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     sets up and launches the training session from a config object.
     this is the main entry point for the training package.
     """
-    if config.optimizer is None:
-        raise ValueError("Cannot launch pre-training without the 'optimizer' section in the config.")
     # 1. setup accelerator and seed
     accelerator = Accelerator(gradient_accumulation_steps=config.gradient_accumulation_steps)
     torch.manual_seed(config.seed)

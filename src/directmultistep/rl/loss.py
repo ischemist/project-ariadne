@@ -58,13 +58,14 @@ def calculate_grpo_loss(
     #   penalty for a bad action to be applied.
     surrogate_objective = torch.min(unclipped_objective, clipped_objective_term)
 
-    # 3. --- EXACT DEEPSEEKMATH KL ESTIMATOR ---
-    # calculate kl divergence using the unbiased estimator from Schulman (2020), as cited in DeepSeekMath (Eq 4).
-    # the estimator is for KL(ref || policy), which uses the ratio π_ref / π_policy.
-    log_ratio_kl = log_probs_reference - log_probs_policy
+    # 3. --- KL DIVERGENCE PENALTY ---
+    # calculate kl divergence using the unbiased estimator from Schulman (2020).
+    # we compute KL(π_policy || π_reference), which penalizes the policy when it deviates from the reference.
+    # this uses the ratio π_policy / π_reference.
+    log_ratio_kl = log_probs_policy - log_probs_reference
     log_ratio_kl = torch.clamp(log_ratio_kl, min=-math.log(ratio_clipping), max=math.log(ratio_clipping))
     ratio_kl = torch.exp(log_ratio_kl)
-    # the estimator formula is: (ratio - 1) - log(ratio)
+    # the estimator formula for KL(p||q) with ratio r = p/q is: (r - 1) - log(r)
     kl_div_per_token = (ratio_kl - 1) - log_ratio_kl
 
     # 4. combine objective and kl penalty
