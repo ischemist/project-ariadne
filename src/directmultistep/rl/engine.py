@@ -104,7 +104,7 @@ def train_grpo(
         for per_prompt_beams in raw_sequences_BsL:
             for beam_tensor_L in per_prompt_beams:
                 # detach and clone to break computation graph references
-                flat_generations_ids.append(beam_tensor_L.detach().cpu().clone())
+                flat_generations_ids.append(beam_tensor_L.detach().cpu())
                 flat_generations_str.append(tokenizer.decode(beam_tensor_L.tolist()))
 
         # clear generation outputs to free CUDA memory
@@ -192,7 +192,7 @@ def train_grpo(
             if training_state.global_step % grpo_config.log_every_n_steps == 0:
                 # gather stats from all processes for logging
                 # detach rewards to prevent keeping computation graph alive
-                gathered_rewards = accelerator.gather(rewards_NG.detach())
+                gathered_rewards = accelerator.gather(rewards_NG)
                 stats["reward/mean"] = gathered_rewards.mean()
                 stats["reward/std"] = gathered_rewards.std()
                 del gathered_rewards

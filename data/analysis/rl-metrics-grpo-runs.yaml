@@ -6,3 +6,7 @@ plots:
       - name: "r2-grpo-shaped-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
       - name: "r2-grpo-binary-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
       - name: "r2-grpo-shaped-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
+      - name: "r2-grpo-binary-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r2-grpo-shaped-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r2-grpo-binary-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r2-grpo-shaped-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
