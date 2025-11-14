@@ -103,8 +103,13 @@ def train_grpo(
         flat_generations_ids: list[Tensor] = []
         for per_prompt_beams in raw_sequences_BsL:
             for beam_tensor_L in per_prompt_beams:
-                flat_generations_ids.append(beam_tensor_L.cpu())
+                # detach and clone to break computation graph references
+                flat_generations_ids.append(beam_tensor_L.detach().cpu())
                 flat_generations_str.append(tokenizer.decode(beam_tensor_L.tolist()))
+
+        # clear generation outputs to free CUDA memory
+        del raw_sequences_BsL
+        torch.cuda.empty_cache()
 
         # 2. --- REWARD PHASE ---
         rewards_NG = reward_fn(flat_generations_str)  # N*G is total trajectories
@@ -123,6 +128,7 @@ def train_grpo(
             with torch.no_grad():
                 ref_logits, _, _ = reference_model(padded_trajectories_NL[:, :-1])
 
+            # compute log probs - policy needs gradients, reference doesn't
             policy_log_probs = F.log_softmax(policy_logits, dim=-1)
             ref_log_probs = F.log_softmax(ref_logits, dim=-1)
 
@@ -130,6 +136,9 @@ def train_grpo(
             labels = padded_trajectories_NL[:, 1:]
             policy_log_probs = torch.gather(policy_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
             ref_log_probs = torch.gather(ref_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
+
+            # free memory from large logits tensors immediately after gathering
+            del policy_logits, ref_logits
 
             # create mask to only compute loss on generated tokens (not prompt or padding)
             # 1. get the length of each prompt (without special tokens)
@@ -165,6 +174,11 @@ def train_grpo(
             )
             accelerator.backward(loss)
 
+            # explicitly free memory from intermediate tensors
+            del policy_log_probs, ref_log_probs, action_mask, labels
+            del padded_trajectories_NL, advantages_flat_NG, advantages_BG
+            del rewards_reshaped_BG, mean_rewards_B1, std_rewards_B1
+
         if accelerator.sync_gradients:
             if config.optimizer.grad_clip > 0:
                 accelerator.clip_grad_norm_(policy_model.parameters(), config.optimizer.grad_clip)
@@ -177,8 +191,12 @@ def train_grpo(
 
             if training_state.global_step % grpo_config.log_every_n_steps == 0:
                 # gather stats from all processes for logging
-                stats["reward/mean"] = torch.mean(accelerator.gather(rewards_NG))
-                stats["reward/std"] = torch.std(accelerator.gather(rewards_NG))
+                # detach rewards to prevent keeping computation graph alive
+                gathered_rewards = accelerator.gather(rewards_NG)
+                stats["reward/mean"] = gathered_rewards.mean()
+                stats["reward/std"] = gathered_rewards.std()
+                del gathered_rewards
+
                 # log everything
                 log_payload = {k: v.item() for k, v in stats.items()}
                 log_payload["step"] = training_state.global_step
@@ -196,5 +214,14 @@ def train_grpo(
             if training_state.global_step % grpo_config.save_every_n_steps == 0:
                 accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
                 accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
+
+            # periodic memory cleanup to prevent fragmentation
+            if training_state.global_step % 10 == 0:
+                torch.cuda.empty_cache()
+
+        # clear accumulated lists after each step to prevent memory buildup
+        flat_generations_ids.clear()
+        flat_generations_str.clear()
+        del rewards_NG, prompt_tensors, prompt_ids_BL
 
     accelerator.print("max_steps reached. grpo training complete.")

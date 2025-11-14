@@ -427,7 +427,7 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
     for i, run_config in enumerate(plot_config["runs"]):
         run_name = run_config["name"]
         display_name = run_config.get("display_name", run_name)
-        grpo_metrics_dir = logbook_dir / run_name / "training" / "grpo_metrics"
+        grpo_metrics_dir = logbook_dir / run_name / "training" / "metrics"
 
         try:
             run_data = _load_rl_run_data(grpo_metrics_dir)
