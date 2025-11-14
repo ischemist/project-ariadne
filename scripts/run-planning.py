@@ -24,9 +24,17 @@ def main() -> None:
     # path to the top-level directory of your training run.
     # this dir should contain the config.yaml and a checkpoints/ subdir.
     LOGBOOK_DIR = Path("data/logbooks/r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/")
-
-    # which checkpoint to use. "latest" finds the highest step number automatically.
     CHECKPOINT_TOKENS: str | int = "18400300614"
+
+    # LOGBOOK_DIR = Path("data/logbooks/r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4/")
+    # CHECKPOINT_TOKENS: str | int = "4800395561"
+
+    # LOGBOOK_DIR = Path("data/logbooks/r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=3e-4/")
+    # CHECKPOINT_TOKENS: str | int = "1500368800"
+
+    # LOGBOOK_DIR = Path("data/logbooks/r2-causal-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4/")
+    # CHECKPOINT_TOKENS: str | int = "500217974"
+    # which checkpoint to use. "latest" finds the highest step number automatically.
 
     # beam search parameters.
     BEAM_SIZE = 10
@@ -39,9 +47,10 @@ def main() -> None:
         # route_length=5,  # 1,
         # required_sms=["CC(=O)OC(C)=O"],
         # target="CC(=O)OC",
-        target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
-        route_length=3,
+        # target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
+        # route_length=3,
         # required_sms=["CCOC(=O)c1ccc(N)cc1"],
+        target="O=S(=O)(NCc1ccnc2ccccc12)c1ccc(Cc2ccccc2)cc1"
     )
     # --- end configuration ---
 
@@ -70,6 +79,7 @@ def main() -> None:
 
     # 3. initialize planner
     print("initializing synthesis planner...")
+    print(f"{model_config.use_prefix_lm=}")
     planner = SynthesisPlanner(checkpoint_path=checkpoint_path, model_config=model_config, device="cpu")
     print("planner ready.")
 
@@ -88,6 +98,7 @@ def main() -> None:
         max_new_tokens=MAX_NEW_TOKENS,
         length_penalty=LENGTH_PENALTY,
         show_pbar=True,
+        cot_step="route_length",
     )
 
     # 5. display results
@@ -98,7 +109,7 @@ def main() -> None:
         for i, route in enumerate(predicted_routes):
             # assuming RouteNode has a to_sexpr() method
             print(f"\n--- rank {i + 1} ---")
-            print(route.to_s_expr())
+            # print(route.to_s_expr())
             print(route.to_dict())
 
     print("\n... done.")

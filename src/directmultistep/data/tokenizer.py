@@ -18,6 +18,24 @@ class Tokenizer(ABC):
     eos_token: str
     pad_token: str
 
+    @property
+    def sos_token_id(self) -> int:
+        if self.vocab is None:
+            raise TokenizationError("vocabulary not set. call set_vocab() before encoding.")
+        return self.vocab[self.sos_token]
+
+    @property
+    def eos_token_id(self) -> int:
+        if self.vocab is None:
+            raise TokenizationError("vocabulary not set. call set_vocab() before encoding.")
+        return self.vocab[self.eos_token]
+
+    @property
+    def pad_token_id(self) -> int:
+        if self.vocab is None:
+            raise TokenizationError("vocabulary not set. call set_vocab() before encoding.")
+        return self.vocab[self.pad_token]
+
     def __init__(self) -> None:
         self.vocab: dict[str, int] | None = None
         self.inv_vocab: dict[int, str] | None = None
