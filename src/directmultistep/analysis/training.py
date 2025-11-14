@@ -400,7 +400,7 @@ def _load_rl_run_data(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
                             data[key].append(float(value))
                             # store step for each metric (for alignment)
                             if f"{key}_steps" not in data or len(data[f"{key}_steps"]) < len(data[key]):
-                                data[f"{key}_steps"] = data.get(f"{key}_steps", []) + [step]
+                                data[f"{key}_steps"].append(step)
                     # also store step as a metric itself
                     data["step"].append(step)
                 except (ValueError, KeyError, TypeError):
