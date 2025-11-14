@@ -2,7 +2,7 @@
 launches a reinforcement learning (grpo) training session.
 
 usage:
-    CUDA_VISIBLE_DEVICES=1 accelerate launch scripts/training/run-grpo.py --run-folder r2-grpo-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4
+    DMS=ERROR CUDA_VISIBLE_DEVICES=1 python scripts/training/run-grpo.py --run-folder r2-grpo-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4
 """
 
 import argparse
