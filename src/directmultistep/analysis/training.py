@@ -1,6 +1,5 @@
 import csv
 import math
-from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +8,8 @@ import plotly.graph_objects as go
 from ischemist.style.colors import blue_4, qualitative_dark, qualitative_light
 from ischemist.style.plotly import Styler
 from plotly.subplots import make_subplots
+
+from directmultistep.analysis.utils import compute_ema, compute_sma, load_rl_metrics, load_training_metrics
 
 
 def plot_lr_finder(csv_path: Path) -> go.Figure:
@@ -57,59 +58,6 @@ def plot_lr_finder(csv_path: Path) -> go.Figure:
     Styler(dark_mode=True).apply_style(fig)
 
     return fig
-
-
-def _load_run_data(metrics_dir: Path) -> dict[str, list[Any]]:
-    """loads all csv data for a run into a dictionary."""
-    log_files = sorted(list(metrics_dir.glob("iter_*.csv")))
-    if not log_files:
-        raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {metrics_dir}")
-
-    data: dict[str, list[Any]] = defaultdict(list)
-    # create dedicated x-axis and metadata for each potential y-axis
-    routes_map: dict[str, list[int]] = defaultdict(list)
-    steps_map: dict[str, list[int]] = defaultdict(list)
-    tokens_map: dict[str, list[int]] = defaultdict(list)
-    flops_map: dict[str, list[int]] = defaultdict(list)
-
-    for log_file in log_files:
-        with open(log_file, newline="") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                try:
-                    routes = int(row["routes_processed"])
-                    step = int(row["step"])
-                    tokens = int(row["tokens_processed"])
-                    flops = int(row["flops"])
-                    for key, value in row.items():
-                        if value:
-                            if key == "lr":
-                                data["lr"].append(float(value))
-                                routes_map["lr"].append(routes)
-                                steps_map["lr"].append(step)
-                                tokens_map["lr"].append(tokens)
-                                flops_map["lr"].append(flops)
-                            elif "loss" in key:
-                                data[key].append(float(value))
-                                routes_map[key].append(routes)
-                                steps_map[key].append(step)
-                                tokens_map[key].append(tokens)
-                                flops_map[key].append(flops)
-
-                except (ValueError, KeyError, TypeError):
-                    continue
-
-    # merge the metadata maps back into the main data dict
-    for key, val_list in routes_map.items():
-        data[f"{key}_routes"] = val_list
-    for key, val_list in steps_map.items():
-        data[f"{key}_steps"] = val_list
-    for key, val_list in tokens_map.items():
-        data[f"{key}_tokens"] = val_list
-    for key, val_list in flops_map.items():
-        data[f"{key}_flops"] = val_list
-
-    return data
 
 
 # --- constants for styling and configuration ---
@@ -256,7 +204,7 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
         display_name = run_config.get("display_name", run_name)
         metrics_dir = logbook_dir / run_name / "training" / "metrics"
         try:
-            run_data = _load_run_data(metrics_dir)
+            run_data = load_training_metrics(metrics_dir)
         except FileNotFoundError as e:
             print(f"  (warning) could not load data for run '{run_name}': {e}")
             continue
@@ -381,34 +329,6 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
     return fig
 
 
-def _load_rl_run_data(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
-    """loads all rl metrics csv data for a run into a dictionary."""
-    log_files = sorted(list(grpo_metrics_dir.glob("iter_*.csv")))
-    if not log_files:
-        raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {grpo_metrics_dir}")
-
-    data: dict[str, list[Any]] = defaultdict(list)
-
-    for log_file in log_files:
-        with open(log_file, newline="") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                try:
-                    step = int(row["step"])
-                    for key, value in row.items():
-                        if value and key != "step":
-                            data[key].append(float(value))
-                            # store step for each metric (for alignment)
-                            if f"{key}_steps" not in data or len(data[f"{key}_steps"]) < len(data[key]):
-                                data[f"{key}_steps"].append(step)
-                    # also store step as a metric itself
-                    data["step"].append(step)
-                except (ValueError, KeyError, TypeError):
-                    continue
-
-    return data
-
-
 HOVER_RL = (
     "<b>%{fullData.name}</b><br><b>Step</b>: %{customdata[0]:,}<br><b>Value</b>: %{customdata[1]:.4f}<extra></extra>"
 )
@@ -430,7 +350,7 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
         grpo_metrics_dir = logbook_dir / run_name / "training" / "metrics"
 
         try:
-            run_data = _load_rl_run_data(grpo_metrics_dir)
+            run_data = load_rl_metrics(grpo_metrics_dir)
         except FileNotFoundError as e:
             print(f"  (warning) could not load data for run '{run_name}': {e}")
             continue
@@ -467,27 +387,102 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
         # --- subplot 2: reward ---
         reward_metric = "reward/mean"
         if reward_metric in run_data:
-            custom_data = np.stack(
-                [
-                    run_data[f"{reward_metric}_steps"],
-                    run_data[reward_metric],
-                ],
-                axis=-1,
-            )
-            fig.add_trace(
-                go.Scatter(
-                    x=run_data[f"{reward_metric}_steps"],
-                    y=run_data[reward_metric],
-                    mode="lines",
-                    name=f"{display_name} - Reward",
-                    line=dict(color=color.hex_code, width=2),
-                    customdata=custom_data,
-                    hovertemplate=HOVER_RL,
-                    legendgroup=f"run_{i}_reward",
-                ),
-                row=2,
-                col=1,
-            )
+            # get smoothing config (default to no smoothing if not specified)
+            smoothing_config = plot_config.get("reward_smoothing", {})
+            smoothing_enabled = smoothing_config.get("enabled", False)
+
+            if smoothing_enabled:
+                # plot raw reward with lower opacity
+                custom_data_raw = np.stack(
+                    [
+                        run_data[f"{reward_metric}_steps"],
+                        run_data[reward_metric],
+                    ],
+                    axis=-1,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=run_data[f"{reward_metric}_steps"],
+                        y=run_data[reward_metric],
+                        mode="lines",
+                        name=f"{display_name} - Reward (raw)",
+                        line=dict(color=color.to_rgba_str(0.2), width=1),
+                        customdata=custom_data_raw,
+                        hovertemplate=HOVER_RL,
+                        legendgroup=f"run_{i}_reward",
+                        showlegend=True,
+                    ),
+                    row=2,
+                    col=1,
+                )
+
+                # plot smoothed reward(s)
+                smoothing_type = smoothing_config.get("type", "ema")
+                windows = smoothing_config.get("windows", [50])
+
+                for window_idx, window in enumerate(windows):
+                    # compute smoothed values
+                    if smoothing_type == "ema":
+                        smoothed_values = compute_ema(run_data[reward_metric], window)
+                        smooth_label = f"EMA-{window}"
+                    elif smoothing_type == "sma":
+                        smoothed_values = compute_sma(run_data[reward_metric], window)
+                        smooth_label = f"SMA-{window}"
+                    else:
+                        print(f"  (warning) unknown smoothing type '{smoothing_type}'. skipping.")
+                        continue
+
+                    custom_data_smooth = np.stack(
+                        [
+                            run_data[f"{reward_metric}_steps"],
+                            smoothed_values,
+                        ],
+                        axis=-1,
+                    )
+
+                    # use different line styles for multiple windows
+                    line_styles = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+                    line_style = line_styles[window_idx % len(line_styles)]
+                    line_width = 2.5 if window_idx == 0 else 2.0
+
+                    fig.add_trace(
+                        go.Scatter(
+                            x=run_data[f"{reward_metric}_steps"],
+                            y=smoothed_values,
+                            mode="lines",
+                            name=f"{display_name} - Reward ({smooth_label})",
+                            line=dict(color=color.hex_code, width=line_width, dash=line_style),
+                            customdata=custom_data_smooth,
+                            hovertemplate=HOVER_RL,
+                            legendgroup=f"run_{i}_reward",
+                            showlegend=True,
+                        ),
+                        row=2,
+                        col=1,
+                    )
+            else:
+                # plot raw reward without smoothing (original behavior)
+                custom_data = np.stack(
+                    [
+                        run_data[f"{reward_metric}_steps"],
+                        run_data[reward_metric],
+                    ],
+                    axis=-1,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=run_data[f"{reward_metric}_steps"],
+                        y=run_data[reward_metric],
+                        mode="lines",
+                        name=f"{display_name} - Reward",
+                        line=dict(color=color.hex_code, width=2),
+                        customdata=custom_data,
+                        hovertemplate=HOVER_RL,
+                        legendgroup=f"run_{i}_reward",
+                    ),
+                    row=2,
+                    col=1,
+                )
 
         # --- subplot 3: loss components (dual y-axis) ---
         ppo_metric = "loss/ppo_objective"
