@@ -441,7 +441,7 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
                     )
 
                     # use different line styles for multiple windows
-                    line_styles = ["solid", "dash", "dot"]
+                    line_styles = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
                     line_style = line_styles[window_idx % len(line_styles)]
                     line_width = 2.5 if window_idx == 0 else 2.0
 

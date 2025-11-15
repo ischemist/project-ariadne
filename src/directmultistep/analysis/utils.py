@@ -166,19 +166,12 @@ def load_training_metrics(metrics_dir: Path) -> dict[str, list[Any]]:
                     tokens = int(row["tokens_processed"])
                     flops = int(row["flops"])
                     for key, value in row.items():
-                        if value:
-                            if key == "lr":
-                                data["lr"].append(float(value))
-                                routes_map["lr"].append(routes)
-                                steps_map["lr"].append(step)
-                                tokens_map["lr"].append(tokens)
-                                flops_map["lr"].append(flops)
-                            elif "loss" in key:
-                                data[key].append(float(value))
-                                routes_map[key].append(routes)
-                                steps_map[key].append(step)
-                                tokens_map[key].append(tokens)
-                                flops_map[key].append(flops)
+                        if value and (key == "lr" or "loss" in key):
+                            data[key].append(float(value))
+                            routes_map[key].append(routes)
+                            steps_map[key].append(step)
+                            tokens_map[key].append(tokens)
+                            flops_map[key].append(flops)
 
                 except (ValueError, KeyError, TypeError):
                     continue
@@ -235,9 +228,7 @@ def load_rl_metrics(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
                     for key, value in row.items():
                         if value and key != "step":
                             data[key].append(float(value))
-                            # store step for each metric (for alignment)
-                            if f"{key}_steps" not in data or len(data[f"{key}_steps"]) < len(data[key]):
-                                data[f"{key}_steps"].append(step)
+                            data[f"{key}_steps"].append(step)
                     # also store step as a metric itself
                     data["step"].append(step)
                 except (ValueError, KeyError, TypeError):
