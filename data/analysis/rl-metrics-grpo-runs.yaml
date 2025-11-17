@@ -1,7 +1,15 @@
 plots:
   - output_filename: "rl-metrics-grpo.html"
     title: "GRPO Training Metrics"
+    kl_smoothing:
+      enabled: true
+      type: "ema" # "ema" or "sma"
+      windows: [250] # can specify multiple windows for comparison
     reward_smoothing:
+      enabled: true
+      type: "ema" # "ema" or "sma"
+      windows: [250] # can specify multiple windows for comparison
+    loss_smoothing:
       enabled: true
       type: "ema" # "ema" or "sma"
       windows: [250] # can specify multiple windows for comparison

@@ -362,27 +362,102 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
         # --- subplot 1: kl divergence ---
         kl_metric = "kl/mean_kl_per_token"
         if kl_metric in run_data:
-            custom_data = np.stack(
-                [
-                    run_data[f"{kl_metric}_steps"],
-                    run_data[kl_metric],
-                ],
-                axis=-1,
-            )
-            fig.add_trace(
-                go.Scatter(
-                    x=run_data[f"{kl_metric}_steps"],
-                    y=run_data[kl_metric],
-                    mode="lines",
-                    name=f"{display_name} - KL",
-                    line=dict(color=color.hex_code, width=2),
-                    customdata=custom_data,
-                    hovertemplate=HOVER_RL,
-                    legendgroup=f"run_{i}_kl",
-                ),
-                row=1,
-                col=1,
-            )
+            # get smoothing config (default to no smoothing if not specified)
+            kl_smoothing_config = plot_config.get("kl_smoothing", {})
+            kl_smoothing_enabled = kl_smoothing_config.get("enabled", False)
+
+            if kl_smoothing_enabled:
+                # plot raw KL with lower opacity
+                custom_data_raw = np.stack(
+                    [
+                        run_data[f"{kl_metric}_steps"],
+                        run_data[kl_metric],
+                    ],
+                    axis=-1,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=run_data[f"{kl_metric}_steps"],
+                        y=run_data[kl_metric],
+                        mode="lines",
+                        name=f"{display_name} - KL (raw)",
+                        line=dict(color=color.to_rgba_str(0.2), width=1),
+                        customdata=custom_data_raw,
+                        hovertemplate=HOVER_RL,
+                        legendgroup=f"run_{i}_kl",
+                        showlegend=True,
+                    ),
+                    row=1,
+                    col=1,
+                )
+
+                # plot smoothed KL
+                smoothing_type = kl_smoothing_config.get("type", "ema")
+                windows = kl_smoothing_config.get("windows", [50])
+
+                for window_idx, window in enumerate(windows):
+                    # compute smoothed values
+                    if smoothing_type == "ema":
+                        smoothed_values = compute_ema(run_data[kl_metric], window)
+                        smooth_label = f"EMA-{window}"
+                    elif smoothing_type == "sma":
+                        smoothed_values = compute_sma(run_data[kl_metric], window)
+                        smooth_label = f"SMA-{window}"
+                    else:
+                        print(f"  (warning) unknown smoothing type '{smoothing_type}'. skipping.")
+                        continue
+
+                    custom_data_smooth = np.stack(
+                        [
+                            run_data[f"{kl_metric}_steps"],
+                            smoothed_values,
+                        ],
+                        axis=-1,
+                    )
+
+                    # use different line styles for multiple windows
+                    line_styles = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+                    line_style = line_styles[window_idx % len(line_styles)]
+                    line_width = 2.5 if window_idx == 0 else 2.0
+
+                    fig.add_trace(
+                        go.Scatter(
+                            x=run_data[f"{kl_metric}_steps"],
+                            y=smoothed_values,
+                            mode="lines",
+                            name=f"{display_name} - KL ({smooth_label})",
+                            line=dict(color=color.hex_code, width=line_width, dash=line_style),
+                            customdata=custom_data_smooth,
+                            hovertemplate=HOVER_RL,
+                            legendgroup=f"run_{i}_kl",
+                            showlegend=True,
+                        ),
+                        row=1,
+                        col=1,
+                    )
+            else:
+                # plot raw KL without smoothing (original behavior)
+                custom_data = np.stack(
+                    [
+                        run_data[f"{kl_metric}_steps"],
+                        run_data[kl_metric],
+                    ],
+                    axis=-1,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=run_data[f"{kl_metric}_steps"],
+                        y=run_data[kl_metric],
+                        mode="lines",
+                        name=f"{display_name} - KL",
+                        line=dict(color=color.hex_code, width=2),
+                        customdata=custom_data,
+                        hovertemplate=HOVER_RL,
+                        legendgroup=f"run_{i}_kl",
+                    ),
+                    row=1,
+                    col=1,
+                )
 
         # --- subplot 2: reward ---
         reward_metric = "reward/mean"
@@ -491,54 +566,200 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
         # use different color shades for the two loss components
         color_dark = qualitative_dark[i % len(qualitative_dark)]
 
+        # get smoothing config for loss components
+        loss_smoothing_config = plot_config.get("loss_smoothing", {})
+        loss_smoothing_enabled = loss_smoothing_config.get("enabled", False)
+
         if ppo_metric in run_data:
-            custom_data = np.stack(
-                [
-                    run_data[f"{ppo_metric}_steps"],
-                    run_data[ppo_metric],
-                ],
-                axis=-1,
-            )
-            fig.add_trace(
-                go.Scatter(
-                    x=run_data[f"{ppo_metric}_steps"],
-                    y=run_data[ppo_metric],
-                    mode="lines",
-                    name=f"{display_name} - PPO",
-                    line=dict(color=color.hex_code, width=2, dash="solid"),
-                    customdata=custom_data,
-                    hovertemplate=HOVER_RL,
-                    legendgroup=f"run_{i}_ppo",
-                    yaxis="y5",
-                ),
-                row=3,
-                col=1,
-            )
+            if loss_smoothing_enabled:
+                # plot raw PPO with lower opacity
+                custom_data_raw = np.stack(
+                    [
+                        run_data[f"{ppo_metric}_steps"],
+                        run_data[ppo_metric],
+                    ],
+                    axis=-1,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=run_data[f"{ppo_metric}_steps"],
+                        y=run_data[ppo_metric],
+                        mode="lines",
+                        name=f"{display_name} - PPO (raw)",
+                        line=dict(color=color.to_rgba_str(0.2), width=1),
+                        customdata=custom_data_raw,
+                        hovertemplate=HOVER_RL,
+                        legendgroup=f"run_{i}_ppo",
+                        showlegend=True,
+                        yaxis="y5",
+                    ),
+                    row=3,
+                    col=1,
+                )
+
+                # plot smoothed PPO
+                smoothing_type = loss_smoothing_config.get("type", "ema")
+                windows = loss_smoothing_config.get("windows", [50])
+
+                for window_idx, window in enumerate(windows):
+                    if smoothing_type == "ema":
+                        smoothed_values = compute_ema(run_data[ppo_metric], window)
+                        smooth_label = f"EMA-{window}"
+                    elif smoothing_type == "sma":
+                        smoothed_values = compute_sma(run_data[ppo_metric], window)
+                        smooth_label = f"SMA-{window}"
+                    else:
+                        print(f"  (warning) unknown smoothing type '{smoothing_type}'. skipping.")
+                        continue
+
+                    custom_data_smooth = np.stack(
+                        [
+                            run_data[f"{ppo_metric}_steps"],
+                            smoothed_values,
+                        ],
+                        axis=-1,
+                    )
+
+                    line_styles = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+                    line_style = line_styles[window_idx % len(line_styles)]
+                    line_width = 2.5 if window_idx == 0 else 2.0
+
+                    fig.add_trace(
+                        go.Scatter(
+                            x=run_data[f"{ppo_metric}_steps"],
+                            y=smoothed_values,
+                            mode="lines",
+                            name=f"{display_name} - PPO ({smooth_label})",
+                            line=dict(color=color.hex_code, width=line_width, dash=line_style),
+                            customdata=custom_data_smooth,
+                            hovertemplate=HOVER_RL,
+                            legendgroup=f"run_{i}_ppo",
+                            showlegend=True,
+                            yaxis="y5",
+                        ),
+                        row=3,
+                        col=1,
+                    )
+            else:
+                custom_data = np.stack(
+                    [
+                        run_data[f"{ppo_metric}_steps"],
+                        run_data[ppo_metric],
+                    ],
+                    axis=-1,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=run_data[f"{ppo_metric}_steps"],
+                        y=run_data[ppo_metric],
+                        mode="lines",
+                        name=f"{display_name} - PPO",
+                        line=dict(color=color.hex_code, width=2, dash="solid"),
+                        customdata=custom_data,
+                        hovertemplate=HOVER_RL,
+                        legendgroup=f"run_{i}_ppo",
+                        yaxis="y5",
+                    ),
+                    row=3,
+                    col=1,
+                )
 
         if kl_penalty_metric in run_data:
-            custom_data = np.stack(
-                [
-                    run_data[f"{kl_penalty_metric}_steps"],
-                    run_data[kl_penalty_metric],
-                ],
-                axis=-1,
-            )
-            fig.add_trace(
-                go.Scatter(
-                    x=run_data[f"{kl_penalty_metric}_steps"],
-                    y=run_data[kl_penalty_metric],
-                    mode="lines",
-                    name=f"{display_name} - KL Penalty",
-                    line=dict(color=color_dark.hex_code, width=2, dash="dash"),
-                    customdata=custom_data,
-                    hovertemplate=HOVER_RL,
-                    legendgroup=f"run_{i}_kl_penalty",
-                    yaxis="y6",
-                ),
-                secondary_y=True,
-                row=3,
-                col=1,
-            )
+            if loss_smoothing_enabled:
+                # plot raw KL penalty with lower opacity
+                custom_data_raw = np.stack(
+                    [
+                        run_data[f"{kl_penalty_metric}_steps"],
+                        run_data[kl_penalty_metric],
+                    ],
+                    axis=-1,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=run_data[f"{kl_penalty_metric}_steps"],
+                        y=run_data[kl_penalty_metric],
+                        mode="lines",
+                        name=f"{display_name} - KL Penalty (raw)",
+                        line=dict(color=color_dark.to_rgba_str(0.2), width=1),
+                        customdata=custom_data_raw,
+                        hovertemplate=HOVER_RL,
+                        legendgroup=f"run_{i}_kl_penalty",
+                        showlegend=True,
+                        yaxis="y6",
+                    ),
+                    secondary_y=True,
+                    row=3,
+                    col=1,
+                )
+
+                # plot smoothed KL penalty
+                smoothing_type = loss_smoothing_config.get("type", "ema")
+                windows = loss_smoothing_config.get("windows", [50])
+
+                for window_idx, window in enumerate(windows):
+                    if smoothing_type == "ema":
+                        smoothed_values = compute_ema(run_data[kl_penalty_metric], window)
+                        smooth_label = f"EMA-{window}"
+                    elif smoothing_type == "sma":
+                        smoothed_values = compute_sma(run_data[kl_penalty_metric], window)
+                        smooth_label = f"SMA-{window}"
+                    else:
+                        print(f"  (warning) unknown smoothing type '{smoothing_type}'. skipping.")
+                        continue
+
+                    custom_data_smooth = np.stack(
+                        [
+                            run_data[f"{kl_penalty_metric}_steps"],
+                            smoothed_values,
+                        ],
+                        axis=-1,
+                    )
+
+                    line_styles = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+                    line_style = line_styles[window_idx % len(line_styles)]
+                    line_width = 2.5 if window_idx == 0 else 2.0
+
+                    fig.add_trace(
+                        go.Scatter(
+                            x=run_data[f"{kl_penalty_metric}_steps"],
+                            y=smoothed_values,
+                            mode="lines",
+                            name=f"{display_name} - KL Penalty ({smooth_label})",
+                            line=dict(color=color_dark.hex_code, width=line_width, dash=line_style),
+                            customdata=custom_data_smooth,
+                            hovertemplate=HOVER_RL,
+                            legendgroup=f"run_{i}_kl_penalty",
+                            showlegend=True,
+                            yaxis="y6",
+                        ),
+                        secondary_y=True,
+                        row=3,
+                        col=1,
+                    )
+            else:
+                custom_data = np.stack(
+                    [
+                        run_data[f"{kl_penalty_metric}_steps"],
+                        run_data[kl_penalty_metric],
+                    ],
+                    axis=-1,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=run_data[f"{kl_penalty_metric}_steps"],
+                        y=run_data[kl_penalty_metric],
+                        mode="lines",
+                        name=f"{display_name} - KL Penalty",
+                        line=dict(color=color_dark.hex_code, width=2, dash="dash"),
+                        customdata=custom_data,
+                        hovertemplate=HOVER_RL,
+                        legendgroup=f"run_{i}_kl_penalty",
+                        yaxis="y6",
+                    ),
+                    secondary_y=True,
+                    row=3,
+                    col=1,
+                )
 
         # --- subplot 4: learning rate ---
         lr_metric = "lr"
