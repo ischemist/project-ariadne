@@ -194,7 +194,8 @@ def load_rl_metrics(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
     load all rl metrics csv data for a run into a dictionary.
 
     reads all iter_*.csv files from the grpo metrics directory and parses
-    them into a structured dictionary. stores step information for each metric.
+    them into a structured dictionary. sorts by step, keeping last occurrence
+    of duplicates (handles checkpoint resumes).
 
     args:
         grpo_metrics_dir: path to directory containing iter_*.csv files
@@ -203,7 +204,7 @@ def load_rl_metrics(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
         dict mapping metric names to lists of values, with step metadata:
         - "{metric}": the metric values
         - "{metric}_steps": step numbers for this metric
-        - "step": list of all steps
+        - "step": list of all steps (sorted, unique)
 
     raises:
         FileNotFoundError: if no iter_*.csv files found in grpo_metrics_dir
@@ -223,17 +224,24 @@ def load_rl_metrics(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
         with open(log_file, newline="") as f:
             reader = csv.DictReader(f)
             for row in reader:
-                try:
-                    step = int(row["step"])
-                    for key, value in row.items():
-                        if value and key != "step":
-                            data[key].append(float(value))
-                            data[f"{key}_steps"].append(step)
-                    # also store step as a metric itself
-                    data["step"].append(step)
-                except (ValueError, KeyError, TypeError):
-                    continue
+                step = int(row["step"])
+                for key, value in row.items():
+                    if value and key != "step":
+                        data[key].append(float(value))
+                        data[f"{key}_steps"].append(step)
+                data["step"].append(step)
 
+    # sort by step, keeping last occurrence of duplicates
+    metric_names = {k for k in data if not k.endswith("_steps") and k != "step"}
+
+    for name in metric_names:
+        # dict naturally keeps last value for duplicate keys
+        step_to_val = dict(zip(data[f"{name}_steps"], data[name], strict=True))
+        sorted_items = sorted(step_to_val.items())
+        data[f"{name}_steps"] = [s for s, _ in sorted_items]
+        data[name] = [v for _, v in sorted_items]
+
+    data["step"] = sorted(set(data["step"]))
     return data
 
 
