@@ -43,7 +43,7 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     grpo_config = config.grpo
 
     # 1. setup accelerator and seed
-    accelerator = Accelerator()
+    accelerator = Accelerator(gradient_accumulation_steps=grpo_config.gradient_accumulation_steps)
     torch.manual_seed(config.seed)
     training_state = TrainingStateTracker()
     accelerator.register_for_checkpointing(training_state)
@@ -62,7 +62,7 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     # simple dataloader for prompts, no complex collation needed
     prompt_loader = DataLoader(
         prompt_dataset,
-        batch_size=config.data.batch_size,  # re-use batch size from sft config
+        batch_size=1,  # we're limited by memory to using 1 anyway
         num_workers=config.data.num_workers,
         collate_fn=lambda batch: batch,
     )
