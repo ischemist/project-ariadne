@@ -367,29 +367,32 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
             kl_smoothing_enabled = kl_smoothing_config.get("enabled", False)
 
             if kl_smoothing_enabled:
-                # plot raw KL with lower opacity
-                custom_data_raw = np.stack(
-                    [
-                        run_data[f"{kl_metric}_steps"],
-                        run_data[kl_metric],
-                    ],
-                    axis=-1,
-                )
-                fig.add_trace(
-                    go.Scatter(
-                        x=run_data[f"{kl_metric}_steps"],
-                        y=run_data[kl_metric],
-                        mode="lines",
-                        name=f"{display_name} - KL (raw)",
-                        line=dict(color=color.to_rgba_str(0.2), width=1),
-                        customdata=custom_data_raw,
-                        hovertemplate=HOVER_RL,
-                        legendgroup=f"run_{i}_kl",
-                        showlegend=True,
-                    ),
-                    row=1,
-                    col=1,
-                )
+                hide_raw = kl_smoothing_config.get("hide_raw", True)
+
+                # plot raw KL with lower opacity (only if not hiding)
+                if not hide_raw:
+                    custom_data_raw = np.stack(
+                        [
+                            run_data[f"{kl_metric}_steps"],
+                            run_data[kl_metric],
+                        ],
+                        axis=-1,
+                    )
+                    fig.add_trace(
+                        go.Scatter(
+                            x=run_data[f"{kl_metric}_steps"],
+                            y=run_data[kl_metric],
+                            mode="lines",
+                            name=f"{display_name} - KL (raw)",
+                            line=dict(color=color.to_rgba_str(0.2), width=1),
+                            customdata=custom_data_raw,
+                            hovertemplate=HOVER_RL,
+                            legendgroup=f"run_{i}_kl",
+                            showlegend=True,
+                        ),
+                        row=1,
+                        col=1,
+                    )
 
                 # plot smoothed KL
                 smoothing_type = kl_smoothing_config.get("type", "ema")
@@ -467,29 +470,32 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
             smoothing_enabled = smoothing_config.get("enabled", False)
 
             if smoothing_enabled:
-                # plot raw reward with lower opacity
-                custom_data_raw = np.stack(
-                    [
-                        run_data[f"{reward_metric}_steps"],
-                        run_data[reward_metric],
-                    ],
-                    axis=-1,
-                )
-                fig.add_trace(
-                    go.Scatter(
-                        x=run_data[f"{reward_metric}_steps"],
-                        y=run_data[reward_metric],
-                        mode="lines",
-                        name=f"{display_name} - Reward (raw)",
-                        line=dict(color=color.to_rgba_str(0.2), width=1),
-                        customdata=custom_data_raw,
-                        hovertemplate=HOVER_RL,
-                        legendgroup=f"run_{i}_reward",
-                        showlegend=True,
-                    ),
-                    row=2,
-                    col=1,
-                )
+                hide_raw = smoothing_config.get("hide_raw", True)
+
+                # plot raw reward with lower opacity (only if not hiding)
+                if not hide_raw:
+                    custom_data_raw = np.stack(
+                        [
+                            run_data[f"{reward_metric}_steps"],
+                            run_data[reward_metric],
+                        ],
+                        axis=-1,
+                    )
+                    fig.add_trace(
+                        go.Scatter(
+                            x=run_data[f"{reward_metric}_steps"],
+                            y=run_data[reward_metric],
+                            mode="lines",
+                            name=f"{display_name} - Reward (raw)",
+                            line=dict(color=color.to_rgba_str(0.2), width=1),
+                            customdata=custom_data_raw,
+                            hovertemplate=HOVER_RL,
+                            legendgroup=f"run_{i}_reward",
+                            showlegend=True,
+                        ),
+                        row=2,
+                        col=1,
+                    )
 
                 # plot smoothed reward(s)
                 smoothing_type = smoothing_config.get("type", "ema")
@@ -572,30 +578,33 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
 
         if ppo_metric in run_data:
             if loss_smoothing_enabled:
-                # plot raw PPO with lower opacity
-                custom_data_raw = np.stack(
-                    [
-                        run_data[f"{ppo_metric}_steps"],
-                        run_data[ppo_metric],
-                    ],
-                    axis=-1,
-                )
-                fig.add_trace(
-                    go.Scatter(
-                        x=run_data[f"{ppo_metric}_steps"],
-                        y=run_data[ppo_metric],
-                        mode="lines",
-                        name=f"{display_name} - PPO (raw)",
-                        line=dict(color=color.to_rgba_str(0.2), width=1),
-                        customdata=custom_data_raw,
-                        hovertemplate=HOVER_RL,
-                        legendgroup=f"run_{i}_ppo",
-                        showlegend=True,
-                        yaxis="y5",
-                    ),
-                    row=3,
-                    col=1,
-                )
+                hide_raw = loss_smoothing_config.get("hide_raw", True)
+
+                # plot raw PPO with lower opacity (only if not hiding)
+                if not hide_raw:
+                    custom_data_raw = np.stack(
+                        [
+                            run_data[f"{ppo_metric}_steps"],
+                            run_data[ppo_metric],
+                        ],
+                        axis=-1,
+                    )
+                    fig.add_trace(
+                        go.Scatter(
+                            x=run_data[f"{ppo_metric}_steps"],
+                            y=run_data[ppo_metric],
+                            mode="lines",
+                            name=f"{display_name} - PPO (raw)",
+                            line=dict(color=color.to_rgba_str(0.2), width=1),
+                            customdata=custom_data_raw,
+                            hovertemplate=HOVER_RL,
+                            legendgroup=f"run_{i}_ppo",
+                            showlegend=True,
+                            yaxis="y5",
+                        ),
+                        row=3,
+                        col=1,
+                    )
 
                 # plot smoothed PPO
                 smoothing_type = loss_smoothing_config.get("type", "ema")
@@ -666,31 +675,34 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
 
         if kl_penalty_metric in run_data:
             if loss_smoothing_enabled:
-                # plot raw KL penalty with lower opacity
-                custom_data_raw = np.stack(
-                    [
-                        run_data[f"{kl_penalty_metric}_steps"],
-                        run_data[kl_penalty_metric],
-                    ],
-                    axis=-1,
-                )
-                fig.add_trace(
-                    go.Scatter(
-                        x=run_data[f"{kl_penalty_metric}_steps"],
-                        y=run_data[kl_penalty_metric],
-                        mode="lines",
-                        name=f"{display_name} - KL Penalty (raw)",
-                        line=dict(color=color_dark.to_rgba_str(0.2), width=1),
-                        customdata=custom_data_raw,
-                        hovertemplate=HOVER_RL,
-                        legendgroup=f"run_{i}_kl_penalty",
-                        showlegend=True,
-                        yaxis="y6",
-                    ),
-                    secondary_y=True,
-                    row=3,
-                    col=1,
-                )
+                hide_raw = loss_smoothing_config.get("hide_raw", True)
+
+                # plot raw KL penalty with lower opacity (only if not hiding)
+                if not hide_raw:
+                    custom_data_raw = np.stack(
+                        [
+                            run_data[f"{kl_penalty_metric}_steps"],
+                            run_data[kl_penalty_metric],
+                        ],
+                        axis=-1,
+                    )
+                    fig.add_trace(
+                        go.Scatter(
+                            x=run_data[f"{kl_penalty_metric}_steps"],
+                            y=run_data[kl_penalty_metric],
+                            mode="lines",
+                            name=f"{display_name} - KL Penalty (raw)",
+                            line=dict(color=color_dark.to_rgba_str(0.2), width=1, dash="dash"),
+                            customdata=custom_data_raw,
+                            hovertemplate=HOVER_RL,
+                            legendgroup=f"run_{i}_kl_penalty",
+                            showlegend=True,
+                            yaxis="y6",
+                        ),
+                        secondary_y=True,
+                        row=3,
+                        col=1,
+                    )
 
                 # plot smoothed KL penalty
                 smoothing_type = loss_smoothing_config.get("type", "ema")
@@ -715,7 +727,7 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
                         axis=-1,
                     )
 
-                    line_styles = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+                    line_styles = ["dash", "dot", "dashdot", "longdash", "longdashdot"]
                     line_style = line_styles[window_idx % len(line_styles)]
                     line_width = 2.5 if window_idx == 0 else 2.0
 
@@ -754,6 +766,7 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
                         customdata=custom_data,
                         hovertemplate=HOVER_RL,
                         legendgroup=f"run_{i}_kl_penalty",
+                        showlegend=True,
                         yaxis="y6",
                     ),
                     secondary_y=True,
