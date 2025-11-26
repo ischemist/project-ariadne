@@ -584,17 +584,19 @@ def test_load_rl_metrics_no_files(tmp_path: Path):
 
 
 @pytest.mark.unit
-def test_load_rl_metrics_malformed_rows_skipped(tmp_path: Path):
-    """load_rl_metrics should skip malformed rows gracefully."""
+def test_load_rl_metrics_sorts_by_step_and_removes_duplicates(tmp_path: Path):
+    """load_rl_metrics should sort by step and keep last occurrence of duplicates."""
     # 1. arrange
     metrics_dir = tmp_path / "metrics"
     metrics_dir.mkdir()
 
+    # simulate checkpoint resume: steps 1-3, then restart from step 2
     csv_file = metrics_dir / "iter_0001.csv"
     csv_content = """step,reward/mean
+3,0.7
 1,0.5
-bad,nope
 2,0.6
+2,0.65
 """
     csv_file.write_text(csv_content)
 
@@ -602,9 +604,10 @@ bad,nope
     result = load_rl_metrics(metrics_dir)
 
     # 3. assert
-    # should have parsed 2 valid rows, skipped the bad one
-    assert len(result["reward/mean"]) == 2
-    assert result["reward/mean"] == [0.5, 0.6]
+    # should be sorted and step 2 should keep last value (0.65)
+    assert result["reward/mean"] == [0.5, 0.65, 0.7]
+    assert result["reward/mean_steps"] == [1, 2, 3]
+    assert result["step"] == [1, 2, 3]
 
 
 @pytest.mark.unit

@@ -32,7 +32,7 @@ model:
   n_experts: 0
   top_k: 0
   capacity_factor: 1.25
-  use_prefix_lm: true
+  use_prefix_lm: false
 
 optimizer:
   use_muon: true

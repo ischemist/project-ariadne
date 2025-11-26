@@ -190,9 +190,21 @@ plots:
       - name: "r3-causal-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r3-causal-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
       - name: "r3-causal-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+      - name: "r3-causal-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r3-causal-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r3-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+      - name: "r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]

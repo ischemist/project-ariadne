@@ -79,6 +79,10 @@ class GRPOConfig(BaseModel):
     prompt_dataset_path: Path = Field(..., description="path to the .txt.gz file containing one prompt per line.")
     stock_path: Path
 
+    gradient_accumulation_steps: int = Field(
+        default=32, description="number of prompt batches to accumulate before an optimizer step."
+    )
+
     # algorithm hyperparameters
     group_size: int = Field(..., gt=1, description="number of trajectories to sample per prompt (g).")
     max_new_tokens: int = Field(..., gt=0, description="maximum number of tokens to generate per trajectory.")
