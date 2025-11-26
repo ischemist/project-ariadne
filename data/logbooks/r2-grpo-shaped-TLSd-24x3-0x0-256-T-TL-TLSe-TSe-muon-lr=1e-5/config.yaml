@@ -47,7 +47,7 @@ grpo:
   reward_clipping: 10
 
   learning_rate: 1e-5
-  warmup-steps: 100
+  warmup_steps: 100
   total_steps: 100_000
 
   log_every_n_steps: 1
