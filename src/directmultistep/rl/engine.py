@@ -205,6 +205,7 @@ def train_grpo(
 
         # Log rollout stats
         avg_rew = sum(s["reward/mean"] for s in reward_stats) / len(reward_stats)
+        avg_rew_std = sum(s["reward/std"] for s in reward_stats) / len(reward_stats)
 
         # --- PHASE 2: OPTIMIZATION (INNER LOOP) ---
         # Create a dataloader from the buffer
@@ -260,7 +261,10 @@ def train_grpo(
                 # logging inside the inner loop is fine, or aggregate it
                 if training_state.global_step % grpo_config.log_every_n_steps == 0:
                     log_payload = {k: v.item() if isinstance(v, torch.Tensor) else v for k, v in train_metrics.items()}
-                    log_payload["reward/mean"] = avg_rew  # log rollout reward
+                    log_payload["step"] = training_state.global_step
+                    log_payload["lr"] = scheduler.get_last_lr()[0]
+                    log_payload["reward/mean"] = avg_rew
+                    log_payload["reward/std"] = avg_rew_std
                     accelerator.log(log_payload, step=training_state.global_step)
                     if accelerator.is_main_process:
                         logger.log(log_payload)
