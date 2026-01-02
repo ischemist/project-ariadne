@@ -9,6 +9,7 @@ def calculate_grpo_loss(
     *,
     log_probs_policy: Tensor,
     log_probs_reference: Tensor,
+    log_probs_old: Tensor,
     advantages: Tensor,
     action_mask: Tensor,
     ppo_clip_eps: float,
@@ -38,7 +39,7 @@ def calculate_grpo_loss(
     action_mask = action_mask.to(device=device)
 
     # 1. calculate ppo ratio (π_policy / π_reference) for the surrogate objective
-    log_ratio_ppo = log_probs_policy - log_probs_reference
+    log_ratio_ppo = log_probs_policy - log_probs_old
     # this is a critical stability fix: prevent the ratio from exploding.
     log_ratio_ppo = torch.clamp(log_ratio_ppo, max=math.log(ratio_clipping))
     ratio_ppo = torch.exp(log_ratio_ppo)
@@ -61,8 +62,8 @@ def calculate_grpo_loss(
     # 3. --- KL DIVERGENCE PENALTY ---
     # calculate kl divergence using the unbiased estimator from Schulman (2020).
     # we compute KL(π_policy || π_reference), which penalizes the policy when it deviates from the reference.
-    # this uses the ratio π_policy / π_reference.
-    log_ratio_kl = log_probs_policy - log_probs_reference
+    # this uses the ratio π_reference / π_policy.
+    log_ratio_kl = log_probs_reference - log_probs_policy
     log_ratio_kl = torch.clamp(log_ratio_kl, min=-math.log(ratio_clipping), max=math.log(ratio_clipping))
     ratio_kl = torch.exp(log_ratio_kl)
     # the estimator formula for KL(p||q) with ratio r = p/q is: (r - 1) - log(r)

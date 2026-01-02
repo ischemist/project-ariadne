@@ -43,7 +43,7 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     grpo_config = config.grpo
 
     # 1. setup accelerator and seed
-    accelerator = Accelerator(gradient_accumulation_steps=grpo_config.gradient_accumulation_steps)
+    accelerator = Accelerator()
     torch.manual_seed(config.seed)
     training_state = TrainingStateTracker()
     accelerator.register_for_checkpointing(training_state)

@@ -101,4 +101,4 @@ plots:
 summary:
   mode: "split" # or "wide"
   milestones_b: [0.5, 1, 2, 4, 6, "best"] # token counts in billions, plus "best"
-  top_k_to_report: [1, 50] # which k to include in the summary tables
+  top_k_to_report: [1, 10] # which k to include in the summary tables
