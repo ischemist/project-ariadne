@@ -83,7 +83,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     this is the main entry point for the training package.
     """
     # 1. setup accelerator and seed
-    accelerator = Accelerator()
+    accelerator = Accelerator(gradient_accumulation_steps=config.gradient_accumulation_steps)
     torch.manual_seed(config.seed)
 
     training_state = TrainingStateTracker()
