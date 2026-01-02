@@ -172,70 +172,68 @@ def train_grpo(
         # 5. OPTIMIZATION INNER LOOP (PPO UPDATES)
         # ---------------------------------------------------------------------
         for _ in range(grpo_config.inner_loop_n_iter):
-            with accelerator.accumulate(policy_model):
-                # Forward pass current policy (with gradients)
-                policy_logits, _, _ = policy_model(padded_trajectories_NL[:, :-1])
-                policy_log_probs = F.log_softmax(policy_logits, dim=-1)
-                policy_log_probs = torch.gather(policy_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
+            # Forward pass current policy (with gradients)
+            policy_logits, _, _ = policy_model(padded_trajectories_NL[:, :-1])
+            policy_log_probs = F.log_softmax(policy_logits, dim=-1)
+            policy_log_probs = torch.gather(policy_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
 
-                # Calculate GRPO loss with the NEW signature
-                loss, stats = calculate_grpo_loss(
-                    log_probs_policy=policy_log_probs,
-                    log_probs_reference=ref_log_probs,
-                    log_probs_old=old_log_probs,  # Baseline for PPO ratio
-                    advantages=advantages_flat_NG,
-                    action_mask=action_mask,
-                    ppo_clip_eps=grpo_config.ppo_clip_eps,
-                    kl_coeff=grpo_config.kl_coeff,
-                    ratio_clipping=grpo_config.ratio_clipping,
+            # Calculate GRPO loss with the NEW signature
+            loss, stats = calculate_grpo_loss(
+                log_probs_policy=policy_log_probs,
+                log_probs_reference=ref_log_probs,
+                log_probs_old=old_log_probs,  # Baseline for PPO ratio
+                advantages=advantages_flat_NG,
+                action_mask=action_mask,
+                ppo_clip_eps=grpo_config.ppo_clip_eps,
+                kl_coeff=grpo_config.kl_coeff,
+                ratio_clipping=grpo_config.ratio_clipping,
+            )
+
+            accelerator.backward(loss)
+
+            # Inject raw variance stats into logging dict
+            stats["reward/variance"] = torch.tensor(raw_reward_var)
+            stats["reward/unique_values"] = torch.tensor(raw_reward_unique)
+
+            # Clean up logits immediately
+            del policy_logits, policy_log_probs
+
+            if config.optimizer.grad_clip > 0:
+                accelerator.clip_grad_norm_(policy_model.parameters(), config.optimizer.grad_clip)
+
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
+            training_state.global_step += 1
+            progress_bar.update(1)
+
+            if training_state.global_step % grpo_config.log_every_n_steps == 0:
+                log_payload = {k: v.item() if isinstance(v, torch.Tensor) else v for k, v in stats.items()}
+                log_payload["step"] = training_state.global_step
+                log_payload["lr"] = scheduler.get_last_lr()[0]
+
+                # Add raw reward stats
+                log_payload["reward/mean"] = raw_reward_mean
+                log_payload["reward/std"] = raw_reward_std
+
+                accelerator.log(log_payload, step=training_state.global_step)
+                if accelerator.is_main_process:
+                    logger.log(log_payload)
+
+                progress_bar.set_postfix(
+                    {
+                        "rew": f"{raw_reward_mean:.2f}",
+                        "kl": f"{stats['kl/mean_kl_per_token'].item():.3f}",
+                        "var": f"{raw_reward_var:.3f}",
+                    }
                 )
 
-                accelerator.backward(loss)
+            if training_state.global_step % grpo_config.save_every_n_steps == 0:
+                accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
+                accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
 
-                # Inject raw variance stats into logging dict
-                stats["reward/variance"] = torch.tensor(raw_reward_var)
-                stats["reward/unique_values"] = torch.tensor(raw_reward_unique)
-
-                # Clean up logits immediately
-                del policy_logits, policy_log_probs
-
-                if accelerator.sync_gradients:
-                    if config.optimizer.grad_clip > 0:
-                        accelerator.clip_grad_norm_(policy_model.parameters(), config.optimizer.grad_clip)
-
-                    optimizer.step()
-                    scheduler.step()
-                    optimizer.zero_grad()
-                    training_state.global_step += 1
-                    progress_bar.update(1)
-
-                    if training_state.global_step % grpo_config.log_every_n_steps == 0:
-                        log_payload = {k: v.item() if isinstance(v, torch.Tensor) else v for k, v in stats.items()}
-                        log_payload["step"] = training_state.global_step
-                        log_payload["lr"] = scheduler.get_last_lr()[0]
-
-                        # Add raw reward stats
-                        log_payload["reward/mean"] = raw_reward_mean
-                        log_payload["reward/std"] = raw_reward_std
-
-                        accelerator.log(log_payload, step=training_state.global_step)
-                        if accelerator.is_main_process:
-                            logger.log(log_payload)
-
-                        progress_bar.set_postfix(
-                            {
-                                "rew": f"{raw_reward_mean:.2f}",
-                                "kl": f"{stats['kl/mean_kl_per_token'].item():.3f}",
-                                "var": f"{raw_reward_var:.3f}",
-                            }
-                        )
-
-                    if training_state.global_step % grpo_config.save_every_n_steps == 0:
-                        accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
-                        accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
-
-                    if training_state.global_step % 10 == 0:
-                        torch.cuda.empty_cache()
+            if training_state.global_step % 10 == 0:
+                torch.cuda.empty_cache()
 
             # Break early if max steps reached inside inner loop
             if training_state.global_step >= grpo_config.total_steps:
