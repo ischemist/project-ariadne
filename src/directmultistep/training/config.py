@@ -99,6 +99,8 @@ class GRPOConfig(BaseModel):
     warmup_steps: int = 100
     total_steps: int = 10_000
 
+    inner_loop_n_iter: int = Field(default=1, description="number of iterations for the PPO inner loop.")
+
     # logging and saving during rl is step-based, not token-based
     log_every_n_steps: int = 20
     save_every_n_steps: int = 500
