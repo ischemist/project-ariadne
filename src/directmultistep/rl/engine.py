@@ -125,17 +125,14 @@ def train_grpo(
 
             # forward pass through both models to get log probabilities
             policy_logits, _, _ = policy_model(padded_trajectories_NL[:, :-1])
-            with torch.no_grad():
-                ref_logits, _, _ = reference_model(padded_trajectories_NL[:, :-1])
-
-            # compute log probs - policy needs gradients, reference doesn't
             policy_log_probs = F.log_softmax(policy_logits, dim=-1)
-            ref_log_probs = F.log_softmax(ref_logits, dim=-1)
-
-            # gather the log probs for the actual tokens in our sequences
             labels = padded_trajectories_NL[:, 1:]
             policy_log_probs = torch.gather(policy_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
-            ref_log_probs = torch.gather(ref_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
+            log_probs_old = policy_log_probs.detach()
+            with torch.no_grad():
+                ref_logits, _, _ = reference_model(padded_trajectories_NL[:, :-1])
+                ref_log_probs = F.log_softmax(ref_logits, dim=-1)
+                ref_log_probs = torch.gather(ref_log_probs, 2, labels.unsqueeze(-1)).squeeze(-1)
 
             # free memory from large logits tensors immediately after gathering
             del policy_logits, ref_logits
@@ -166,6 +163,7 @@ def train_grpo(
             loss, stats = calculate_grpo_loss(
                 log_probs_policy=policy_log_probs,
                 log_probs_reference=ref_log_probs,
+                log_probs_old=log_probs_old,
                 advantages=advantages_flat_NG,
                 action_mask=action_mask,
                 ppo_clip_eps=grpo_config.ppo_clip_eps,

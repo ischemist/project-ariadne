@@ -9,6 +9,7 @@ def calculate_grpo_loss(
     *,
     log_probs_policy: Tensor,
     log_probs_reference: Tensor,
+    log_probs_old: Tensor,
     advantages: Tensor,
     action_mask: Tensor,
     ppo_clip_eps: float,
@@ -38,7 +39,7 @@ def calculate_grpo_loss(
     action_mask = action_mask.to(device=device)
 
     # 1. calculate ppo ratio (π_policy / π_reference) for the surrogate objective
-    log_ratio_ppo = log_probs_policy - log_probs_reference
+    log_ratio_ppo = log_probs_policy - log_probs_old
     # this is a critical stability fix: prevent the ratio from exploding.
     log_ratio_ppo = torch.clamp(log_ratio_ppo, max=math.log(ratio_clipping))
     ratio_ppo = torch.exp(log_ratio_ppo)
