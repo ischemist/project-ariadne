@@ -41,6 +41,7 @@ def test_kl_divergence_is_always_non_negative():
     batch_size, seq_len = 3, 5
     log_probs_policy = torch.randn(batch_size, seq_len) - 2.0  # around -2
     log_probs_reference = torch.randn(batch_size, seq_len) - 2.0  # around -2
+    log_probs_old = log_probs_policy.detach()  # ratio = 1.0 to isolate KL divergence
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -48,6 +49,7 @@ def test_kl_divergence_is_always_non_negative():
     _, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -75,6 +77,7 @@ def test_kl_divergence_is_zero_when_policies_are_identical():
     torch.manual_seed(42)
     batch_size, seq_len = 2, 4
     log_probs = torch.randn(batch_size, seq_len) - 1.5
+    log_probs_old = log_probs.detach()  # ratio = 1.0 to isolate KL divergence
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -82,6 +85,7 @@ def test_kl_divergence_is_zero_when_policies_are_identical():
     _, stats = calculate_grpo_loss(
         log_probs_policy=log_probs,
         log_probs_reference=log_probs,  # identical
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -115,6 +119,8 @@ def test_kl_divergence_increases_with_policy_divergence():
     log_probs_reference = torch.full((batch_size, seq_len), -1.0)
     log_probs_policy_close = log_probs_reference + 0.1  # small divergence
     log_probs_policy_far = log_probs_reference + 1.0  # large divergence
+    log_probs_old_close = log_probs_policy_close.detach()  # ratio = 1.0 to isolate KL
+    log_probs_old_far = log_probs_policy_far.detach()  # ratio = 1.0 to isolate KL
     advantages = torch.ones(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -122,6 +128,7 @@ def test_kl_divergence_increases_with_policy_divergence():
     _, stats_close = calculate_grpo_loss(
         log_probs_policy=log_probs_policy_close,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old_close,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -132,6 +139,7 @@ def test_kl_divergence_increases_with_policy_divergence():
     _, stats_far = calculate_grpo_loss(
         log_probs_policy=log_probs_policy_far,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old_far,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -153,19 +161,23 @@ def test_kl_divergence_increases_with_policy_divergence():
 @pytest.mark.unit
 def test_ppo_clipping_activates_for_large_positive_ratios():
     """
-    Property: When the policy is much more confident than reference (ratio >> 1)
-    and advantage is positive, clipping should activate.
+    Property: When the policy has improved significantly from the old policy (ratio >> 1)
+    and advantage is positive, PPO clipping should activate.
 
     The PPO objective uses torch.min to clip the ratio when it exceeds 1 + ε.
     This prevents the policy from moving too aggressively in a good direction.
     """
-    # 1. Arrange: create log_probs such that ratio is large (e.g., 2.0)
+    # 1. Arrange: create log_probs such that PPO ratio is large (policy improved)
     batch_size, seq_len = 2, 3
     ppo_clip_eps = 0.2
 
-    # Policy is much more confident: higher log prob = higher confidence
+    # Policy has improved: higher log prob than old policy
+    log_probs_old = torch.full((batch_size, seq_len), -1.5)
     log_probs_policy = torch.full((batch_size, seq_len), -0.5)
-    log_probs_reference = torch.full((batch_size, seq_len), -1.5)  # ratio = exp(1.0) ≈ 2.7
+    # PPO ratio = exp(log_policy - log_old) = exp(1.0) ≈ 2.7
+
+    # Keep reference same as policy to isolate PPO from KL
+    log_probs_reference = log_probs_policy.detach()
 
     # Positive advantages: this is a "good" action
     advantages = torch.ones(batch_size) * 2.0
@@ -175,6 +187,7 @@ def test_ppo_clipping_activates_for_large_positive_ratios():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=ppo_clip_eps,
@@ -184,7 +197,7 @@ def test_ppo_clipping_activates_for_large_positive_ratios():
 
     # 3. Assert: the ratio should be large, indicating clipping likely occurred
     ratio = stats["policy/ratio"]
-    expected_ratio = torch.exp(torch.tensor(1.0))  # exp(log_policy - log_ref)
+    expected_ratio = torch.exp(torch.tensor(1.0))  # exp(log_policy - log_old)
     assert ratio > 1.0 + ppo_clip_eps, f"Ratio should exceed clipping threshold: {ratio} > {1.0 + ppo_clip_eps}"
     assert torch.isclose(ratio, expected_ratio, atol=0.1), (
         f"Ratio should be approximately {expected_ratio}, got {ratio}"
@@ -194,18 +207,22 @@ def test_ppo_clipping_activates_for_large_positive_ratios():
 @pytest.mark.unit
 def test_ppo_clipping_activates_for_small_ratios():
     """
-    Property: When the policy is much less confident than reference (ratio << 1)
-    and advantage is positive, clipping should activate.
+    Property: When the policy has degraded significantly from the old policy (ratio << 1)
+    and advantage is positive, PPO clipping should activate.
 
     The PPO objective clips the ratio when it falls below 1 - ε.
     """
-    # 1. Arrange: create log_probs such that ratio is small (e.g., 0.5)
+    # 1. Arrange: create log_probs such that PPO ratio is small (policy degraded)
     batch_size, seq_len = 2, 3
     ppo_clip_eps = 0.2
 
-    # Policy is much less confident: lower log prob = lower confidence
+    # Policy has degraded: lower log prob than old policy
+    log_probs_old = torch.full((batch_size, seq_len), -0.5)
     log_probs_policy = torch.full((batch_size, seq_len), -1.5)
-    log_probs_reference = torch.full((batch_size, seq_len), -0.5)  # ratio = exp(-1.0) ≈ 0.37
+    # PPO ratio = exp(log_policy - log_old) = exp(-1.0) ≈ 0.37
+
+    # Keep reference same as policy to isolate PPO from KL
+    log_probs_reference = log_probs_policy.detach()
 
     # Positive advantages
     advantages = torch.ones(batch_size) * 2.0
@@ -215,6 +232,7 @@ def test_ppo_clipping_activates_for_small_ratios():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=ppo_clip_eps,
@@ -234,16 +252,20 @@ def test_ppo_clipping_activates_for_small_ratios():
 @pytest.mark.unit
 def test_no_clipping_when_ratio_is_in_bounds():
     """
-    Property: When the ratio is within [1-ε, 1+ε], no clipping occurs,
+    Property: When the PPO ratio is within [1-ε, 1+ε], no clipping occurs,
     and the objective uses the unclipped ratio * advantage.
     """
-    # 1. Arrange: create log_probs such that ratio is close to 1.0
+    # 1. Arrange: create log_probs such that PPO ratio is close to 1.0
     batch_size, seq_len = 2, 3
     ppo_clip_eps = 0.2
 
-    # Create a small difference that keeps ratio in [0.8, 1.2]
+    # Create a small difference between old and current policy that keeps ratio in [0.8, 1.2]
+    log_probs_old = torch.full((batch_size, seq_len), -1.1)
     log_probs_policy = torch.full((batch_size, seq_len), -1.0)
-    log_probs_reference = torch.full((batch_size, seq_len), -1.1)  # ratio = exp(0.1) ≈ 1.105
+    # PPO ratio = exp(log_policy - log_old) = exp(0.1) ≈ 1.105
+
+    # Keep reference same as policy to isolate PPO from KL
+    log_probs_reference = log_probs_policy.detach()
 
     advantages = torch.ones(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
@@ -252,6 +274,7 @@ def test_no_clipping_when_ratio_is_in_bounds():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=ppo_clip_eps,
@@ -269,15 +292,19 @@ def test_no_clipping_when_ratio_is_in_bounds():
 @pytest.mark.unit
 def test_ratio_clipping_does_not_affect_normal_ratios():
     """
-    Property: When ratios are within normal bounds (< ratio_clipping),
+    Property: When PPO ratios are within normal bounds (< ratio_clipping),
     the ratio_clipping parameter should not affect the loss or statistics.
 
     This verifies that ratio_clipping only activates for extreme cases.
     """
-    # 1. Arrange: create log_probs with moderate ratio (~2.7)
+    # 1. Arrange: create log_probs with moderate PPO ratio (~2.7)
     batch_size, seq_len = 2, 4
+    log_probs_old = torch.full((batch_size, seq_len), -2.0)
     log_probs_policy = torch.full((batch_size, seq_len), -1.0)
-    log_probs_reference = torch.full((batch_size, seq_len), -2.0)  # ratio = exp(1.0) ≈ 2.7
+    # PPO ratio = exp(log_policy - log_old) = exp(1.0) ≈ 2.7
+
+    # Keep reference same as policy to isolate PPO from KL
+    log_probs_reference = log_probs_policy.detach()
     advantages = torch.ones(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -286,6 +313,7 @@ def test_ratio_clipping_does_not_affect_normal_ratios():
     loss_high_clip, stats_high_clip = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -296,6 +324,7 @@ def test_ratio_clipping_does_not_affect_normal_ratios():
     loss_medium_clip, stats_medium_clip = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -326,17 +355,20 @@ def test_ratio_clipping_does_not_affect_normal_ratios():
 @pytest.mark.unit
 def test_ratio_clipping_caps_extreme_ratios():
     """
-    Property: When the policy is extremely more confident than the reference
-    (ratio >> ratio_clipping), the ratio should be clamped to ratio_clipping.
+    Property: When the policy has improved extremely from the old policy
+    (PPO ratio >> ratio_clipping), the ratio should be clamped to ratio_clipping.
 
     This is the critical stability fix that prevents ratio explosion.
     """
-    # 1. Arrange: create extreme log_prob difference
+    # 1. Arrange: create extreme log_prob difference between old and current policy
     batch_size, seq_len = 2, 4
-    # Create a very large difference: policy is extremely confident
-    log_probs_policy = torch.full((batch_size, seq_len), -0.1)  # very high confidence
-    log_probs_reference = torch.full((batch_size, seq_len), -10.0)  # very low confidence
-    # ratio = exp(9.9) ≈ 19,930 (without clipping)
+    # Create a very large difference: policy has improved massively
+    log_probs_old = torch.full((batch_size, seq_len), -10.0)  # old policy was terrible
+    log_probs_policy = torch.full((batch_size, seq_len), -0.1)  # new policy much better
+    # PPO ratio = exp(log_policy - log_old) = exp(9.9) ≈ 19,930 (without clipping)
+
+    # Keep reference same as policy to isolate PPO from KL
+    log_probs_reference = log_probs_policy.detach()
 
     advantages = torch.ones(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
@@ -346,6 +378,7 @@ def test_ratio_clipping_caps_extreme_ratios():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -372,25 +405,33 @@ def test_ratio_clipping_caps_extreme_ratios():
 @pytest.mark.unit
 def test_ratio_clipping_affects_loss_when_active():
     """
-    Property: When ratio_clipping is active (i.e., it caps the ratio),
+    Property: When ratio_clipping is active (i.e., it caps the PPO ratio),
     the loss should differ from the unclamped case.
 
     This verifies that ratio_clipping actually changes the optimization.
+    Note: We use a large ppo_clip_eps to ensure the test focuses on ratio_clipping,
+    not the ppo_clip_eps clipping.
     """
-    # 1. Arrange: create extreme log_prob difference
+    # 1. Arrange: create extreme log_prob difference between old and current policy
     batch_size, seq_len = 2, 4
+    log_probs_old = torch.full((batch_size, seq_len), -5.0)
     log_probs_policy = torch.full((batch_size, seq_len), -0.5)
-    log_probs_reference = torch.full((batch_size, seq_len), -5.0)  # ratio = exp(4.5) ≈ 90
+    # PPO ratio = exp(log_policy - log_old) = exp(4.5) ≈ 90
+
+    # Keep reference same as policy to isolate PPO from KL
+    log_probs_reference = log_probs_policy.detach()
     advantages = torch.ones(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
     # 2. Act: calculate with two different ratio_clipping values
+    # Use large ppo_clip_eps so it doesn't interfere
     loss_tight_clip, stats_tight_clip = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
-        ppo_clip_eps=0.2,
+        ppo_clip_eps=10.0,  # large enough to not clip at 1.2
         kl_coeff=0.1,
         ratio_clipping=5.0,  # will clip (since natural ratio ≈ 90)
     )
@@ -398,9 +439,10 @@ def test_ratio_clipping_affects_loss_when_active():
     loss_loose_clip, stats_loose_clip = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
-        ppo_clip_eps=0.2,
+        ppo_clip_eps=10.0,  # large enough to not clip at 1.2
         kl_coeff=0.1,
         ratio_clipping=1000.0,  # won't clip (since natural ratio ≈ 90 << 1000)
     )
@@ -427,6 +469,124 @@ def test_ratio_clipping_affects_loss_when_active():
     )
 
 
+@pytest.mark.unit
+def test_ppo_ratio_independent_of_kl_divergence():
+    """
+    Property: PPO clipping depends on log_probs_policy vs log_probs_old,
+    NOT on log_probs_policy vs log_probs_reference.
+
+    This is a critical test that verifies the separation of concerns:
+    - PPO ratio measures policy drift (current vs old)
+    - KL divergence measures distance from reference
+
+    Setup:
+    - log_probs_reference is FAR from log_probs_policy (high KL)
+    - log_probs_old is CLOSE to log_probs_policy (ratio ≈ 1.0)
+
+    Expected: No PPO clipping activates despite high KL divergence
+    """
+    # 1. Arrange: high KL divergence, low PPO ratio
+    batch_size, seq_len = 2, 4
+    ppo_clip_eps = 0.2
+
+    # Old policy is very close to current policy
+    log_probs_old = torch.full((batch_size, seq_len), -1.0)
+    log_probs_policy = torch.full((batch_size, seq_len), -1.05)
+    # PPO ratio = exp(log_policy - log_old) = exp(-0.05) ≈ 0.951 (within [0.8, 1.2])
+
+    # Reference is FAR from current policy (high KL)
+    log_probs_reference = torch.full((batch_size, seq_len), -5.0)
+    # KL will be large because policy and reference are far apart
+
+    advantages = torch.ones(batch_size)
+    action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
+
+    # 2. Act: calculate loss
+    loss, stats = calculate_grpo_loss(
+        log_probs_policy=log_probs_policy,
+        log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
+        advantages=advantages,
+        action_mask=action_mask,
+        ppo_clip_eps=ppo_clip_eps,
+        kl_coeff=0.1,
+        ratio_clipping=100.0,
+    )
+
+    # 3. Assert: PPO ratio should be within clipping bounds
+    ratio = stats["policy/ratio"]
+    expected_ratio = torch.exp(torch.tensor(-0.05))
+    assert (1.0 - ppo_clip_eps) <= ratio <= (1.0 + ppo_clip_eps), (
+        f"PPO ratio should be within clipping bounds despite high KL. "
+        f"Got ratio={ratio}, bounds=[{1.0 - ppo_clip_eps}, {1.0 + ppo_clip_eps}]"
+    )
+    assert torch.isclose(ratio, expected_ratio, atol=0.01), (
+        f"PPO ratio should be approximately {expected_ratio}, got {ratio}"
+    )
+
+    # KL divergence should be large (policy far from reference)
+    kl_div = stats["kl/mean_kl_per_token"]
+    assert kl_div > 0.5, f"KL divergence should be large (policy far from reference), got {kl_div}"
+
+
+@pytest.mark.unit
+def test_ppo_ratio_clipping_activates_despite_low_kl_divergence():
+    """
+    Property: PPO clipping can activate even when KL divergence is low.
+
+    This is the complementary test to the previous one, verifying that:
+    - PPO ratio is based on policy drift from old policy
+    - KL divergence is independent of PPO ratio
+
+    Setup:
+    - log_probs_reference is CLOSE to log_probs_policy (low KL)
+    - log_probs_old is FAR from log_probs_policy (large ratio)
+
+    Expected: PPO clipping activates despite low KL divergence
+    """
+    # 1. Arrange: low KL divergence, high PPO ratio
+    batch_size, seq_len = 2, 4
+    ppo_clip_eps = 0.2
+
+    # Old policy is FAR from current policy
+    log_probs_old = torch.full((batch_size, seq_len), -3.0)
+    log_probs_policy = torch.full((batch_size, seq_len), -1.0)
+    # PPO ratio = exp(log_policy - log_old) = exp(2.0) ≈ 7.39 (>> 1 + eps)
+
+    # Reference is CLOSE to current policy (low KL)
+    log_probs_reference = torch.full((batch_size, seq_len), -1.05)
+    # KL will be small because policy and reference are close
+
+    advantages = torch.ones(batch_size)
+    action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
+
+    # 2. Act: calculate loss
+    loss, stats = calculate_grpo_loss(
+        log_probs_policy=log_probs_policy,
+        log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
+        advantages=advantages,
+        action_mask=action_mask,
+        ppo_clip_eps=ppo_clip_eps,
+        kl_coeff=0.1,
+        ratio_clipping=100.0,
+    )
+
+    # 3. Assert: PPO ratio should exceed clipping threshold
+    ratio = stats["policy/ratio"]
+    expected_ratio = torch.exp(torch.tensor(2.0))
+    assert ratio > 1.0 + ppo_clip_eps, (
+        f"PPO ratio should exceed clipping threshold despite low KL. Got ratio={ratio}, threshold={1.0 + ppo_clip_eps}"
+    )
+    assert torch.isclose(ratio, expected_ratio, atol=0.1), (
+        f"PPO ratio should be approximately {expected_ratio}, got {ratio}"
+    )
+
+    # KL divergence should be small (policy close to reference)
+    kl_div = stats["kl/mean_kl_per_token"]
+    assert kl_div < 0.1, f"KL divergence should be small (policy close to reference), got {kl_div}"
+
+
 # =============================================================================
 # Advantage-Based Properties
 # =============================================================================
@@ -435,7 +595,7 @@ def test_ratio_clipping_affects_loss_when_active():
 @pytest.mark.unit
 def test_positive_advantage_with_identical_policies_yields_negative_loss():
     """
-    Property: When policies are identical (ratio=1) and advantage is positive,
+    Property: When policies are identical (PPO ratio=1) and advantage is positive,
     the PPO objective should be positive, and thus the loss (negative objective)
     should be negative.
 
@@ -446,6 +606,7 @@ def test_positive_advantage_with_identical_policies_yields_negative_loss():
     # 1. Arrange: identical policies and positive advantages
     batch_size, seq_len = 2, 4
     log_probs = torch.full((batch_size, seq_len), -1.0)
+    log_probs_old = log_probs.detach()  # PPO ratio = 1.0
     advantages = torch.tensor([1.0, 2.0])  # positive
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -453,6 +614,7 @@ def test_positive_advantage_with_identical_policies_yields_negative_loss():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs,
         log_probs_reference=log_probs,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -471,7 +633,7 @@ def test_positive_advantage_with_identical_policies_yields_negative_loss():
 @pytest.mark.unit
 def test_negative_advantage_with_identical_policies_yields_positive_loss():
     """
-    Property: When policies are identical (ratio=1) and advantage is negative,
+    Property: When policies are identical (PPO ratio=1) and advantage is negative,
     the PPO objective should be negative, and thus the loss should be positive.
 
     A negative advantage means "this trajectory was bad." The loss should increase
@@ -480,6 +642,7 @@ def test_negative_advantage_with_identical_policies_yields_positive_loss():
     # 1. Arrange: identical policies and negative advantages
     batch_size, seq_len = 2, 4
     log_probs = torch.full((batch_size, seq_len), -1.0)
+    log_probs_old = log_probs.detach()  # PPO ratio = 1.0
     advantages = torch.tensor([-1.0, -2.0])  # negative
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -487,6 +650,7 @@ def test_negative_advantage_with_identical_policies_yields_positive_loss():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs,
         log_probs_reference=log_probs,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -514,6 +678,7 @@ def test_zero_advantage_isolates_kl_penalty():
     batch_size, seq_len = 2, 4
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.zeros(batch_size)  # zero advantages
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -521,6 +686,7 @@ def test_zero_advantage_isolates_kl_penalty():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.02,
@@ -560,6 +726,7 @@ def test_action_mask_correctly_ignores_tokens():
     batch_size, seq_len = 2, 6
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
 
     # Full mask: all tokens count
@@ -573,6 +740,7 @@ def test_action_mask_correctly_ignores_tokens():
     loss_full, stats_full = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=full_mask,
         ppo_clip_eps=0.2,
@@ -583,6 +751,7 @@ def test_action_mask_correctly_ignores_tokens():
     loss_partial, stats_partial = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=partial_mask,
         ppo_clip_eps=0.2,
@@ -613,6 +782,7 @@ def test_empty_action_mask_raises_error_or_nan():
     batch_size, seq_len = 2, 4
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
     action_mask = torch.zeros(batch_size, seq_len, dtype=torch.bool)  # all False
 
@@ -620,6 +790,7 @@ def test_empty_action_mask_raises_error_or_nan():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -643,6 +814,7 @@ def test_action_mask_only_affects_masked_tokens():
     # Use constant values for easy reasoning
     log_probs_policy = torch.full((batch_size, seq_len), -1.0)
     log_probs_reference = torch.full((batch_size, seq_len), -1.5)
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.ones(batch_size)
 
     # Mask that includes only the first 2 tokens
@@ -657,6 +829,7 @@ def test_action_mask_only_affects_masked_tokens():
     _, stats_first = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=mask_first_half,
         ppo_clip_eps=0.2,
@@ -667,6 +840,7 @@ def test_action_mask_only_affects_masked_tokens():
     _, stats_second = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=mask_second_half,
         ppo_clip_eps=0.2,
@@ -698,6 +872,7 @@ def test_loss_is_scalar_tensor():
     batch_size, seq_len = 2, 4
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -705,6 +880,7 @@ def test_loss_is_scalar_tensor():
     loss, _ = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -728,6 +904,7 @@ def test_stats_dict_contains_required_keys():
     batch_size, seq_len = 2, 4
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -735,6 +912,7 @@ def test_stats_dict_contains_required_keys():
     _, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -775,6 +953,7 @@ def test_gradient_flows_through_policy_logprobs():
     # Create as a leaf tensor by initializing directly with requires_grad
     log_probs_policy = torch.randn(batch_size, seq_len, requires_grad=True)
     log_probs_reference = torch.randn(batch_size, seq_len)
+    log_probs_old = log_probs_policy.detach()  # detached, so no grad flows to old policy
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -782,6 +961,7 @@ def test_gradient_flows_through_policy_logprobs():
     loss, _ = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -808,6 +988,7 @@ def test_loss_is_finite():
     batch_size, seq_len = 3, 5
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -815,6 +996,7 @@ def test_loss_is_finite():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -842,6 +1024,7 @@ def test_single_token_sequence():
     batch_size, seq_len = 2, 1
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -849,6 +1032,7 @@ def test_single_token_sequence():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -870,6 +1054,7 @@ def test_large_batch_size():
     batch_size, seq_len = 128, 10
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -877,6 +1062,7 @@ def test_large_batch_size():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -897,6 +1083,7 @@ def test_extreme_advantages():
     batch_size, seq_len = 2, 4
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.tensor([100.0, -100.0])  # extreme values
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -904,6 +1091,7 @@ def test_extreme_advantages():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -927,6 +1115,7 @@ def test_zero_kl_coefficient_disables_penalty():
     batch_size, seq_len = 2, 4
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0  # different from policy
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -934,6 +1123,7 @@ def test_zero_kl_coefficient_disables_penalty():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
@@ -965,6 +1155,7 @@ def test_large_kl_coefficient_dominates_loss():
     batch_size, seq_len = 2, 4
     log_probs_policy = torch.randn(batch_size, seq_len) - 1.0
     log_probs_reference = torch.randn(batch_size, seq_len) - 1.0
+    log_probs_old = log_probs_policy.detach()  # PPO ratio = 1.0
     advantages = torch.randn(batch_size)
     action_mask = torch.ones(batch_size, seq_len, dtype=torch.bool)
 
@@ -972,6 +1163,7 @@ def test_large_kl_coefficient_dominates_loss():
     loss, stats = calculate_grpo_loss(
         log_probs_policy=log_probs_policy,
         log_probs_reference=log_probs_reference,
+        log_probs_old=log_probs_old,
         advantages=advantages,
         action_mask=action_mask,
         ppo_clip_eps=0.2,
