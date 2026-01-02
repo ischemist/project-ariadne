@@ -62,8 +62,8 @@ def calculate_grpo_loss(
     # 3. --- KL DIVERGENCE PENALTY ---
     # calculate kl divergence using the unbiased estimator from Schulman (2020).
     # we compute KL(π_policy || π_reference), which penalizes the policy when it deviates from the reference.
-    # this uses the ratio π_policy / π_reference.
-    log_ratio_kl = log_probs_policy - log_probs_reference
+    # this uses the ratio π_reference / π_policy.
+    log_ratio_kl = log_probs_reference / log_probs_policy
     log_ratio_kl = torch.clamp(log_ratio_kl, min=-math.log(ratio_clipping), max=math.log(ratio_clipping))
     ratio_kl = torch.exp(log_ratio_kl)
     # the estimator formula for KL(p||q) with ratio r = p/q is: (r - 1) - log(r)
