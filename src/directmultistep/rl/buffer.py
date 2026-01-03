@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import torch
@@ -29,8 +30,11 @@ class RolloutBuffer(Dataset[RLExperience]):
         self.items: list[RLExperience] = []
 
     def add(self, item: RLExperience) -> None:
-        # move to cpu to save vram during collection
         self.items.append(item)
+
+    def extend(self, items: Iterable[RLExperience]) -> None:
+        """adds a batch of experiences to the buffer."""
+        self.items.extend(items)
 
     def __len__(self) -> int:
         return len(self.items)

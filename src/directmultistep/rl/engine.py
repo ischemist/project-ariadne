@@ -133,7 +133,7 @@ def collect_rollouts(
         )
         for i in range(len(flat_generations_ids))
     ]
-    buffer.items.extend(experiences)
+    buffer.extend(experiences)
 
     return {
         "reward/mean": rewards_N.mean().item(),
@@ -256,6 +256,8 @@ def train_grpo(
                 optimizer.zero_grad()
 
                 training_state.global_step += 1
+                progress_bar.set_postfix({"rew": f"{avg_rew:.2f}", "loss": f"{loss.item():.2f}"})
+                progress_bar.update(1)
 
                 if training_state.global_step % grpo_config.save_every_n_steps == 0 and accelerator.is_main_process:
                     accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
@@ -270,9 +272,6 @@ def train_grpo(
                     accelerator.log(log_payload, step=training_state.global_step)
                     if accelerator.is_main_process:
                         logger.log(log_payload)
-
-                    progress_bar.set_postfix({"rew": f"{avg_rew:.2f}", "loss": f"{loss.item():.2f}"})
-                    progress_bar.update(1)
 
                 if training_state.global_step >= grpo_config.total_steps:
                     break
