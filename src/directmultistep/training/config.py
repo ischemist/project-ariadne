@@ -90,14 +90,17 @@ class GRPOConfig(BaseModel):
     reward_shaping: bool = Field(default=False, description="if true, use shaped reward instead of binary.")
     reward_clipping: float | None = Field(default=10.0, description="clip absolute reward values to this magnitude.")
 
+    # rollout & optimization settings
+    rollout_batch_size: int = Field(default=32, description="number of PROMPTS to collect before updating.")
+    train_batch_size: int = Field(default=4, description="mini-batch size for the inner SGD loop.")
+    inner_epochs: int = Field(default=1, description="how many times to iterate over the collected buffer.")
+
     # optimizer and scheduler for rl phase
     learning_rate: float = 1e-6
     warmup_steps: int = 100
     total_steps: int = 10_000
 
-    inner_loop_n_iter: int = Field(default=1, description="number of iterations for the PPO inner loop.")
-
-    # logging and saving during rl is step-based, not token-based
+    # logging and saving
     log_every_n_steps: int = 20
     save_every_n_steps: int = 500
     show_pbar: bool = False

@@ -12,9 +12,11 @@ to avoid RDKit validation. Integration tests use real SMILES (e.g., "C", "O", "C
 """
 
 import pytest
+import torch
 
 from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.representation import RouteNode
+from directmultistep.rl.buffer import RLExperience
 from directmultistep.rl.reward import StockCheckReward
 from directmultistep.types import SmilesStr
 
@@ -223,3 +225,45 @@ def grpo_basic_inputs() -> dict:
         "ppo_clip_eps": 0.2,
         "kl_coeff": 0.1,
     }
+
+
+# =============================================================================
+# RLExperience Fixtures (for buffer tests)
+# =============================================================================
+
+
+@pytest.fixture
+def sample_rl_experience() -> RLExperience:
+    """Minimal RLExperience for testing."""
+    return RLExperience(
+        sequence_ids_L=torch.tensor([1, 10, 20, 30, 2]),
+        action_mask_L=torch.tensor([False, True, True, True]),  # Length L-1
+        advantage=0.5,
+        old_log_probs_L=torch.randn(4),  # Length L-1
+        ref_log_probs_L=torch.randn(4),  # Length L-1
+    )
+
+
+@pytest.fixture
+def sample_rl_experiences_varied_length() -> list[RLExperience]:
+    """Multiple experiences with different sequence lengths for testing padding.
+
+    Note: action_mask_L, old_log_probs_L, ref_log_probs_L are for labels (next token
+    prediction), so they have length L-1 where L is the sequence length.
+    """
+    return [
+        RLExperience(
+            sequence_ids_L=torch.tensor([1, 10, 20, 2]),  # L=4
+            action_mask_L=torch.tensor([False, True, True]),  # L-1=3
+            advantage=0.3,
+            old_log_probs_L=torch.randn(3),  # L-1=3
+            ref_log_probs_L=torch.randn(3),  # L-1=3
+        ),
+        RLExperience(
+            sequence_ids_L=torch.tensor([1, 15, 25, 35, 45, 2]),  # L=6
+            action_mask_L=torch.tensor([False, False, True, True, True]),  # L-1=5
+            advantage=-0.2,
+            old_log_probs_L=torch.randn(5),  # L-1=5
+            ref_log_probs_L=torch.randn(5),  # L-1=5
+        ),
+    ]
