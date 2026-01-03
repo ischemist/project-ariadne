@@ -139,6 +139,7 @@ def collect_rollouts(
         "reward/mean": rewards_N.mean().item(),
         "reward/std": rewards_N.std().item(),
         "reward/var": rewards_N.var().item(),
+        "count": len(flat_generations_ids),
     }
 
 

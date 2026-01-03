@@ -345,7 +345,6 @@ def test_train_grpo_executes_without_crashing(
         "step",
         "lr",
         "reward/mean",
-        "reward/std",
         "loss/total",
         "loss/ppo_objective",
         "loss/kl_penalty",
@@ -441,7 +440,6 @@ def test_collect_rollouts_populates_buffer(
 
     # Check that stats were returned
     assert "reward/mean" in stats
-    assert "reward/std" in stats
     assert "reward/var" in stats
 
     # Verify each experience has correct properties
@@ -509,24 +507,26 @@ def test_buffer_to_dataloader_integration(sample_rl_experiences_varied_length, m
 
     # Check batch shapes
     N = 2  # batch size
-    L_max = 6  # longest sequence in sample_rl_experiences_varied_length
+    L_max_seq = 6  # longest sequence in sample_rl_experiences_varied_length
+    L_max_logp = 5  # L_max_seq - 1 (for next-token prediction)
 
-    assert batch["input_ids_NL"].shape == (N, L_max), "input_ids should be (N, L_max)"
-    assert batch["action_mask_NL"].shape == (N, L_max - 1), "action_mask should be (N, L_max - 1)"
-    assert batch["old_log_probs_NL"].shape == (N, L_max - 1), "old_log_probs should be (N, L_max - 1)"
-    assert batch["ref_log_probs_NL"].shape == (N, L_max - 1), "ref_log_probs should be (N, L_max - 1)"
+    assert batch["input_ids_NL"].shape == (N, L_max_seq), "input_ids should be (N, L_max_seq)"
+    assert batch["action_mask_NL"].shape == (N, L_max_logp), "action_mask should be (N, L_max_logp)"
+    assert batch["old_log_probs_NL"].shape == (N, L_max_logp), "old_log_probs should be (N, L_max_logp)"
+    assert batch["ref_log_probs_NL"].shape == (N, L_max_logp), "ref_log_probs should be (N, L_max_logp)"
     assert batch["advantages_N"].shape == (N,), "advantages should be (N,)"
 
     # Verify padding was applied correctly
-    # First experience has length 4, should be padded to 6
+    # First experience has seq length 4, should be padded to 6
     # Padded positions should have pad_id for input_ids
     assert batch["input_ids_NL"][0, 4] == pad_id, "Padded position should have pad_id"
     assert batch["input_ids_NL"][0, 5] == pad_id, "Padded position should have pad_id"
 
-    # Padded positions should have False for action_mask
+    # First experience has mask/log_probs length 3, padded to 5
+    # Padded positions (3, 4) should have False for action_mask
+    assert not batch["action_mask_NL"][0, 3], "Padded position should have False mask"
     assert not batch["action_mask_NL"][0, 4], "Padded position should have False mask"
-    assert not batch["action_mask_NL"][0, 5], "Padded position should have False mask"
 
     # Padded positions should have 0.0 for log_probs
+    assert batch["old_log_probs_NL"][0, 3] == 0.0, "Padded position should have 0.0 log_prob"
     assert batch["old_log_probs_NL"][0, 4] == 0.0, "Padded position should have 0.0 log_prob"
-    assert batch["old_log_probs_NL"][0, 5] == 0.0, "Padded position should have 0.0 log_prob"

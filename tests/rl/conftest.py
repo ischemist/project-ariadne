@@ -246,20 +246,24 @@ def sample_rl_experience() -> RLExperience:
 
 @pytest.fixture
 def sample_rl_experiences_varied_length() -> list[RLExperience]:
-    """Multiple experiences with different sequence lengths for testing padding."""
+    """Multiple experiences with different sequence lengths for testing padding.
+
+    Note: action_mask_L, old_log_probs_L, ref_log_probs_L are for labels (next token
+    prediction), so they have length L-1 where L is the sequence length.
+    """
     return [
         RLExperience(
-            sequence_ids_L=torch.tensor([1, 10, 20, 2]),
-            action_mask_L=torch.tensor([False, True, True, True]),
+            sequence_ids_L=torch.tensor([1, 10, 20, 2]),  # L=4
+            action_mask_L=torch.tensor([False, True, True]),  # L-1=3
             advantage=0.3,
-            old_log_probs_L=torch.randn(4),
-            ref_log_probs_L=torch.randn(4),
+            old_log_probs_L=torch.randn(3),  # L-1=3
+            ref_log_probs_L=torch.randn(3),  # L-1=3
         ),
         RLExperience(
-            sequence_ids_L=torch.tensor([1, 15, 25, 35, 45, 2]),
-            action_mask_L=torch.tensor([False, False, True, True, True, True]),
+            sequence_ids_L=torch.tensor([1, 15, 25, 35, 45, 2]),  # L=6
+            action_mask_L=torch.tensor([False, False, True, True, True]),  # L-1=5
             advantage=-0.2,
-            old_log_probs_L=torch.randn(6),
-            ref_log_probs_L=torch.randn(6),
+            old_log_probs_L=torch.randn(5),  # L-1=5
+            ref_log_probs_L=torch.randn(5),  # L-1=5
         ),
     ]

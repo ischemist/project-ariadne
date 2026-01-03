@@ -186,11 +186,12 @@ def test_collate_fn_single_experience(sample_rl_experience):
     assert "ref_log_probs_NL" in result
     assert "advantages_N" in result
 
-    # Check shapes (N=1, L=5)
+    # Check shapes (N=1, L_seq=5, L_logp=4)
+    # action_mask and log_probs are for labels (next-token prediction), so L-1
     assert result["input_ids_NL"].shape == (1, 5)
-    assert result["action_mask_NL"].shape == (1, 5)
-    assert result["old_log_probs_NL"].shape == (1, 5)
-    assert result["ref_log_probs_NL"].shape == (1, 5)
+    assert result["action_mask_NL"].shape == (1, 4)
+    assert result["old_log_probs_NL"].shape == (1, 4)
+    assert result["ref_log_probs_NL"].shape == (1, 4)
     assert result["advantages_N"].shape == (1,)
 
 
@@ -205,11 +206,12 @@ def test_collate_fn_multiple_experiences(sample_rl_experiences_varied_length):
     result = rl_collate_fn(batch, pad_id)
 
     # 3. Assert
-    # Check shapes (N=2, L_max=6 since second sequence has length 6)
+    # Check shapes (N=2, L_max_seq=6 since second sequence has length 6)
+    # action_mask and log_probs are for labels (next-token prediction), so L_max-1=5
     assert result["input_ids_NL"].shape == (2, 6)
-    assert result["action_mask_NL"].shape == (2, 6)
-    assert result["old_log_probs_NL"].shape == (2, 6)
-    assert result["ref_log_probs_NL"].shape == (2, 6)
+    assert result["action_mask_NL"].shape == (2, 5)
+    assert result["old_log_probs_NL"].shape == (2, 5)
+    assert result["ref_log_probs_NL"].shape == (2, 5)
     assert result["advantages_N"].shape == (2,)
 
 
@@ -245,9 +247,10 @@ def test_collate_fn_pads_masks_with_false(sample_rl_experiences_varied_length):
     result = rl_collate_fn(batch, pad_id)
 
     # 3. Assert
-    # First sequence (len 4) padded positions should be False
+    # First sequence has L=4, so mask has L-1=3, padded to L_max-1=5
+    # Padded positions (3, 4) should be False
+    assert not result["action_mask_NL"][0, 3]
     assert not result["action_mask_NL"][0, 4]
-    assert not result["action_mask_NL"][0, 5]
 
     # Original mask values should be preserved
     assert torch.equal(result["action_mask_NL"][1], sample_rl_experiences_varied_length[1].action_mask_L)
@@ -264,11 +267,12 @@ def test_collate_fn_pads_log_probs_with_zero(sample_rl_experiences_varied_length
     result = rl_collate_fn(batch, pad_id)
 
     # 3. Assert
-    # First sequence (len 4) padded positions should be 0.0
+    # First sequence has L=4, so log_probs has L-1=3, padded to L_max-1=5
+    # Padded positions (3, 4) should be 0.0
+    assert result["old_log_probs_NL"][0, 3] == 0.0
     assert result["old_log_probs_NL"][0, 4] == 0.0
-    assert result["old_log_probs_NL"][0, 5] == 0.0
+    assert result["ref_log_probs_NL"][0, 3] == 0.0
     assert result["ref_log_probs_NL"][0, 4] == 0.0
-    assert result["ref_log_probs_NL"][0, 5] == 0.0
 
 
 @pytest.mark.unit
@@ -292,28 +296,29 @@ def test_collate_fn_preserves_advantages(sample_rl_experiences_varied_length):
 def test_collate_fn_output_shapes():
     """Collate function outputs have correct shapes (N, L_max) or (N,)."""
     # 1. Arrange
-    # Create 3 experiences with lengths 3, 5, 4
+    # Create 3 experiences with sequence lengths 3, 5, 4
+    # action_mask and log_probs have length L-1 (for next-token prediction)
     batch = [
         RLExperience(
-            sequence_ids_L=torch.tensor([1, 2, 3]),
-            action_mask_L=torch.tensor([True, True, True]),
+            sequence_ids_L=torch.tensor([1, 2, 3]),  # L=3
+            action_mask_L=torch.tensor([True, True]),  # L-1=2
             advantage=0.1,
-            old_log_probs_L=torch.randn(3),
-            ref_log_probs_L=torch.randn(3),
+            old_log_probs_L=torch.randn(2),  # L-1=2
+            ref_log_probs_L=torch.randn(2),  # L-1=2
         ),
         RLExperience(
-            sequence_ids_L=torch.tensor([1, 2, 3, 4, 5]),
-            action_mask_L=torch.tensor([True, True, True, True, True]),
+            sequence_ids_L=torch.tensor([1, 2, 3, 4, 5]),  # L=5
+            action_mask_L=torch.tensor([True, True, True, True]),  # L-1=4
             advantage=0.2,
-            old_log_probs_L=torch.randn(5),
-            ref_log_probs_L=torch.randn(5),
+            old_log_probs_L=torch.randn(4),  # L-1=4
+            ref_log_probs_L=torch.randn(4),  # L-1=4
         ),
         RLExperience(
-            sequence_ids_L=torch.tensor([1, 2, 3, 4]),
-            action_mask_L=torch.tensor([True, True, True, True]),
+            sequence_ids_L=torch.tensor([1, 2, 3, 4]),  # L=4
+            action_mask_L=torch.tensor([True, True, True]),  # L-1=3
             advantage=0.3,
-            old_log_probs_L=torch.randn(4),
-            ref_log_probs_L=torch.randn(4),
+            old_log_probs_L=torch.randn(3),  # L-1=3
+            ref_log_probs_L=torch.randn(3),  # L-1=3
         ),
     ]
     pad_id = 0
@@ -323,11 +328,12 @@ def test_collate_fn_output_shapes():
 
     # 3. Assert
     N = 3
-    L_max = 5  # longest sequence
-    assert result["input_ids_NL"].shape == (N, L_max)
-    assert result["action_mask_NL"].shape == (N, L_max)
-    assert result["old_log_probs_NL"].shape == (N, L_max)
-    assert result["ref_log_probs_NL"].shape == (N, L_max)
+    L_max_seq = 5  # longest sequence
+    L_max_logp = 4  # L_max_seq - 1
+    assert result["input_ids_NL"].shape == (N, L_max_seq)
+    assert result["action_mask_NL"].shape == (N, L_max_logp)
+    assert result["old_log_probs_NL"].shape == (N, L_max_logp)
+    assert result["ref_log_probs_NL"].shape == (N, L_max_logp)
     assert result["advantages_N"].shape == (N,)
 
 
@@ -335,20 +341,21 @@ def test_collate_fn_output_shapes():
 def test_collate_fn_with_different_pad_tokens():
     """Collate function uses the provided pad_token_id correctly."""
     # 1. Arrange
+    # action_mask and log_probs have length L-1 (for next-token prediction)
     batch = [
         RLExperience(
-            sequence_ids_L=torch.tensor([10, 20]),
-            action_mask_L=torch.tensor([True, True]),
+            sequence_ids_L=torch.tensor([10, 20]),  # L=2
+            action_mask_L=torch.tensor([True]),  # L-1=1
             advantage=0.5,
-            old_log_probs_L=torch.randn(2),
-            ref_log_probs_L=torch.randn(2),
+            old_log_probs_L=torch.randn(1),  # L-1=1
+            ref_log_probs_L=torch.randn(1),  # L-1=1
         ),
         RLExperience(
-            sequence_ids_L=torch.tensor([30, 40, 50, 60]),
-            action_mask_L=torch.tensor([True, True, True, True]),
+            sequence_ids_L=torch.tensor([30, 40, 50, 60]),  # L=4
+            action_mask_L=torch.tensor([True, True, True]),  # L-1=3
             advantage=-0.5,
-            old_log_probs_L=torch.randn(4),
-            ref_log_probs_L=torch.randn(4),
+            old_log_probs_L=torch.randn(3),  # L-1=3
+            ref_log_probs_L=torch.randn(3),  # L-1=3
         ),
     ]
     pad_id = 999
