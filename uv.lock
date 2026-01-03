@@ -1493,8 +1493,8 @@ wheels = [
 
 [[package]]
 name = "retrocast"
-version = "1.dev5"
-source = { git = "https://github.com/ischemist/project-procrustes?branch=misc%2Fintegration#1f1e2996a5b54b9ef07a0e66367ea1a8094f141f" }
+version = "1.dev8"
+source = { git = "https://github.com/ischemist/project-procrustes?branch=misc%2Fintegration#13b1258b9a2a35e82f610b73e9ca96064001d041" }
 dependencies = [
     { name = "packaging" },
     { name = "pydantic" },

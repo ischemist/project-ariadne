@@ -41,7 +41,7 @@ class BeamSearchConfig(BaseModel):
 
 class EvalConfig(BaseModel):
     logbook_dir: Path
-    # unique name for this evaluation run
+    model_name_prefix: str  # for model name in retrocast exports
     eval_name_prefix: str  # e.g., "mkt-cnv-160"
 
     # configure which checkpoint(s) to run
@@ -57,7 +57,7 @@ class EvalConfig(BaseModel):
     @property
     def eval_name(self) -> str:
         """generates a unique name for the run, e.g., 'mkt-cnv-160-prompt=TLSd'"""
-        return f"{self.eval_name_prefix}-prompt={self.prompt_mode}"
+        return f"{self.eval_name_prefix}-prompt={self.prompt_mode.value}"
 
     @property
     def output_dir(self) -> Path:

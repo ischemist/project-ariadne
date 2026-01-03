@@ -68,7 +68,7 @@ def main() -> None:
                 token_count=checkpoint_info.tokens,
                 device=args.device,
             )
-            evaluator.run_benchmark(recalculate=args.recalculate)
+            evaluator.run_pipeline()
 
         console.rule("[bold green]evaluation complete[/]")
 
