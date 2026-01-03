@@ -1,136 +1,185 @@
-import json
 from pathlib import Path
+from typing import Any
 
+import retrocast
+import retrocast.api
+import retrocast.io
 import yaml
+
+# use retrocast's nice reporting tools
+from retrocast.visualization.report import create_single_model_summary_table, generate_markdown_report
+from rich.console import Console
 from tqdm import tqdm
 
-from directmultistep.data.io import load_stock
-from directmultistep.evaluation import metrics
 from directmultistep.evaluation.config import EvalConfig
-from directmultistep.evaluation.schemas import BenchmarkResult
-from directmultistep.evaluation.utils import load_benchmark
+from directmultistep.evaluation.spec_generator import generate_specs_from_benchmark
 from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
+from directmultistep.types import LegacyRouteDict, SmilesStr
+
+console = Console()
 
 
 class Evaluator:
     """
-    a specialized tool for running a trained model against a benchmark dataset.
-    it orchestrates the generation, validation, and metric calculation, with
-    support for resumption.
+    a specialized tool for running a trained model against a retrocast benchmark.
+    it orchestrates inference, delegates evaluation to retrocast, and reports results.
     """
 
     def __init__(self, config: EvalConfig, checkpoint_path: Path, token_count: int, device: str = "cpu") -> None:
         self.config = config
         self.checkpoint_path = checkpoint_path
         self.token_count = token_count
+        self.device = device
 
-        # derive checkpoint-specific paths
-        self.output_dir = self.config.logbook_dir / "evaluations" / self.config.eval_name
+        # --- path setup (dms-native logbook structure) ---
+        self.output_dir = self.config.output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.raw_results_path = self.output_dir / "raw_predictions.json.gz"
+        self.metrics_path = self.output_dir / "retrocast_statistics.json"
+        self.report_path = self.output_dir / "report.md"
 
-        self.results_path = self.output_dir / f"results_tokens_{self.token_count}.jsonl"
-        self.metrics_path = self.output_dir / f"metrics_tokens_{self.token_count}.json"
-
-        # load model config from the training run's logbook directory
+        # --- component setup ---
+        console.log(f"loading model config from [cyan]{config.model_config_path}[/]")
         with open(config.model_config_path) as f:
-            train_config_dict = yaml.safe_load(f)
-        # assuming the training config has a 'model' key
-        model_config = ModelConfig.model_validate(train_config_dict["model"])
+            model_config_dict = yaml.safe_load(f)
+
+        assert "model" in model_config_dict, "Model config not found"
+        model_config = ModelConfig.model_validate(model_config_dict["model"])
+
         self.planner = SynthesisPlanner(
             checkpoint_path=self.checkpoint_path,
             model_config=model_config,
-            device=device,
+            device=self.device,
         )
-        self.stock = load_stock(self.config.stock_path) if self.config.stock_path else None
-        self.results: list[BenchmarkResult] = []
+        self.stock: set[SmilesStr] | None = None  # loaded in run_benchmark
 
-    def _load_previous_results(self) -> set[str]:
-        """loads existing results from the output jsonl file to allow resumption."""
-        self.config.output_dir.mkdir(parents=True, exist_ok=True)
-        if not self.results_path.exists():
-            return set()
-
-        processed_targets = set()
-        with open(self.results_path) as f:
-            for line in f:
-                result = BenchmarkResult.model_validate_json(line)
-                self.results.append(result)
-                processed_targets.add(result.target)
-        return processed_targets
-
-    def _save_result(self, result: BenchmarkResult) -> None:
-        """appends a single result to the internal list and the output jsonl file."""
-        self.results.append(result)
-        with open(self.results_path, "a") as f:
-            f.write(result.model_dump_json() + "\n")
-
-    def run_benchmark(self, show_target_pbar: bool = False, recalculate: bool = False) -> None:
+    def _load_or_run_inference(self, specs_with_ids: list[tuple[Any, str]]) -> dict[str, list[LegacyRouteDict]]:
         """
-        executes the full benchmark evaluation pipeline.
+        runs inference for specs not found in the cache file.
+        loads existing results and appends new ones.
         """
-        benchmark_data = load_benchmark(self.config.benchmark_path)
-        if not recalculate and self.metrics_path.exists():
-            return
-        self._load_previous_results()  # populates self.results
+        raw_results: dict[str, list[LegacyRouteDict]] = {}
+        if self.raw_results_path.exists():
+            console.log(f"found existing raw predictions at [cyan]{self.raw_results_path}[/]. loading...")
+            # load_json_gz returns Any, so we trust the format here.
+            raw_results = retrocast.io.load_json_gz(self.raw_results_path)
 
-        if len(self.results) >= len(benchmark_data):
-            print(f"found complete results file at {self.results_path}. skipping generation and recalculating metrics.")
-            tasks = []
-            if not recalculate:
-                return
-        else:
-            processed_targets = {res.target for res in self.results}
-            tasks = [item for item in benchmark_data if item[0].target not in processed_targets]
+        processed_ids = set(raw_results.keys())
+        tasks_to_run = [(spec, tid) for spec, tid in specs_with_ids if tid not in processed_ids]
 
-        if not tasks:
-            print("warning: no new tasks to run, but results file seems incomplete vs. benchmark file.")
-        else:
-            for spec, ground_truth in tqdm(tasks, desc=f"evaluating '{self.config.eval_name}'"):
+        if not tasks_to_run:
+            console.log("all targets already processed. skipping inference.")
+            return raw_results
+
+        console.log(f"running inference for [cyan]{len(tasks_to_run)}[/] new targets...")
+        with tqdm(tasks_to_run, desc="evaluating") as pbar:
+            for spec, target_id in pbar:
                 predicted_routes = self.planner.predict(
                     specification=spec,
-                    stock=self.stock,
                     beam_size=self.config.beam_search.beam_size,
                     max_new_tokens=self.config.beam_search.max_new_tokens,
                     length_penalty=self.config.beam_search.length_penalty,
-                    show_pbar=show_target_pbar,
                 )
 
-                rank = metrics.calculate_rank(ground_truth=ground_truth, predictions=predicted_routes)
+                raw_prediction_dicts = [route.to_dict() for route in predicted_routes]
+                raw_results[target_id] = raw_prediction_dicts
 
-                result = BenchmarkResult(
-                    target=spec.target,
-                    rank=rank,
-                    num_valid_routes=len(predicted_routes),
-                    predicted_routes=[route.to_dict() for route in predicted_routes],
-                )
-                self._save_result(result)
+                retrocast.io.save_json_gz(raw_results, self.raw_results_path)
 
-        # --- final aggregation and saving ---
-        all_ranks = [res.rank for res in self.results if res.rank is not None]
-        top_k_stats = metrics.compute_top_k_accuracies(
-            ranks=all_ranks, k_values=[1, 2, 3, 5, 10, 20, 50], total_samples=len(benchmark_data)
+        return raw_results
+
+    def run_benchmark(self, recalculate: bool = False) -> None:
+        """executes the full benchmark evaluation pipeline."""
+        console.rule(f"[bold]evaluating '{self.config.eval_name}' on checkpoint {self.token_count}[/]")
+
+        if self.metrics_path.exists() and not recalculate:
+            console.log(f"final metrics found at [cyan]{self.metrics_path}[/]. skipping.")
+            return
+
+        if not self.config.stock_path:
+            raise ValueError("EvalConfig.stock_path must be set to run evaluation.")
+
+        # 1. load resources
+        console.log(f"loading benchmark: [cyan]{self.config.benchmark_path.name}[/]")
+        benchmark = retrocast.io.load_benchmark(self.config.benchmark_path)
+        console.log(f"loading stock: [cyan]{self.config.stock_path.name}[/]")
+        stock_inchikeys = retrocast.io.load_stock_file(self.config.stock_path)
+
+        # 2. generate specifications
+        specs_with_ids = generate_specs_from_benchmark(benchmark, self.config.prompt_mode)
+
+        # 3. run inference (with resumption)
+        raw_predictions = self._load_or_run_inference(specs_with_ids)
+
+        # 4. delegate to retrocast for evaluation
+        console.rule("[bold]running retrocast analysis[/]")
+        adapted_predictions: dict[str, list[retrocast.Route]] = {}
+        for target_id, raw_preds in raw_predictions.items():
+            target_input = retrocast.TargetInput(id=target_id, smiles=benchmark.targets[target_id].smiles)
+            adapted_predictions[target_id] = retrocast.adapt_routes(raw_preds, target_input, adapter_name="dms")
+
+        scored_results = retrocast.api.score_predictions(
+            benchmark=benchmark,
+            predictions=adapted_predictions,
+            stock=stock_inchikeys,
+            model_name=f"dms-{self.token_count}",
+            stock_name=self.config.stock_path.stem,
         )
 
-        # calculate coverage metrics
-        total_valid_routes = sum(res.num_valid_routes for res in self.results)
-        avg_routes_per_target = total_valid_routes / len(self.results) if self.results else 0.0
+        stats = retrocast.api.compute_model_statistics(scored_results)
 
-        # calculate targets with at least N routes
-        n_solved: dict[str, int] = {}
-        for n_valid in [1, 2, 3, 4, 5, 10, 15, 20]:
-            n_solved[f"{n_valid}_routes"] = sum(1 for res in self.results if res.num_valid_routes >= n_valid)
-
-        final_output = {
-            "config": self.config.model_dump(mode="json"),
-            "top_k_accuracy": top_k_stats,
-            "targets_with_at_least": n_solved,
-            "avg_routes_per_target": avg_routes_per_target,
-            "per_target_ranks": {res.target: res.rank for res in self.results},
-        }
+        # 5. report and save
+        console.rule("[bold]results[/]")
+        summary_table = create_single_model_summary_table(stats)
+        console.print(summary_table)
 
         with open(self.metrics_path, "w") as f:
-            json.dump(final_output, f, indent=2)
+            f.write(stats.model_dump_json(indent=2))
+        console.log(f"saved full statistics to [green]{self.metrics_path}[/]")
 
-        print(f"\nevaluation for checkpoint '{self.checkpoint_path.name}' complete.")
-        print(f"evaluation complete. metrics saved to {self.metrics_path}")
+        md_report = generate_markdown_report(stats)
+        with open(self.report_path, "w") as f:
+            f.write(md_report)
+        console.log(f"saved markdown report to [green]{self.report_path}[/]")
+
+        self._export_to_retrocast_dir(adapted_predictions, scored_results, stats, benchmark)
+
+    def _export_to_retrocast_dir(
+        self,
+        adapted_routes: dict[str, list[retrocast.Route]],
+        scored_results: retrocast.EvaluationResults,
+        stats: retrocast.ModelStatistics,
+        benchmark: retrocast.BenchmarkSet,
+    ) -> None:
+        """helper to write artifacts to a retrocast-compliant directory."""
+        console.rule("[bold]exporting to retrocast directory[/]")
+
+        rc_dir = self.config.retrocast_export_root
+        if not self.config.stock_path:  # Should be unreachable due to guard, but satisfies type checker
+            return
+
+        model_name = f"dms-{self.token_count}"
+        bench_name = self.config.eval_name_prefix
+        stock_name = self.config.stock_path.stem
+
+        raw_dir = rc_dir / "2-raw" / model_name / bench_name
+        proc_dir = rc_dir / "3-processed" / bench_name / model_name
+        scored_dir = rc_dir / "4-scored" / bench_name / model_name / stock_name
+        results_dir = rc_dir / "5-results" / bench_name / model_name / stock_name
+
+        for d in [raw_dir, proc_dir, scored_dir, results_dir]:
+            d.mkdir(parents=True, exist_ok=True)
+
+        # 1. save raw predictions (by re-loading the dms-native cache)
+        raw_data = retrocast.io.load_json_gz(self.raw_results_path)
+        retrocast.io.save_json_gz(raw_data, raw_dir / "predictions.json.gz")
+
+        # 2. save the processed routes directly from the passed-in argument
+        retrocast.io.save_routes(adapted_routes, proc_dir / "routes.json.gz")
+
+        # 3. save scored and final results
+        retrocast.io.save_json_gz(scored_results, scored_dir / "evaluation.json.gz")
+        retrocast.io.save_json_gz(stats, results_dir / "statistics.json.gz")
+
+        console.log(f"exported artifacts to [green]{rc_dir}[/]")

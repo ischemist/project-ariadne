@@ -65,6 +65,11 @@ class EvalConfig(BaseModel):
         return self.logbook_dir / "evaluations" / self.eval_name
 
     @property
+    def retrocast_export_root(self) -> Path:
+        """a deterministic subdirectory for retrocast standard artifacts."""
+        return self.output_dir / "retrocast_export"
+
+    @property
     def model_config_path(self) -> Path:
         """infers the path to the training config."""
         return self.logbook_dir / "config.yaml"

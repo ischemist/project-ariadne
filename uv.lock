@@ -323,12 +323,12 @@ requires-dist = [
     { name = "plotly", marker = "extra == 'viz'", specifier = ">=6.3.1" },
     { name = "pydantic", specifier = ">=2.11.9" },
     { name = "rdkit", specifier = ">=2025.3.6" },
-    { name = "retrocast", specifier = ">=0.5.1" },
+    { name = "retrocast", git = "https://github.com/ischemist/project-procrustes?branch=misc%2Fintegration" },
     { name = "scipy", marker = "extra == 'viz'", specifier = ">=1.16.2" },
     { name = "torch", specifier = ">=2.8.0" },
     { name = "tqdm", specifier = ">=4.67.1" },
 ]
-provides-extras = ["viz", "train"]
+provides-extras = ["train", "viz"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1493,8 +1493,8 @@ wheels = [
 
 [[package]]
 name = "retrocast"
-version = "0.5.1"
-source = { registry = "https://pypi.org/simple" }
+version = "1.dev5"
+source = { git = "https://github.com/ischemist/project-procrustes?branch=misc%2Fintegration#1f1e2996a5b54b9ef07a0e66367ea1a8094f141f" }
 dependencies = [
     { name = "packaging" },
     { name = "pydantic" },
@@ -1502,10 +1502,6 @@ dependencies = [
     { name = "rdkit" },
     { name = "rich" },
     { name = "tqdm" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/80/07/12876e3a9febd325c81e2e865196f622b199131a83f727b5af7bb6ef3a37/retrocast-0.5.1.tar.gz", hash = "sha256:dab9750c49b98401b74f9a8465864a3da00e2615972a0669a3a1a8a7217e00d3", size = 691888, upload-time = "2025-12-09T22:57:56.098Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/04/e9/3f62afc69e7e78df41cc59116118dbeef6c72115e7e18cd6752baec9628c/retrocast-0.5.1-py3-none-any.whl", hash = "sha256:46c4c9257fbd20257cdd9f5e65fa87aa07e7ab5f7137638fe8f95e0a9a37ef9e", size = 113866, upload-time = "2025-12-09T22:57:57.217Z" },
 ]
 
 [[package]]
