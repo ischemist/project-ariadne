@@ -63,6 +63,8 @@ def collect_rollouts(
     # --- 2. GENERATE (SAMPLING / BEAM) ---
     # raw_sequences is list of list of tensors (batch -> beams -> len)
     # switch to sampling if you want variance! beam search has std=0 often.
+    unwrapped_policy = accelerator.unwrap_model(policy_model)
+    generator.model = unwrapped_policy
     raw_sequences_BsL, _ = generator.generate(
         input_ids_BL=prompt_ids_BL,
         beam_size=s,
@@ -74,14 +76,8 @@ def collect_rollouts(
 
     # Flatten the batch for reward processing
     # N = B * s
-    flat_generations_str: list[str] = []
-    flat_generations_ids: list[Tensor] = []
-
-    for b in range(B):
-        for i in range(s):
-            seq_tensor = raw_sequences_BsL[b][i]
-            flat_generations_ids.append(seq_tensor)
-            flat_generations_str.append(tokenizer.decode(seq_tensor.tolist()))
+    flat_generations_ids = [seq for prompt_seqs in raw_sequences_BsL for seq in prompt_seqs]
+    flat_generations_str = [tokenizer.decode(seq.tolist()) for seq in flat_generations_ids]
 
     # --- 3. REWARDS & ADVANTAGES ---
     rewards_N = reward_fn(flat_generations_str)  # shape (N,)
@@ -110,7 +106,7 @@ def collect_rollouts(
     labels_NL = padded_trajectories_NL[:, 1:]
 
     # Mask: True where token is generated (not prompt, not padding)
-    action_mask_NL = torch.arange(seq_len, device=device)[None, :] >= prompt_lengths_broadcast_N[:, None]
+    action_mask_NL = torch.arange(seq_len, device=device)[None, :] >= (prompt_lengths_broadcast_N[:, None] - 1)
     action_mask_NL &= labels_NL != pad_id
 
     # forward passes (chunked if N is huge to avoid OOM)
@@ -127,16 +123,17 @@ def collect_rollouts(
         ref_log_probs_NL = torch.gather(ref_log_probs_NL, 2, labels_NL.unsqueeze(-1)).squeeze(-1)
 
     # --- 5. POPULATE BUFFER ---
-    for i in range(len(flat_generations_ids)):
-        # moving to CPU to store in buffer
-        exp = RLExperience(
+    experiences = [
+        RLExperience(
             sequence_ids_L=padded_trajectories_NL[i].cpu(),
             action_mask_L=action_mask_NL[i].cpu(),
             advantage=advantages_N[i].item(),
             old_log_probs_L=old_log_probs_NL[i].cpu(),
             ref_log_probs_L=ref_log_probs_NL[i].cpu(),
         )
-        buffer.add(exp)
+        for i in range(len(flat_generations_ids))
+    ]
+    buffer.items.extend(experiences)
 
     return {
         "reward/mean": rewards_N.mean().item(),
@@ -204,8 +201,9 @@ def train_grpo(
             collected_prompts += len(specs)
 
         # Log rollout stats
-        avg_rew = sum(s["reward/mean"] for s in reward_stats) / len(reward_stats)
-        avg_rew_std = sum(s["reward/std"] for s in reward_stats) / len(reward_stats)
+        total_rewards = sum(s["reward/mean"] * s["count"] for s in reward_stats)
+        total_count = sum(s["count"] for s in reward_stats)
+        avg_rew = total_rewards / total_count if total_count > 0 else 0.0
 
         # --- PHASE 2: OPTIMIZATION (INNER LOOP) ---
         # Create a dataloader from the buffer
@@ -258,13 +256,16 @@ def train_grpo(
 
                 training_state.global_step += 1
 
+                if training_state.global_step % grpo_config.save_every_n_steps == 0 and accelerator.is_main_process:
+                    accelerator.print(f"step {training_state.global_step}: saving checkpoint...")
+                    accelerator.save_state(str(config.checkpoint_dir / f"step_{training_state.global_step}"))
+
                 # logging inside the inner loop is fine, or aggregate it
                 if training_state.global_step % grpo_config.log_every_n_steps == 0:
                     log_payload = {k: v.item() if isinstance(v, torch.Tensor) else v for k, v in train_metrics.items()}
                     log_payload["step"] = training_state.global_step
                     log_payload["lr"] = scheduler.get_last_lr()[0]
                     log_payload["reward/mean"] = avg_rew
-                    log_payload["reward/std"] = avg_rew_std
                     accelerator.log(log_payload, step=training_state.global_step)
                     if accelerator.is_main_process:
                         logger.log(log_payload)

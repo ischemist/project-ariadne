@@ -14,13 +14,14 @@ class RLExperience:
 
     dimensions:
         L: sequence length (L_full)
+        L_seq: sequence length for log_probs/masks (L - 1)
     """
 
     sequence_ids_L: Tensor  # shape (L,)
-    action_mask_L: Tensor  # shape (L,) boolean (true for generated tokens)
+    action_mask_L: Tensor  # shape (L_seq,) boolean (true for generated tokens)
     advantage: float  # scalar, normalized per group
-    old_log_probs_L: Tensor  # shape (L,) - fixed at rollout time
-    ref_log_probs_L: Tensor  # shape (L,) - fixed at rollout time
+    old_log_probs_L: Tensor  # shape (L_seq,) - fixed at rollout time
+    ref_log_probs_L: Tensor  # shape (L_seq,) - fixed at rollout time
 
 
 class RolloutBuffer(Dataset[RLExperience]):
@@ -45,7 +46,15 @@ def rl_collate_fn(batch: list[RLExperience], pad_token_id: int) -> dict[str, Ten
     """
     collates a list of experiences into a batch for training.
 
-    returns dictionary with tensors of shape (N, L_max) where N is batch size.
+    returns dictionary with tensors:
+        - `input_ids_NL`: (N, L_max_seq)
+        - `action_mask_NL`: (N, L_max_logp)
+        - `old_log_probs_NL`: (N, L_max_logp)
+        - `ref_log_probs_NL`: (N, L_max_logp)
+        - `advantages_N`: (N,)
+
+    where N is batch size, L_max_seq is the max sequence length, and
+    L_max_logp is the max log_prob/mask length (L_max_seq - 1).
     """
     # 1. sequence_ids padding
     seqs = [x.sequence_ids_L for x in batch]

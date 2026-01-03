@@ -237,10 +237,10 @@ def sample_rl_experience() -> RLExperience:
     """Minimal RLExperience for testing."""
     return RLExperience(
         sequence_ids_L=torch.tensor([1, 10, 20, 30, 2]),
-        action_mask_L=torch.tensor([False, False, True, True, True]),
+        action_mask_L=torch.tensor([False, True, True, True]),  # Length L-1
         advantage=0.5,
-        old_log_probs_L=torch.randn(5),
-        ref_log_probs_L=torch.randn(5),
+        old_log_probs_L=torch.randn(4),  # Length L-1
+        ref_log_probs_L=torch.randn(4),  # Length L-1
     )
 
 

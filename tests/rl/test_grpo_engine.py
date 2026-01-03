@@ -512,9 +512,9 @@ def test_buffer_to_dataloader_integration(sample_rl_experiences_varied_length, m
     L_max = 6  # longest sequence in sample_rl_experiences_varied_length
 
     assert batch["input_ids_NL"].shape == (N, L_max), "input_ids should be (N, L_max)"
-    assert batch["action_mask_NL"].shape == (N, L_max), "action_mask should be (N, L_max)"
-    assert batch["old_log_probs_NL"].shape == (N, L_max), "old_log_probs should be (N, L_max)"
-    assert batch["ref_log_probs_NL"].shape == (N, L_max), "ref_log_probs should be (N, L_max)"
+    assert batch["action_mask_NL"].shape == (N, L_max - 1), "action_mask should be (N, L_max - 1)"
+    assert batch["old_log_probs_NL"].shape == (N, L_max - 1), "old_log_probs should be (N, L_max - 1)"
+    assert batch["ref_log_probs_NL"].shape == (N, L_max - 1), "ref_log_probs should be (N, L_max - 1)"
     assert batch["advantages_N"].shape == (N,), "advantages should be (N,)"
 
     # Verify padding was applied correctly
