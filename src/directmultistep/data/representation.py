@@ -9,6 +9,9 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Any, ClassVar
 
+from retrocast.models.chem import Molecule as RetrocastMolecule
+from retrocast.models.chem import Route as RetrocastRoute
+
 from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.sexpr import Atom, List, SExpr
 from directmultistep.data.sexpr import parse as parse_sexpr
@@ -404,6 +407,25 @@ class RouteNode:
             return RouteNode(smiles=self.smiles, children=permuted_children)
         else:
             return RouteNode(smiles=self.smiles, children=new_children)
+
+    @classmethod
+    def from_retrocast_route(cls, rc_route: RetrocastRoute) -> RouteNode:
+        """
+        constructs a RouteNode from a retrocast.models.chem.Route object.
+        this acts as the translation layer between the two schemas.
+        """
+        return cls._from_rc_mol(rc_route.target)
+
+    @classmethod
+    def _from_rc_mol(cls, rc_mol: RetrocastMolecule) -> RouteNode:
+        """
+        recursively converts a retrocast Molecule into a dms RouteNode.
+        """
+        if rc_mol.is_leaf or not rc_mol.synthesis_step:
+            return cls(smiles=SmilesStr(rc_mol.smiles), children=())
+
+        children = tuple(cls._from_rc_mol(reactant) for reactant in rc_mol.synthesis_step.reactants)
+        return cls(smiles=SmilesStr(rc_mol.smiles), children=children)
 
 
 if __name__ == "__main__":

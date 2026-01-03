@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, FilePath, model_validator
 
+from directmultistep.data.prompt import PromptMode
+
 
 class CheckpointInfo(BaseModel):
     """a simple container for a checkpoint's path and token count."""
@@ -40,10 +42,12 @@ class BeamSearchConfig(BaseModel):
 class EvalConfig(BaseModel):
     logbook_dir: Path
     # unique name for this evaluation run
-    eval_name: str
+    eval_name_prefix: str  # e.g., "mkt-cnv-160"
 
     # configure which checkpoint(s) to run
     checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)  # type: ignore
+
+    prompt_mode: PromptMode = PromptMode.T
 
     benchmark_path: FilePath
     stock_path: FilePath | None = None
@@ -51,8 +55,13 @@ class EvalConfig(BaseModel):
     beam_search: BeamSearchConfig
 
     @property
+    def eval_name(self) -> str:
+        """generates a unique name for the run, e.g., 'mkt-cnv-160_mode-tls'"""
+        return f"{self.eval_name_prefix}-prompt={self.prompt_mode}"
+
+    @property
     def output_dir(self) -> Path:
-        """the directory where all outputs for this eval will be saved."""
+        """the directory where all dms-native outputs for this eval will be saved."""
         return self.logbook_dir / "evaluations" / self.eval_name
 
     @property
