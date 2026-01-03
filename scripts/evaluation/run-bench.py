@@ -1,12 +1,10 @@
-# scripts/evaluation/run-bench.py
-
 """
 runs the dms-v2 evaluation pipeline using a standardized eval_config.yaml.
 
 this script is the main entry point for evaluating model checkpoints.
 
 usage:
-    uv run scripts/evaluation/run-bench.py path/to/your/eval_config.yaml --device cuda:0
+    uv run scripts/evaluation/run-bench.py data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-cnv-160/eval_config.yaml --device cpu
 """
 
 import argparse
@@ -17,12 +15,10 @@ import yaml
 from pydantic import ValidationError
 from rich.console import Console
 
-# make sure we're using our new, refactored components
 from directmultistep.evaluation.config import EvalConfig
 from directmultistep.evaluation.runner import Evaluator
 from directmultistep.logging import configure_logging_for_cli
 
-# configure logging to be informative
 configure_logging_for_cli()
 console = Console()
 

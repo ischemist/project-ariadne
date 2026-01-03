@@ -56,7 +56,7 @@ class EvalConfig(BaseModel):
 
     @property
     def eval_name(self) -> str:
-        """generates a unique name for the run, e.g., 'mkt-cnv-160_mode-tls'"""
+        """generates a unique name for the run, e.g., 'mkt-cnv-160-prompt=TLSd'"""
         return f"{self.eval_name_prefix}-prompt={self.prompt_mode}"
 
     @property
