@@ -20,17 +20,20 @@ from directmultistep.data.representation import RouteNode
 from directmultistep.rl.reward import StockCheckReward
 from directmultistep.types import SmilesStr
 
+# Helper constant for the mock path
+PARSE_FN_PATH = "directmultistep.rl.reward._parse_generation_to_route"
+
 # =============================================================================
 # Unit Tests - Binary Reward (_calculate_binary_reward)
 # =============================================================================
 
 
 @pytest.mark.unit
-def test_binary_reward_single_leaf_in_stock(reward_binary_simple, route_node_single_leaf_A, spec_leaf_A):
+def test_binary_reward_single_leaf_in_stock(reward_binary_simple, route_node_single_leaf_A):
     """Binary reward for single leaf in stock should be 1.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_leaf_A, route_node_single_leaf_A)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_single_leaf_A
         generations = ["<sos> (target A) (leaf (mol A)) <eos>"]
 
         # Act
@@ -42,11 +45,11 @@ def test_binary_reward_single_leaf_in_stock(reward_binary_simple, route_node_sin
 
 
 @pytest.mark.unit
-def test_binary_reward_single_leaf_out_of_stock(reward_binary_simple, route_node_single_leaf_D, spec_simple):
+def test_binary_reward_single_leaf_out_of_stock(reward_binary_simple, route_node_single_leaf_D):
     """Binary reward for single leaf not in stock should be 0.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_single_leaf_D)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_single_leaf_D
         generations = ["<sos> (target D) (leaf (mol D)) <eos>"]
 
         # Act
@@ -58,11 +61,11 @@ def test_binary_reward_single_leaf_out_of_stock(reward_binary_simple, route_node
 
 
 @pytest.mark.unit
-def test_binary_reward_1step_all_in_stock(reward_binary_simple, route_node_1step_all_in_stock, spec_simple):
+def test_binary_reward_1step_all_in_stock(reward_binary_simple, route_node_1step_all_in_stock):
     """Binary reward for 1-step route with all materials in stock should be 1.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -74,11 +77,11 @@ def test_binary_reward_1step_all_in_stock(reward_binary_simple, route_node_1step
 
 
 @pytest.mark.unit
-def test_binary_reward_1step_partial_stock(reward_binary_simple, route_node_1step_partial_stock, spec_simple):
+def test_binary_reward_1step_partial_stock(reward_binary_simple, route_node_1step_partial_stock):
     """Binary reward for 1-step route with some materials out of stock should be 0.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_partial_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_partial_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -90,11 +93,11 @@ def test_binary_reward_1step_partial_stock(reward_binary_simple, route_node_1ste
 
 
 @pytest.mark.unit
-def test_binary_reward_1step_none_in_stock(reward_binary_simple, route_node_1step_none_in_stock, spec_simple):
+def test_binary_reward_1step_none_in_stock(reward_binary_simple, route_node_1step_none_in_stock):
     """Binary reward for 1-step route with no materials in stock should be 0.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_none_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_none_in_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -106,11 +109,11 @@ def test_binary_reward_1step_none_in_stock(reward_binary_simple, route_node_1ste
 
 
 @pytest.mark.unit
-def test_binary_reward_2step_all_in_stock(reward_binary_simple, route_node_2step_all_in_stock, spec_simple):
+def test_binary_reward_2step_all_in_stock(reward_binary_simple, route_node_2step_all_in_stock):
     """Binary reward for 2-step route with all leaves in stock should be 1.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_2step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_2step_all_in_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -122,11 +125,11 @@ def test_binary_reward_2step_all_in_stock(reward_binary_simple, route_node_2step
 
 
 @pytest.mark.unit
-def test_binary_reward_2step_partial_stock(reward_binary_simple, route_node_2step_partial_stock, spec_simple):
+def test_binary_reward_2step_partial_stock(reward_binary_simple, route_node_2step_partial_stock):
     """Binary reward for 2-step route with some leaves out of stock should be 0.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_2step_partial_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_2step_partial_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -157,11 +160,11 @@ def test_binary_reward_none_route():
 
 
 @pytest.mark.unit
-def test_shaped_reward_single_leaf_in_stock(reward_shaped_simple, route_node_single_leaf_A, spec_leaf_A):
+def test_shaped_reward_single_leaf_in_stock(reward_shaped_simple, route_node_single_leaf_A):
     """Shaped reward for single leaf in stock should be 1.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_leaf_A, route_node_single_leaf_A)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_single_leaf_A
         generations = ["<sos> (target A) (leaf (mol A)) <eos>"]
 
         # Act
@@ -173,11 +176,11 @@ def test_shaped_reward_single_leaf_in_stock(reward_shaped_simple, route_node_sin
 
 
 @pytest.mark.unit
-def test_shaped_reward_single_leaf_out_of_stock(reward_shaped_simple, route_node_single_leaf_D, spec_simple):
+def test_shaped_reward_single_leaf_out_of_stock(reward_shaped_simple, route_node_single_leaf_D):
     """Shaped reward for single leaf not in stock should be 0.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_single_leaf_D)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_single_leaf_D
         generations = ["<sos> (target D) (leaf (mol D)) <eos>"]
 
         # Act
@@ -189,11 +192,11 @@ def test_shaped_reward_single_leaf_out_of_stock(reward_shaped_simple, route_node
 
 
 @pytest.mark.unit
-def test_shaped_reward_1step_all_in_stock(reward_shaped_simple, route_node_1step_all_in_stock, spec_simple):
+def test_shaped_reward_1step_all_in_stock(reward_shaped_simple, route_node_1step_all_in_stock):
     """Shaped reward for 1-step route with all materials in stock should be 1.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -205,11 +208,11 @@ def test_shaped_reward_1step_all_in_stock(reward_shaped_simple, route_node_1step
 
 
 @pytest.mark.unit
-def test_shaped_reward_1step_partial_stock(reward_shaped_simple, route_node_1step_partial_stock, spec_simple):
+def test_shaped_reward_1step_partial_stock(reward_shaped_simple, route_node_1step_partial_stock):
     """Shaped reward for 1-step route with partial stock should be 0.5 (1 out of 2)."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_partial_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_partial_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -221,11 +224,11 @@ def test_shaped_reward_1step_partial_stock(reward_shaped_simple, route_node_1ste
 
 
 @pytest.mark.unit
-def test_shaped_reward_1step_none_in_stock(reward_shaped_simple, route_node_1step_none_in_stock, spec_simple):
+def test_shaped_reward_1step_none_in_stock(reward_shaped_simple, route_node_1step_none_in_stock):
     """Shaped reward for 1-step route with no materials in stock should be 0.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_none_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_none_in_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -237,12 +240,12 @@ def test_shaped_reward_1step_none_in_stock(reward_shaped_simple, route_node_1ste
 
 
 @pytest.mark.unit
-def test_shaped_reward_1step_three_leaves_partial(reward_shaped_simple, spec_simple):
+def test_shaped_reward_1step_three_leaves_partial(reward_shaped_simple):
     """Shaped reward for route with 3 leaves, 2 in stock should be 2/3."""
     # Arrange
     route = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol B)) (leaf (mol D))))")
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -254,11 +257,11 @@ def test_shaped_reward_1step_three_leaves_partial(reward_shaped_simple, spec_sim
 
 
 @pytest.mark.unit
-def test_shaped_reward_2step_all_in_stock(reward_shaped_simple, route_node_2step_all_in_stock, spec_simple):
+def test_shaped_reward_2step_all_in_stock(reward_shaped_simple, route_node_2step_all_in_stock):
     """Shaped reward for 2-step route with all leaves in stock should be 1.0."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_2step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_2step_all_in_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -270,11 +273,11 @@ def test_shaped_reward_2step_all_in_stock(reward_shaped_simple, route_node_2step
 
 
 @pytest.mark.unit
-def test_shaped_reward_2step_partial_stock(reward_shaped_simple, route_node_2step_partial_stock, spec_simple):
+def test_shaped_reward_2step_partial_stock(reward_shaped_simple, route_node_2step_partial_stock):
     """Shaped reward for 2-step route with 2/3 leaves in stock should be 2/3."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_2step_partial_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_2step_partial_stock
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -286,7 +289,7 @@ def test_shaped_reward_2step_partial_stock(reward_shaped_simple, route_node_2ste
 
 
 @pytest.mark.unit
-def test_shaped_reward_3step_complex(reward_shaped_simple, spec_simple):
+def test_shaped_reward_3step_complex(reward_shaped_simple):
     """Shaped reward for 3-step complex route with 3/4 leaves in stock should be 0.75."""
     # Arrange - R <- I1M1 + I1M2; I1M1 <- A + B; I1M2 <- C + D (A,B,C in stock; D out)
     route = RouteNode.from_s_expr(
@@ -294,8 +297,8 @@ def test_shaped_reward_3step_complex(reward_shaped_simple, spec_simple):
         "(reaction (mol I1M1) (children (leaf (mol A)) (leaf (mol B)))) "
         "(reaction (mol I1M2) (children (leaf (mol C)) (leaf (mol D))))))"
     )
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -337,12 +340,12 @@ def test_shaped_reward_empty_route():
 
 
 @pytest.mark.unit
-def test_shaped_reward_duplicate_leaves(reward_shaped_simple, spec_simple):
+def test_shaped_reward_duplicate_leaves(reward_shaped_simple):
     """Route with duplicate leaf molecules should count each occurrence."""
     # Arrange - Route: R <- A + A + B, all in stock, so 3/3 = 1.0
     route = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol A)) (leaf (mol B))))")
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route
         generations = ["<sos> (target R) (reaction ...) <eos>"]
 
         # Act
@@ -363,17 +366,16 @@ def test_batch_processing_mixed_validity(
     reward_binary_simple,
     route_node_1step_all_in_stock,
     route_node_1step_partial_stock,
-    spec_simple,
 ):
     """Test batch with valid and invalid routes."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
+    with patch(PARSE_FN_PATH) as mock_parse:
         # First call: valid, all in stock
         # Second call: valid, partial stock
         # Third call: invalid syntax -> None
         mock_parse.side_effect = [
-            (spec_simple, route_node_1step_all_in_stock),
-            (spec_simple, route_node_1step_partial_stock),
+            route_node_1step_all_in_stock,
+            route_node_1step_partial_stock,
             None,
         ]
         generations = ["gen1", "gen2", "gen3_invalid"]
@@ -394,15 +396,14 @@ def test_batch_processing_all_valid_binary(
     route_node_1step_all_in_stock,
     route_node_1step_partial_stock,
     route_node_1step_none_in_stock,
-    spec_simple,
 ):
     """Test batch with all valid routes using binary reward."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
+    with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.side_effect = [
-            (spec_simple, route_node_1step_all_in_stock),
-            (spec_simple, route_node_1step_partial_stock),
-            (spec_simple, route_node_1step_none_in_stock),
+            route_node_1step_all_in_stock,
+            route_node_1step_partial_stock,
+            route_node_1step_none_in_stock,
         ]
         generations = ["gen1", "gen2", "gen3"]
 
@@ -422,15 +423,14 @@ def test_batch_processing_all_valid_shaped(
     route_node_1step_all_in_stock,
     route_node_1step_partial_stock,
     route_node_1step_none_in_stock,
-    spec_simple,
 ):
     """Test batch with all valid routes using shaped reward."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
+    with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.side_effect = [
-            (spec_simple, route_node_1step_all_in_stock),  # 2/2 = 1.0
-            (spec_simple, route_node_1step_partial_stock),  # 1/2 = 0.5
-            (spec_simple, route_node_1step_none_in_stock),  # 0/2 = 0.0
+            route_node_1step_all_in_stock,  # 2/2 = 1.0
+            route_node_1step_partial_stock,  # 1/2 = 0.5
+            route_node_1step_none_in_stock,  # 0/2 = 0.0
         ]
         generations = ["gen1", "gen2", "gen3"]
 
@@ -461,7 +461,7 @@ def test_batch_processing_empty_batch(reward_binary_simple):
 def test_batch_processing_all_invalid(reward_binary_simple):
     """Test batch where all generations fail to parse."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
+    with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.side_effect = [None, None, None]
         generations = ["invalid1", "invalid2", "invalid3"]
 
@@ -479,11 +479,11 @@ def test_batch_processing_all_invalid(reward_binary_simple):
 
 
 @pytest.mark.contract
-def test_returns_tensor(reward_binary_simple, route_node_1step_all_in_stock, spec_simple):
+def test_returns_tensor(reward_binary_simple, route_node_1step_all_in_stock):
     """Reward calculation should return a torch.Tensor."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["gen1"]
 
         # Act
@@ -494,11 +494,11 @@ def test_returns_tensor(reward_binary_simple, route_node_1step_all_in_stock, spe
 
 
 @pytest.mark.contract
-def test_tensor_shape_matches_batch_size(reward_binary_simple, route_node_1step_all_in_stock, spec_simple):
+def test_tensor_shape_matches_batch_size(reward_binary_simple, route_node_1step_all_in_stock):
     """Returned tensor shape should match batch size."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["gen1"] * 5
 
         # Act
@@ -510,11 +510,11 @@ def test_tensor_shape_matches_batch_size(reward_binary_simple, route_node_1step_
 
 
 @pytest.mark.contract
-def test_tensor_dtype_is_float32(reward_binary_simple, route_node_1step_all_in_stock, spec_simple):
+def test_tensor_dtype_is_float32(reward_binary_simple, route_node_1step_all_in_stock):
     """Returned tensor dtype should be float32."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["gen1"]
 
         # Act
@@ -525,12 +525,12 @@ def test_tensor_dtype_is_float32(reward_binary_simple, route_node_1step_all_in_s
 
 
 @pytest.mark.contract
-def test_tensor_device_matches_initialized_device(stock_simple, route_node_1step_all_in_stock, spec_simple):
+def test_tensor_device_matches_initialized_device(stock_simple, route_node_1step_all_in_stock):
     """Returned tensor should be on the device specified during initialization."""
     # Arrange
     reward_calc = StockCheckReward(stock=stock_simple, use_reward_shaping=False, device="cpu")
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["gen1"]
 
         # Act
@@ -541,17 +541,17 @@ def test_tensor_device_matches_initialized_device(stock_simple, route_node_1step
 
 
 @pytest.mark.contract
-def test_deterministic_output(reward_binary_simple, route_node_1step_all_in_stock, spec_simple):
+def test_deterministic_output(reward_binary_simple, route_node_1step_all_in_stock):
     """Same input should produce identical output."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["gen1"]
 
         # Act
         rewards1 = reward_binary_simple(generations)
         # Reset mock to return same value
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+        mock_parse.return_value = route_node_1step_all_in_stock
         rewards2 = reward_binary_simple(generations)
 
         # Assert
@@ -559,11 +559,11 @@ def test_deterministic_output(reward_binary_simple, route_node_1step_all_in_stoc
 
 
 @pytest.mark.contract
-def test_no_gradient_tracking(reward_binary_simple, route_node_1step_all_in_stock, spec_simple):
+def test_no_gradient_tracking(reward_binary_simple, route_node_1step_all_in_stock):
     """Rewards should not have gradients (no_grad context)."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["gen1"]
 
         # Act
@@ -582,7 +582,7 @@ def test_no_gradient_tracking(reward_binary_simple, route_node_1step_all_in_stoc
 def test_handles_parse_failure_gracefully(reward_binary_simple):
     """Parse failure (returns None) should result in 0.0 reward without crashing."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
+    with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = None
         generations = ["invalid_syntax"]
 
@@ -595,13 +595,13 @@ def test_handles_parse_failure_gracefully(reward_binary_simple):
 
 
 @pytest.mark.unit
-def test_empty_stock_all_zero(route_node_1step_all_in_stock, spec_simple):
+def test_empty_stock_all_zero(route_node_1step_all_in_stock):
     """With empty stock, all routes should get 0.0 reward."""
     # Arrange
     empty_stock: set[SmilesStr] = set()
     reward_calc = StockCheckReward(stock=empty_stock, use_reward_shaping=False, device="cpu")
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["gen1"]
 
         # Act
@@ -618,18 +618,16 @@ def test_empty_stock_all_zero(route_node_1step_all_in_stock, spec_simple):
 
 
 @pytest.mark.unit
-def test_binary_vs_shaped_all_in_stock(
-    reward_binary_simple, reward_shaped_simple, route_node_1step_all_in_stock, spec_simple
-):
+def test_binary_vs_shaped_all_in_stock(reward_binary_simple, reward_shaped_simple, route_node_1step_all_in_stock):
     """Binary and shaped should agree (both 1.0) when all materials are in stock."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_all_in_stock
         generations = ["gen1"]
 
         # Act
         binary_rewards = reward_binary_simple(generations)
-        mock_parse.return_value = (spec_simple, route_node_1step_all_in_stock)
+        mock_parse.return_value = route_node_1step_all_in_stock
         shaped_rewards = reward_shaped_simple(generations)
 
         # Assert
@@ -638,18 +636,16 @@ def test_binary_vs_shaped_all_in_stock(
 
 
 @pytest.mark.unit
-def test_binary_vs_shaped_none_in_stock(
-    reward_binary_simple, reward_shaped_simple, route_node_1step_none_in_stock, spec_simple
-):
+def test_binary_vs_shaped_none_in_stock(reward_binary_simple, reward_shaped_simple, route_node_1step_none_in_stock):
     """Binary and shaped should agree (both 0.0) when no materials are in stock."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_none_in_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_none_in_stock
         generations = ["gen1"]
 
         # Act
         binary_rewards = reward_binary_simple(generations)
-        mock_parse.return_value = (spec_simple, route_node_1step_none_in_stock)
+        mock_parse.return_value = route_node_1step_none_in_stock
         shaped_rewards = reward_shaped_simple(generations)
 
         # Assert
@@ -658,18 +654,16 @@ def test_binary_vs_shaped_none_in_stock(
 
 
 @pytest.mark.unit
-def test_binary_vs_shaped_partial_stock(
-    reward_binary_simple, reward_shaped_simple, route_node_1step_partial_stock, spec_simple
-):
+def test_binary_vs_shaped_partial_stock(reward_binary_simple, reward_shaped_simple, route_node_1step_partial_stock):
     """Binary and shaped should differ when only some materials are in stock."""
     # Arrange
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
-        mock_parse.return_value = (spec_simple, route_node_1step_partial_stock)
+    with patch(PARSE_FN_PATH) as mock_parse:
+        mock_parse.return_value = route_node_1step_partial_stock
         generations = ["gen1"]
 
         # Act
         binary_rewards = reward_binary_simple(generations)
-        mock_parse.return_value = (spec_simple, route_node_1step_partial_stock)
+        mock_parse.return_value = route_node_1step_partial_stock
         shaped_rewards = reward_shaped_simple(generations)
 
         # Assert
@@ -678,7 +672,7 @@ def test_binary_vs_shaped_partial_stock(
 
 
 @pytest.mark.unit
-def test_shaped_reward_gradient_from_zero_to_one(reward_shaped_simple, spec_simple):
+def test_shaped_reward_gradient_from_zero_to_one(reward_shaped_simple):
     """Shaped reward should provide gradient: 0.0 -> 0.33 -> 0.67 -> 1.0."""
     # Arrange - create routes with increasing fraction of materials in stock (A,B,C in stock; D,E,F not)
     route_0_of_3 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol D)) (leaf (mol E)) (leaf (mol F))))")
@@ -686,12 +680,12 @@ def test_shaped_reward_gradient_from_zero_to_one(reward_shaped_simple, spec_simp
     route_2_of_3 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol B)) (leaf (mol F))))")
     route_3_of_3 = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol B)) (leaf (mol C))))")
 
-    with patch("directmultistep.rl.reward.parse_and_canonicalize") as mock_parse:
+    with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.side_effect = [
-            (spec_simple, route_0_of_3),
-            (spec_simple, route_1_of_3),
-            (spec_simple, route_2_of_3),
-            (spec_simple, route_3_of_3),
+            route_0_of_3,
+            route_1_of_3,
+            route_2_of_3,
+            route_3_of_3,
         ]
         generations = ["gen1", "gen2", "gen3", "gen4"]
 

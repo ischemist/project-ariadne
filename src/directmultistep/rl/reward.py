@@ -1,13 +1,29 @@
 import torch
 
+from directmultistep.data.prompt import parse_synthesis_generation
 from directmultistep.data.representation import RouteNode
-from directmultistep.evaluation.postprocessing import (
-    is_route_valid_for_stock,
-    parse_and_canonicalize,
-)
+from directmultistep.exceptions import DMSException
 from directmultistep.types import SmilesStr
 
 type Tensor = torch.Tensor
+
+
+def _parse_generation_to_route(gen_str: str) -> RouteNode | None:
+    """
+    parses a generation string and returns a canonicalized RouteNode, or None on failure.
+    """
+    try:
+        result = parse_synthesis_generation(gen_str)
+        return result.route.canonicalize()
+    except DMSException:
+        return None
+
+
+def _is_route_in_stock(route: RouteNode, stock: set[SmilesStr]) -> bool:
+    """
+    returns True if all starting materials of the route are in stock.
+    """
+    return set(route.starting_materials).issubset(stock)
 
 
 class StockCheckReward:
@@ -29,7 +45,7 @@ class StockCheckReward:
         """returns 1.0 if all leaves are in stock, 0.0 otherwise."""
         if route is None:
             return 0.0
-        return 1.0 if is_route_valid_for_stock(route, self.stock) else 0.0
+        return 1.0 if _is_route_in_stock(route, self.stock) else 0.0
 
     def _calculate_shaped_reward(self, route: RouteNode | None) -> float:
         """returns the fraction of leaf nodes that are in stock."""
@@ -54,11 +70,7 @@ class StockCheckReward:
         """
         rewards: list[float] = []
         for gen_str in generations:
-            # your existing postprocessing function is perfect for this.
-            # it handles parsing, canonicalization, and syntax errors gracefully.
-            parsed_result = parse_and_canonicalize(gen_str)
-
-            route = parsed_result[1] if parsed_result else None
+            route = _parse_generation_to_route(gen_str)
 
             if self.use_reward_shaping:
                 reward = self._calculate_shaped_reward(route)
