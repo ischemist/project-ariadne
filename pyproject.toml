@@ -51,8 +51,8 @@ viz = [
   "scipy>=1.16.2",
 ]
 
-[tool.uv.sources]
-retrocast = { git = "https://github.com/ischemist/project-procrustes", branch = "misc/integration" }
+# [tool.uv.sources]
+# retrocast = { git = "https://github.com/ischemist/project-procrustes", branch = "misc/integration" }
 
 [tool.mypy]
 strict = true
