@@ -3,7 +3,7 @@ import os
 
 logger = logging.getLogger("dms")
 
-# Default to silence. This ensures that if someone imports retrocast
+# Default to silence. This ensures that if someone imports directmultistep
 # but doesn't configure logging, they don't get spammed.
 logger.addHandler(logging.NullHandler())
 

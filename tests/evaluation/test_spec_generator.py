@@ -12,6 +12,7 @@ import retrocast.io
 from retrocast.models.benchmark import BenchmarkSet, BenchmarkTarget
 from retrocast.models.chem import Molecule, ReactionStep, Route
 
+from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.prompt import PromptMode
 from directmultistep.evaluation.spec_generator import generate_specs_from_benchmark
 
@@ -262,6 +263,68 @@ def test_generate_specs_canonical_smiles(real_benchmark: BenchmarkSet):
     for spec, target_id in specs_with_ids:
         benchmark_target = real_benchmark.targets[target_id]
         # the spec target should be canonical
-        from directmultistep.chem import canonicalize_smiles
-
         assert spec.target == canonicalize_smiles(benchmark_target.smiles)
+
+
+@pytest.mark.unit
+def test_generate_specs_mode_TSc_uses_combined_sms(minimal_benchmark: BenchmarkSet):
+    # 1. arrange
+    prompt_mode = PromptMode.TSc
+
+    # 2. act
+    specs_with_ids = generate_specs_from_benchmark(minimal_benchmark, prompt_mode)
+
+    # 3. assert
+    # should produce exactly 1 spec (not N like EACH mode)
+    assert len(specs_with_ids) == 1
+
+    spec, target_id = specs_with_ids[0]
+    assert target_id == "target-1"
+    assert spec.target == "CCO"
+    assert spec.route_length is None  # TSc doesn't include length
+    assert spec.required_sms is not None
+    # should contain ALL starting materials (2 in this case: CC and O)
+    assert len(spec.required_sms) == 2
+    assert set(spec.required_sms) == {"CC", "O"}
+
+
+@pytest.mark.unit
+def test_generate_specs_mode_TLSc_includes_length_and_combined_sms(minimal_benchmark: BenchmarkSet):
+    # 1. arrange
+    prompt_mode = PromptMode.TLSc
+
+    # 2. act
+    specs_with_ids = generate_specs_from_benchmark(minimal_benchmark, prompt_mode)
+
+    # 3. assert
+    # should produce exactly 1 spec (not N like EACH mode)
+    assert len(specs_with_ids) == 1
+
+    spec, target_id = specs_with_ids[0]
+    assert target_id == "target-1"
+    assert spec.target == "CCO"
+    assert spec.route_length == 1  # TLSc includes length
+    assert spec.required_sms is not None
+    # should contain ALL starting materials (2 in this case: CC and O)
+    assert len(spec.required_sms) == 2
+    assert set(spec.required_sms) == {"CC", "O"}
+
+
+@pytest.mark.unit
+def test_generate_specs_with_real_benchmark_mode_TLSc(real_benchmark: BenchmarkSet):
+    # 1. arrange
+    prompt_mode = PromptMode.TLSc
+
+    # 2. act
+    specs_with_ids = generate_specs_from_benchmark(real_benchmark, prompt_mode)
+
+    # 3. assert
+    # should have exactly 50 specs (one per target), not more like TSe/TLSe
+    assert len(specs_with_ids) == 50
+
+    for spec, target_id in specs_with_ids:
+        assert target_id in real_benchmark.targets
+        assert spec.route_length is not None
+        assert spec.required_sms is not None
+        # each spec should have multiple starting materials (combined, not just 1)
+        assert len(spec.required_sms) >= 1  # at least one SM
