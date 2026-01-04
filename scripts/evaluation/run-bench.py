@@ -4,7 +4,7 @@ runs the dms-v2 evaluation pipeline using a standardized eval_config.yaml.
 this script is the main entry point for evaluating model checkpoints.
 
 usage:
-    uv run scripts/evaluation/run-bench.py data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-cnv-160/eval_config.yaml --device cpu
+    uv run scripts/evaluation/run-bench.py data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-cnv-160/eval_config.yaml --device cpu --prompt T
 """
 
 import argparse
@@ -15,6 +15,7 @@ import yaml
 from pydantic import ValidationError
 from rich.console import Console
 
+from directmultistep.data.prompt import PromptMode
 from directmultistep.evaluation.config import EvalConfig
 from directmultistep.evaluation.runner import Evaluator
 from directmultistep.logging import configure_logging_for_cli
@@ -28,6 +29,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="run the dms-v2 evaluation pipeline from a config file.")
     parser.add_argument("config_path", type=Path, help="path to the evaluation config yaml file.")
     parser.add_argument("--device", type=str, default="cpu", help="device to run evaluation on (e.g., 'cuda:0').")
+    parser.add_argument(
+        "--prompt",
+        type=str,
+        choices=[m.value for m in PromptMode],
+        help="override the prompt mode defined in the config file (e.g., 'T', 'TL', 'TLSd').",
+    )
     parser.add_argument(
         "--recalculate", action="store_true", help="force recalculation of metrics even if results exist."
     )
@@ -44,9 +51,19 @@ def main() -> None:
         # --- config loading and validation ---
         with open(config_path) as f:
             config_dict = yaml.safe_load(f)
+
+        # --- runtime override ---
+        if args.prompt:
+            console.log(f"[yellow]overriding[/] prompt mode to: [bold]'{args.prompt}'[/bold]")
+            # update the raw dictionary before pydantic validation kicks in.
+            # this ensures any computed fields in EvalConfig (like eval_name/output_dir)
+            # are generated correctly using the new prompt mode.
+            config_dict["prompt_mode"] = args.prompt
+
         config = EvalConfig.model_validate(config_dict)
 
         console.log(f"successfully validated config for run: [bold]'{config.eval_name}'[/bold]")
+        console.log(f"  - prompt mode: [cyan]{config.prompt_mode.value}[/cyan]")
         console.log(f"  - training run source: [dim]{config.logbook_dir}[/dim]")
         console.log(f"  - results will be saved to: [dim]{config.output_dir}[/dim]")
 
@@ -67,6 +84,7 @@ def main() -> None:
                 checkpoint_path=checkpoint_info.path,
                 token_count=checkpoint_info.tokens,
                 device=args.device,
+                force_recalculate=args.recalculate,
             )
             evaluator.run_pipeline()
 

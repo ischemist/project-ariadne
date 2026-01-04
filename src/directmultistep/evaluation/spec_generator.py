@@ -55,6 +55,9 @@ def generate_specs_from_benchmark(
         elif prompt_mode.sm_strategy == SmStrategy.EACH:
             assert dms_route is not None
             required_sms_list = [[sm] for sm in dms_route.starting_materials]
+        elif prompt_mode.sm_strategy == SmStrategy.COMBINED:
+            assert dms_route is not None
+            required_sms_list = [list(dms_route.starting_materials)]
 
         # now, create a spec for each sm combination
         for sms_to_require in required_sms_list:

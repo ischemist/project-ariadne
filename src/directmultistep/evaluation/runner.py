@@ -4,6 +4,7 @@ import retrocast.io
 import retrocast.workflow.analyze
 import retrocast.workflow.ingest
 import retrocast.workflow.score
+import yaml
 from retrocast.adapters.dms_adapter import DMSAdapter
 from retrocast.chem import InchiKeyLevel
 from retrocast.io import load_execution_stats, save_execution_stats
@@ -28,12 +29,20 @@ class Evaluator:
     it orchestrates inference, delegates evaluation to retrocast, and reports results.
     """
 
-    def __init__(self, config: EvalConfig, checkpoint_path: Path, token_count: int, device: str = "cpu") -> None:
+    def __init__(
+        self,
+        config: EvalConfig,
+        checkpoint_path: Path,
+        token_count: int,
+        device: str = "cpu",
+        force_recalculate: bool = False,
+    ) -> None:
         self.config = config
         self.checkpoint_path = checkpoint_path
         self.token_count = token_count
         self.device = device
         self.retrocast_model_name = f"{config.model_name_prefix}-{format_token_count(token_count)}"
+        self.force_recalculate = force_recalculate
 
         # retrocast directory layout setup
         self.rc_root = self.config.retrocast_export_root
@@ -59,8 +68,6 @@ class Evaluator:
 
         # load model config
         with open(config.model_config_path) as f:
-            import yaml
-
             model_config_dict = yaml.safe_load(f)
         self.model_config = ModelConfig.model_validate(model_config_dict["model"])
 
@@ -162,9 +169,12 @@ class Evaluator:
         out_path = expected_dir / "routes.json.gz"
         manifest_path = expected_dir / "manifest.json"
 
-        if out_path.exists() and manifest_path.exists():
+        if not self.force_recalculate and out_path.exists() and manifest_path.exists():
             console.log(f"[dim]skipping ingest (artifact exists: {out_path})[/]")
             return out_path
+
+        if self.force_recalculate and out_path.exists():
+            console.log(f"[yellow]forcing re-ingest of {raw_path.name}...[/]")
 
         raw_data = retrocast.io.load_json_gz(raw_path)
         adapter = DMSAdapter()  # or get_adapter("dms")
@@ -200,9 +210,12 @@ class Evaluator:
         out_path = self.dirs["scored"] / "evaluation.json.gz"
         manifest_path = self.dirs["scored"] / "manifest.json"
 
-        if out_path.exists() and manifest_path.exists():
+        if not self.force_recalculate and out_path.exists() and manifest_path.exists():
             console.log(f"[dim]skipping score (artifact exists: {out_path})[/]")
             return out_path
+
+        if self.force_recalculate and out_path.exists():
+            console.log(f"[yellow]forcing re-score of {routes_path.name}...[/]")
 
         benchmark = retrocast.io.load_benchmark(self.config.benchmark_path)
         routes = retrocast.io.load_routes(routes_path)
