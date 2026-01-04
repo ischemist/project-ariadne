@@ -1,83 +1,101 @@
 """
-Usage:
-    uv run scripts/evaluation/run-bench.py 24x3-2x4-256-tls-adamw/evaluations/n1-50/eval_config.yaml
+runs the dms-v2 evaluation pipeline using a standardized eval_config.yaml.
 
-    python scripts/evaluation/run-bench.py r2-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/n1-50-TLSd/eval_config.yaml --device cuda:0
-    python scripts/evaluation/run-bench.py r2-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/n1-50-TLSd/eval_config.yaml --device cuda:1
-    python scripts/evaluation/run-bench.py r2-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/n1-50-TLSd/eval_config.yaml --device cuda:2
-    python scripts/evaluation/run-bench.py r2-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/n1-50-TLSd/eval_config.yaml --device cuda:3
+this script is the main entry point for evaluating model checkpoints.
 
+usage:
+    uv run scripts/evaluation/run-bench.py data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-cnv-160/eval_config.yaml --device cpu --prompt T
 """
 
 import argparse
-import logging
 import sys
 from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
+from rich.console import Console
 
+from directmultistep.data.prompt import PromptMode
 from directmultistep.evaluation.config import EvalConfig
 from directmultistep.evaluation.runner import Evaluator
-from directmultistep.logging import logger
+from directmultistep.logging import configure_logging_for_cli
 
-base_dir = Path(__file__).resolve().parents[2]
-logbook_dir = base_dir / "data" / "logbooks"
-
-logger.setLevel(logging.ERROR)
+configure_logging_for_cli()
+console = Console()
 
 
 def main() -> None:
-    """
-    main entry point for the benchmark evaluation script.
-    """
-    parser = argparse.ArgumentParser(description="run the benchmark evaluation pipeline from a config file.")
+    """main entry point for the benchmark evaluation script."""
+    parser = argparse.ArgumentParser(description="run the dms-v2 evaluation pipeline from a config file.")
     parser.add_argument("config_path", type=Path, help="path to the evaluation config yaml file.")
-    parser.add_argument("--device", type=str, default="cpu", help="device to run the evaluation on.")
+    parser.add_argument("--device", type=str, default="cpu", help="device to run evaluation on (e.g., 'cuda:0').")
+    parser.add_argument(
+        "--prompt",
+        type=str,
+        choices=[m.value for m in PromptMode],
+        help="override the prompt mode defined in the config file (e.g., 'T', 'TL', 'TLSd').",
+    )
+    parser.add_argument(
+        "--recalculate", action="store_true", help="force recalculation of metrics even if results exist."
+    )
     args = parser.parse_args()
-    config_path: Path = logbook_dir / args.config_path
 
-    logger.info(f"loading evaluation config from: {config_path}")
+    config_path: Path = args.config_path
+
+    console.log(f"loading evaluation config from: [cyan]{config_path}[/]")
     if not config_path.exists():
-        logger.error(f"config file not found: {config_path}")
+        console.log(f"[bold red]error:[/bold red] config file not found: {config_path}")
         sys.exit(1)
 
     try:
+        # --- config loading and validation ---
         with open(config_path) as f:
             config_dict = yaml.safe_load(f)
 
-        config = EvalConfig.model_validate(config_dict)
-        logger.info(f"successfully validated config for run: '{config.eval_name}'")
-        logger.info(f"evaluating training run: {config.logbook_dir}")
-        logger.info(f"saving results to: {config.output_dir}")
+        # --- runtime override ---
+        if args.prompt:
+            console.log(f"[yellow]overriding[/] prompt mode to: [bold]'{args.prompt}'[/bold]")
+            # update the raw dictionary before pydantic validation kicks in.
+            # this ensures any computed fields in EvalConfig (like eval_name/output_dir)
+            # are generated correctly using the new prompt mode.
+            config_dict["prompt_mode"] = args.prompt
 
+        config = EvalConfig.model_validate(config_dict)
+
+        console.log(f"successfully validated config for run: [bold]'{config.eval_name}'[/bold]")
+        console.log(f"  - prompt mode: [cyan]{config.prompt_mode.value}[/cyan]")
+        console.log(f"  - training run source: [dim]{config.logbook_dir}[/dim]")
+        console.log(f"  - results will be saved to: [dim]{config.output_dir}[/dim]")
+
+        # --- checkpoint resolution ---
         checkpoints_to_run = config.resolve_checkpoints()
-        logger.info(
-            f"found {len(checkpoints_to_run)} checkpoint(s) to evaluate based on mode: '{config.checkpoints.mode}'"
+        console.log(
+            f"found [cyan]{len(checkpoints_to_run)}[/] checkpoint(s) to evaluate "
+            f"based on mode: [bold]'{config.checkpoints.mode}'[/bold]"
         )
 
+        # --- evaluation loop ---
         for i, checkpoint_info in enumerate(checkpoints_to_run):
-            logger.info("---")
-
-            logger.info(
-                f"starting evaluation ({i + 1}/{len(checkpoints_to_run)}) for checkpoint: {checkpoint_info.path.name}"
-            )
+            console.rule(f"[bold]checkpoint {i + 1}/{len(checkpoints_to_run)}[/]")
+            console.log(f"evaluating checkpoint: [yellow]{checkpoint_info.path.name}[/]")
 
             evaluator = Evaluator(
-                config, checkpoint_path=checkpoint_info.path, token_count=checkpoint_info.tokens, device=args.device
+                config,
+                checkpoint_path=checkpoint_info.path,
+                token_count=checkpoint_info.tokens,
+                device=args.device,
+                force_recalculate=args.recalculate,
             )
-            evaluator.run_benchmark(show_target_pbar=False, recalculate=False)
+            evaluator.run_pipeline()
 
-        logger.info("benchmark run finished successfully.")
+        console.rule("[bold green]evaluation complete[/]")
 
     except (ValidationError, yaml.YAMLError) as e:
-        logger.error(f"error parsing or validating config file:\n{e}")
+        console.log(f"[bold red]error:[/bold red] config file is invalid.\n{e}")
         sys.exit(1)
-    except FileNotFoundError as e:
-        logger.error(f"a required file was not found: {e}")
-        sys.exit(1)
-    except Exception as e:
-        logger.error(f"an unexpected error occurred during the evaluation run: {e}", exc_info=True)
+    except Exception:
+        console.log("[bold red]error:[/bold red] an unexpected error occurred during the evaluation.")
+        console.print_exception(show_locals=False)
         sys.exit(1)
 
 

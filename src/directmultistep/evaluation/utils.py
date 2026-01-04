@@ -1,57 +1,24 @@
-import gzip
 from collections import defaultdict
-from pathlib import Path
 
 import torch
-from safetensors.torch import load_file as load_safetensors
 
-from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_generation
-from directmultistep.data.representation import RouteNode
-from directmultistep.model import DirectMultiStepV2, create_model
-from directmultistep.model.config import ModelConfig
+from directmultistep.data.prompt import SynthesisSpec
 
 torch._dynamo.config.cache_size_limit = 1024
 
 
-def load_benchmark(path: Path) -> list[tuple[SynthesisSpec, RouteNode]]:
-    """
-    loads benchmark data from a gzipped file of full s-expression sequences.
-    each line is parsed into a (spec, ground_truth_route) pair.
-    """
-    benchmark_pairs = []
-    with gzip.open(path, "rt", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            # parse_synthesis_generation conveniently splits the sequence for us
-            parsed_result = parse_synthesis_generation(line)
-            benchmark_pairs.append((parsed_result.spec, parsed_result.route))
-    return benchmark_pairs
-
-
-def load_model_for_inference(config: ModelConfig, checkpoint_path: Path, device: str = "cuda") -> DirectMultiStepV2:
-    """instantiates a model and loads weights from an accelerate checkpoint file."""
-    model = create_model(config)
-
-    model_file = checkpoint_path / "model.safetensors"
-    if not model_file.exists():
-        raise FileNotFoundError(f"model weights not found at {model_file}. ensure checkpoint is valid.")
-
-    state_dict = load_safetensors(model_file, device="cpu")
-
-    unwrapped_state_dict = {}
-    for key, value in state_dict.items():
-        if key.startswith("_module."):
-            unwrapped_state_dict[key[len("_module.") :]] = value
-        else:
-            unwrapped_state_dict[key] = value
-
-    model.load_state_dict(unwrapped_state_dict)
-    model.to(torch.bfloat16)  # trained in bf16
-    model.to(device)
-    model.eval()
-    return model
+def format_token_count(n: int) -> str:
+    """formats a large integer into a human-readable string like '19.9B'."""
+    if n < 1_000:
+        return str(n)
+    if n < 1_000_000:
+        # No decimal for K, it's cleaner
+        return f"{round(n / 1_000)}K"
+    if n < 1_000_000_000:
+        return f"{n / 1_000_000:.1f}M"
+    if n < 1_000_000_000_000:
+        return f"{n / 1_000_000_000:.1f}B"
+    return f"{n / 1_000_000_000_000:.1f}T"
 
 
 def create_balanced_batches(

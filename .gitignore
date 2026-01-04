@@ -56,3 +56,7 @@ data/processed/**/*.sexpr.lengths
 data/processed/enamine
 
 slurm-scripts/
+
+data/retrocast/SHA256SUMS
+data/retrocast/**/*.hdf5
+data/retrocast/**/*.gz

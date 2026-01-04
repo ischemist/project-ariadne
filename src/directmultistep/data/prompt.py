@@ -48,19 +48,48 @@ class PromptVariation:
         return "-".join(parts)
 
 
-PROMPT_VARIATION_REGISTRY: dict[str, PromptVariation] = {
+class PromptMode(str, Enum):
+    """defines the different prompt conditioning modes for evaluation."""
+
+    T = "T"
+    TL = "TL"
+    TSd = "TSd"
+    TLSd = "TLSd"
+    TSe = "TSe"
+    TLSe = "TLSe"
+    TSc = "TSc"
+    TLSc = "TLSc"
+
+    @property
+    def requires_length(self) -> bool:
+        """true if the prompt mode includes route length."""
+        return "L" in self.value
+
+    @property
+    def sm_strategy(self) -> SmStrategy:
+        """determines the starting material strategy for this mode."""
+        if "Sd" in self.value:
+            return SmStrategy.DEEPEST
+        if "Se" in self.value:
+            return SmStrategy.EACH
+        if "Sc" in self.value:
+            return SmStrategy.COMBINED
+        return SmStrategy.NONE
+
+
+PROMPT_VARIATION_REGISTRY: dict[PromptMode, PromptVariation] = {
     # simple variations
-    "T": PromptVariation(),
-    "TL": PromptVariation(use_length=True),
+    PromptMode.T: PromptVariation(),
+    PromptMode.TL: PromptVariation(use_length=True),
     # variations using the 'deepest' SM
-    "TSd": PromptVariation(sm_strategy=SmStrategy.DEEPEST),
-    "TLSd": PromptVariation(use_length=True, sm_strategy=SmStrategy.DEEPEST),
+    PromptMode.TSd: PromptVariation(sm_strategy=SmStrategy.DEEPEST),
+    PromptMode.TLSd: PromptVariation(use_length=True, sm_strategy=SmStrategy.DEEPEST),
     # variations expanding for 'each' SM
-    "TSe": PromptVariation(sm_strategy=SmStrategy.EACH),
-    "TLSe": PromptVariation(use_length=True, sm_strategy=SmStrategy.EACH),
+    PromptMode.TSe: PromptVariation(sm_strategy=SmStrategy.EACH),
+    PromptMode.TLSe: PromptVariation(use_length=True, sm_strategy=SmStrategy.EACH),
     # variations using a 'combined' list of all SMs
-    "TSc": PromptVariation(sm_strategy=SmStrategy.COMBINED),
-    "TLSc": PromptVariation(use_length=True, sm_strategy=SmStrategy.COMBINED),
+    PromptMode.TSc: PromptVariation(sm_strategy=SmStrategy.COMBINED),
+    PromptMode.TLSc: PromptVariation(use_length=True, sm_strategy=SmStrategy.COMBINED),
 }
 
 

@@ -29,7 +29,7 @@ def canonicalize_smiles(smiles: str, remove_mapping: bool = False) -> SmilesStr:
         mol = Chem.MolFromSmiles(smiles)
         if mol is None:
             # this is rdkit's sad, C-style way of saying "parse failed"
-            logger.warning(f"RDKit failed to parse SMILES: '{smiles}'")
+            logger.debug(f"RDKit failed to parse SMILES: '{smiles}'")
             raise InvalidSmilesError(f"Invalid SMILES string: {smiles}")
         if remove_mapping:
             for atom in mol.GetAtoms():  # type: ignore

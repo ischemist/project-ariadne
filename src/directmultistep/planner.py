@@ -6,10 +6,10 @@ from directmultistep.data.io import load_vocab_config
 from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.evaluation.postprocessing import filter_and_deduplicate_beam
-from directmultistep.evaluation.utils import load_model_for_inference
+from directmultistep.evaluation.processing import filter_and_deduplicate_beam
 from directmultistep.generation.generator import Generator
 from directmultistep.model.config import ModelConfig
+from directmultistep.model.utils import load_model_for_inference
 from directmultistep.types import SmilesStr
 
 

@@ -4,15 +4,15 @@ version = "2.0.0-alpha.2"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = [
-    "pydantic>=2.11.9",
-    "rdkit>=2025.3.6",
-    "torch>=2.8.0",
-    "tqdm>=4.67.1",
-]
-authors = [{ name = "Anton Morgunov", email = "anton@ischemist.com" }]
 license = { text = "MIT" }
-
+authors = [{ name = "Anton Morgunov", email = "anton@ischemist.com" }]
+dependencies = [
+  "pydantic>=2.11.9",
+  "rdkit>=2025.3.6",
+  "retrocast>=0.5.1",
+  "torch>=2.8.0",
+  "tqdm>=4.67.1",
+]
 
 [project.urls]
 Homepage = "https://github.com/batistagroup/dms-dev"
@@ -22,35 +22,37 @@ Issues = "https://github.com/batistagroup/dms-dev/issues"
 requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
-
 [tool.setuptools]
 package-dir = { "" = "src" }
 
 [dependency-groups]
 dev = [
-    "ipykernel>=6.30.1",
-    "mypy>=1.18.2",
-    "nbformat>=5.10.4",
-    "pre-commit>=4.3.0",
-    "pytest>=8.4.2",
-    "pytest-cov>=7.0.0",
-    "pytest-mock>=3.15.1",
-    "pytest-sugar>=1.1.1",
-    "ruff>=0.13.2",
-    "ty>=0.0.1a21",
-    "types-pyyaml>=6.0.12.20250915",
+  "ipykernel>=6.30.1",
+  "mypy>=1.18.2",
+  "nbformat>=5.10.4",
+  "pre-commit>=4.3.0",
+  "pytest>=8.4.2",
+  "pytest-cov>=7.0.0",
+  "pytest-mock>=3.15.1",
+  "pytest-sugar>=1.1.1",
+  "ruff>=0.13.2",
+  "ty>=0.0.1a21",
+  "types-pyyaml>=6.0.12.20250915",
 ]
 
 [project.optional-dependencies]
-viz = [
-    "ischemist>=0.1.0",
-    "kaleido>=1.1.0",
-    "plotly>=6.3.1",
-    "scipy>=1.16.2",
-]
 train = [
-    "accelerate>=1.10.1",
+  "accelerate>=1.10.1",
 ]
+viz = [
+  "ischemist>=0.1.0",
+  "kaleido>=1.1.0",
+  "plotly>=6.3.1",
+  "scipy>=1.16.2",
+]
+
+# [tool.uv.sources]
+# retrocast = { git = "https://github.com/ischemist/project-procrustes", branch = "misc/integration" }
 
 [tool.mypy]
 strict = true
@@ -66,48 +68,48 @@ ignore_errors = true
 [tool.ruff]
 line-length = 120
 lint.select = [
-    "E",   # pycodestyle
-    "F",   # Pyflakes
-    "UP",  # pyupgrade
-    "B",   # flake8-bugbear
-    "SIM", # flake8-simplify
-    "I",   # isort
+  "E",  # pycodestyle
+  "F",  # Pyflakes
+  "UP",  # pyupgrade
+  "B",  # flake8-bugbear
+  "SIM",  # flake8-simplify
+  "I",  # isort
 ]
 lint.ignore = [
-    "E501",
-    "SIM108", # inline ternary is too complex
+  "E501",
+  "SIM108",  # inline ternary is too complex
+  "SIM102",  # nested ifs improve clarity imo
 ]
-
 
 [tool.pytest.ini_options]
 markers = [
-    "unit: fast, isolated, deterministic logic tests.",
-    "contract: fast, cpu-based tests for module i/o contracts (shapes/dtypes).",
-    "integration: slow, cpu-based tests for inter-module interactions.",
-    "regression: slow, numerically-sensitive tests against a golden baseline.",
+  "unit: fast, isolated, deterministic logic tests.",
+  "contract: fast, cpu-based tests for module i/o contracts (shapes/dtypes).",
+  "integration: slow, cpu-based tests for inter-module interactions.",
+  "regression: slow, numerically-sensitive tests against a golden baseline.",
 ]
 
 [tool.coverage.run]
 omit = [
-    "*/analysis/training.py",
-    "*/analysis/evaluation.py",
-    "*/constants/*",
-    "*/__init__.py",
-    "*/directmultistep/types.py",
-    "*/directmultistep/logging.py",
-    "*/directmultistep/exceptions.py",
-    "src/directmultistep/training/runner.py",
-    "src/directmultistep/rl/runner.py"
+  "*/analysis/training.py",
+  "*/analysis/evaluation.py",
+  "*/constants/*",
+  "*/__init__.py",
+  "*/directmultistep/types.py",
+  "*/directmultistep/logging.py",
+  "*/directmultistep/exceptions.py",
+  "src/directmultistep/training/runner.py",
+  "src/directmultistep/rl/runner.py"
 ]
 
 [tool.coverage.report]
 exclude_lines = [
-    "pragma: no cover",
-    "def __repr__",
-    "def __str__",
-    "raise NotImplementedError",
-    "if __name__ == .__main__.:",
-    "if TYPE_CHECKING:",
-    "pass",
-    "logger\\."
+  "pragma: no cover",
+  "def __repr__",
+  "def __str__",
+  "raise NotImplementedError",
+  "if __name__ == .__main__.:",
+  "if TYPE_CHECKING:",
+  "pass",
+  "logger\\."
 ]
