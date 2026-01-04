@@ -8,6 +8,7 @@ from directmultistep.evaluation.config import (
     CheckpointInfo,
     CheckpointSelectionConfig,
     EvalConfig,
+    _select_closest,
     _select_interval,
 )
 
@@ -159,6 +160,13 @@ def test_checkpoint_selection_config_mode_sweep_requires_every_n():
 
 
 @pytest.mark.unit
+def test_checkpoint_selection_config_mode_closest_requires_tokens():
+    # 1. arrange & 2. act & 3. assert
+    with pytest.raises(ValidationError, match="mode 'closest' requires a non-empty list for 'tokens'"):
+        CheckpointSelectionConfig(mode="closest")
+
+
+@pytest.mark.unit
 def test_checkpoint_selection_config_mode_interval_requires_token_interval():
     # 1. arrange & 2. act & 3. assert
     with pytest.raises(ValidationError, match="mode 'interval' requires 'token_interval'"):
@@ -169,6 +177,7 @@ def test_checkpoint_selection_config_mode_interval_requires_token_interval():
 def test_checkpoint_selection_config_valid_modes():
     # 1. arrange & 2. act & 3. assert
     assert CheckpointSelectionConfig(mode="specific", tokens=[1000])
+    assert CheckpointSelectionConfig(mode="closest", tokens=[1000])
     assert CheckpointSelectionConfig(mode="sweep", every_n=2)
     assert CheckpointSelectionConfig(mode="latest")
     assert CheckpointSelectionConfig(mode="interval", token_interval=1000)
@@ -324,6 +333,149 @@ def test_select_interval_returns_sorted_by_tokens():
 
     # 3. assert - output should be sorted ascending
     assert [ci.tokens for ci in result] == [100_000_000, 200_000_000, 300_000_000]
+
+
+# --- _select_closest tests ---
+
+
+@pytest.mark.unit
+def test_select_closest_empty_input():
+    # 1. arrange
+    available: list[CheckpointInfo] = []
+
+    # 2. act
+    result = _select_closest(available, targets=[1000, 2000])
+
+    # 3. assert
+    assert result == []
+
+
+@pytest.mark.unit
+def test_select_closest_finds_nearest_neighbors():
+    # 1. arrange - checkpoints at realistic token counts
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100006612"), tokens=100_006_612),
+        CheckpointInfo(path=Path("/ckpt/tokens_200021544"), tokens=200_021_544),
+        CheckpointInfo(path=Path("/ckpt/tokens_300409201"), tokens=300_409_201),
+        CheckpointInfo(path=Path("/ckpt/tokens_400183673"), tokens=400_183_673),
+        CheckpointInfo(path=Path("/ckpt/tokens_500249748"), tokens=500_249_748),
+    ]
+
+    # 2. act - request targets that don't exist exactly
+    result = _select_closest(available, targets=[100_000_000, 250_000_000, 500_000_000])
+
+    # 3. assert - should snap to nearest neighbors
+    assert len(result) == 3
+    # 100M target -> 100_006_612 (closest)
+    assert result[0].tokens == 100_006_612
+    # 250M target -> 200_021_544 or 300_409_201? 250M is closer to 200M (50M diff) than 300M (50.4M diff)
+    assert result[1].tokens == 200_021_544
+    # 500M target -> 500_249_748
+    assert result[2].tokens == 500_249_748
+
+
+@pytest.mark.unit
+def test_select_closest_deduplicates_when_targets_snap_to_same_checkpoint():
+    # 1. arrange - sparse checkpoints
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100000000"), tokens=100_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_500000000"), tokens=500_000_000),
+    ]
+
+    # 2. act - targets 150M and 200M both closer to 100M than 500M
+    result = _select_closest(available, targets=[150_000_000, 200_000_000, 450_000_000])
+
+    # 3. assert - should deduplicate: 150M->100M, 200M->100M, 450M->500M
+    assert len(result) == 2
+    assert result[0].tokens == 100_000_000
+    assert result[1].tokens == 500_000_000
+
+
+@pytest.mark.unit
+def test_select_closest_returns_sorted_output():
+    # 1. arrange
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100000000"), tokens=100_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_300000000"), tokens=300_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_500000000"), tokens=500_000_000),
+    ]
+
+    # 2. act - targets in non-sorted order
+    result = _select_closest(available, targets=[500_000_000, 100_000_000, 300_000_000])
+
+    # 3. assert - output always sorted ascending by tokens
+    assert [ci.tokens for ci in result] == [100_000_000, 300_000_000, 500_000_000]
+
+
+@pytest.mark.unit
+def test_select_closest_with_exact_match():
+    # 1. arrange - target matches checkpoint exactly
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100000000"), tokens=100_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_200000000"), tokens=200_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_300000000"), tokens=300_000_000),
+    ]
+
+    # 2. act
+    result = _select_closest(available, targets=[200_000_000])
+
+    # 3. assert - exact match should work
+    assert len(result) == 1
+    assert result[0].tokens == 200_000_000
+
+
+@pytest.mark.unit
+def test_select_closest_with_target_beyond_max():
+    # 1. arrange
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100000000"), tokens=100_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_200000000"), tokens=200_000_000),
+    ]
+
+    # 2. act - target far beyond available checkpoints
+    result = _select_closest(available, targets=[1_000_000_000])
+
+    # 3. assert - should snap to the closest (last) checkpoint
+    assert len(result) == 1
+    assert result[0].tokens == 200_000_000
+
+
+@pytest.mark.unit
+def test_select_closest_with_target_before_min():
+    # 1. arrange
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100000000"), tokens=100_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_200000000"), tokens=200_000_000),
+    ]
+
+    # 2. act - target before any available checkpoint
+    result = _select_closest(available, targets=[50_000_000])
+
+    # 3. assert - should snap to the closest (first) checkpoint
+    assert len(result) == 1
+    assert result[0].tokens == 100_000_000
+
+
+@pytest.mark.unit
+def test_select_closest_snaps_round_numbers_to_realistic_checkpoints():
+    """the primary use case: use human-friendly round numbers like 1e9, 2e9
+    that snap to actual checkpoints like tokens_1000148934, tokens_2000260358.
+    """
+    # 1. arrange - realistic checkpoint token counts (never exact round numbers)
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_1000148934"), tokens=1_000_148_934),
+        CheckpointInfo(path=Path("/ckpt/tokens_2000260358"), tokens=2_000_260_358),
+        CheckpointInfo(path=Path("/ckpt/tokens_3000293069"), tokens=3_000_293_069),
+    ]
+
+    # 2. act - user specifies nice round numbers
+    result = _select_closest(available, targets=[int(1e9), int(2e9), int(3e9)])
+
+    # 3. assert - snaps to actual checkpoints
+    assert len(result) == 3
+    assert result[0].tokens == 1_000_148_934  # 1e9 -> tokens_1000148934
+    assert result[1].tokens == 2_000_260_358  # 2e9 -> tokens_2000260358
+    assert result[2].tokens == 3_000_293_069  # 3e9 -> tokens_3000293069
 
 
 # --- EvalConfig tests ---
@@ -652,3 +804,110 @@ def test_resolve_checkpoints_interval_mode_with_reverse(
     else:
         assert resolved[0].tokens == 1_000_148_934  # ~1B first
         assert resolved[1].tokens == 2_000_260_358  # ~2B second
+
+
+@pytest.mark.unit
+def test_resolve_checkpoints_closest_mode(
+    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path, mock_stock_file: Path
+):
+    # 1. arrange - request checkpoints near 500M, 1B, 1.5B (but not exact)
+    config = EvalConfig(
+        logbook_dir=mock_logbook_dir_many_checkpoints,
+        model_name_prefix="dms-test",
+        eval_name_prefix="bench-v1",
+        checkpoints=CheckpointSelectionConfig(mode="closest", tokens=[500_000_000, 1_000_000_000, 1_500_000_000]),
+        benchmark_path=mock_benchmark_file,
+        stock_path=mock_stock_file,
+        beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
+    )
+
+    # 2. act
+    resolved = config.resolve_checkpoints()
+
+    # 3. assert - should snap to nearest checkpoints
+    assert len(resolved) == 3
+    # ~500M -> 500_249_748
+    assert resolved[0].tokens == 500_249_748
+    # ~1B -> 1_000_148_934
+    assert resolved[1].tokens == 1_000_148_934
+    # ~1.5B -> 1_500_035_929
+    assert resolved[2].tokens == 1_500_035_929
+
+
+@pytest.mark.unit
+def test_resolve_checkpoints_closest_mode_vs_specific_mode(
+    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path, mock_stock_file: Path
+):
+    """demonstrates the key difference between 'closest' and 'specific' modes.
+
+    - specific: requires exact token match, ignores non-existent targets
+    - closest: finds nearest neighbor for each target, always returns something
+    """
+    # 1. arrange - request a token count that doesn't exist exactly
+    non_existent_target = [500_000_000]  # actual checkpoint is at 500_249_748
+
+    specific_config = EvalConfig(
+        logbook_dir=mock_logbook_dir_many_checkpoints,
+        model_name_prefix="dms-test",
+        eval_name_prefix="bench-v1",
+        checkpoints=CheckpointSelectionConfig(mode="specific", tokens=non_existent_target),
+        benchmark_path=mock_benchmark_file,
+        stock_path=mock_stock_file,
+        beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
+    )
+
+    closest_config = EvalConfig(
+        logbook_dir=mock_logbook_dir_many_checkpoints,
+        model_name_prefix="dms-test",
+        eval_name_prefix="bench-v1",
+        checkpoints=CheckpointSelectionConfig(mode="closest", tokens=non_existent_target),
+        benchmark_path=mock_benchmark_file,
+        stock_path=mock_stock_file,
+        beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
+    )
+
+    # 2. act
+    specific_resolved = specific_config.resolve_checkpoints()
+    closest_resolved = closest_config.resolve_checkpoints()
+
+    # 3. assert
+    # specific mode: no exact match -> empty result
+    assert len(specific_resolved) == 0
+
+    # closest mode: snaps to nearest -> finds 500_249_748
+    assert len(closest_resolved) == 1
+    assert closest_resolved[0].tokens == 500_249_748
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reverse_checkpoints", [True, False])
+def test_resolve_checkpoints_closest_mode_with_reverse(
+    mock_logbook_dir_many_checkpoints: Path,
+    mock_benchmark_file: Path,
+    mock_stock_file: Path,
+    reverse_checkpoints: bool,
+):
+    # 1. arrange
+    config = EvalConfig(
+        logbook_dir=mock_logbook_dir_many_checkpoints,
+        model_name_prefix="dms-test",
+        eval_name_prefix="bench-v1",
+        checkpoints=CheckpointSelectionConfig(
+            mode="closest", tokens=[500_000_000, 1_500_000_000], reverse=reverse_checkpoints
+        ),
+        benchmark_path=mock_benchmark_file,
+        stock_path=mock_stock_file,
+        beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
+    )
+
+    # 2. act
+    resolved = config.resolve_checkpoints()
+
+    # 3. assert
+    assert len(resolved) == 2
+    if reverse_checkpoints:
+        assert resolved[0].tokens == 1_500_035_929  # ~1.5B first when reversed
+        assert resolved[1].tokens == 500_249_748  # ~500M second
+    else:
+        assert resolved[0].tokens == 500_249_748  # ~500M first
+        assert resolved[1].tokens == 1_500_035_929  # ~1.5B second

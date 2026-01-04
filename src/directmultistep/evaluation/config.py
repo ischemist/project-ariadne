@@ -17,7 +17,7 @@ class CheckpointInfo(BaseModel):
 class CheckpointSelectionConfig(BaseModel):
     """configures which checkpoint(s) to evaluate."""
 
-    mode: Literal["specific", "latest", "sweep", "interval"] = "latest"
+    mode: Literal["specific", "closest", "latest", "sweep", "interval"] = "latest"
     # for mode='specific', provide a list of token counts
     tokens: list[int] | None = None
     # for mode='sweep', evaluate every Nth checkpoint
@@ -28,8 +28,8 @@ class CheckpointSelectionConfig(BaseModel):
 
     @model_validator(mode="after")
     def check_params_for_mode(self) -> "CheckpointSelectionConfig":
-        if self.mode == "specific" and not self.tokens:
-            raise ValueError("mode 'specific' requires a non-empty list for 'tokens'.")
+        if self.mode in ("specific", "closest") and not self.tokens:
+            raise ValueError(f"mode '{self.mode}' requires a non-empty list for 'tokens'.")
         if self.mode == "sweep" and (self.every_n is None or self.every_n <= 0):
             raise ValueError("mode 'sweep' requires a positive integer for 'every_n'.")
         if self.mode == "interval" and not self.token_interval:
@@ -44,6 +44,21 @@ class BeamSearchConfig(BaseModel):
 
 
 # --- selection logic ---
+
+
+def _select_closest(available: list[CheckpointInfo], targets: list[int]) -> list[CheckpointInfo]:
+    """finds the nearest neighbor checkpoint for each target token count."""
+    if not available:
+        return []
+
+    selected_map = {}
+    for t in targets:
+        # find the single checkpoint with minimal distance to target t
+        best = min(available, key=lambda ci: abs(ci.tokens - t))
+        selected_map[best.tokens] = best
+
+    # return sorted unique checkpoints
+    return sorted(selected_map.values(), key=lambda x: x.tokens)
 
 
 def _select_interval(available: list[CheckpointInfo], interval: int | float) -> list[CheckpointInfo]:
@@ -82,6 +97,10 @@ def _filter_checkpoints(available: list[CheckpointInfo], config: CheckpointSelec
         assert config.tokens is not None
         target_set = set(config.tokens)
         return [c for c in available if c.tokens in target_set]
+
+    if config.mode == "closest":
+        assert config.tokens is not None
+        return _select_closest(available, config.tokens)
 
     if config.mode == "sweep":
         assert config.every_n is not None
