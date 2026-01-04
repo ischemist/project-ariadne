@@ -6,7 +6,9 @@ import retrocast.workflow.ingest
 import retrocast.workflow.score
 from retrocast.adapters.dms_adapter import DMSAdapter
 from retrocast.chem import InchiKeyLevel
+from retrocast.io import load_execution_stats, save_execution_stats
 from retrocast.io.provenance import create_manifest
+from retrocast.utils.timing import ExecutionTimer
 from retrocast.visualization.report import create_single_model_summary_table, generate_markdown_report
 from rich.console import Console
 from tqdm import tqdm
@@ -81,6 +83,7 @@ class Evaluator:
     def _step_inference(self) -> Path:
         """runs dms beam search -> 2-raw"""
         out_path = self.dirs["raw"] / "predictions.json.gz"
+        stats_path = self.dirs["raw"] / "execution_stats.json.gz"
         manifest_path = self.dirs["raw"] / "manifest.json"
 
         # 1. check for complete run
@@ -93,6 +96,13 @@ class Evaluator:
         if out_path.exists():
             console.log(f"[yellow]found partial predictions at {out_path}, resuming...[/]")
             results = retrocast.io.load_json_gz(out_path)
+
+        # load existing stats if resuming
+        timer = ExecutionTimer()
+        if stats_path.exists():
+            existing_stats = load_execution_stats(stats_path)
+            timer.wall_times = existing_stats.wall_time
+            timer.cpu_times = existing_stats.cpu_time
 
         # 3. load benchmark
         benchmark = retrocast.io.load_benchmark(self.config.benchmark_path)
@@ -113,12 +123,13 @@ class Evaluator:
             with tqdm(queue, desc="inference") as pbar:
                 for i, (spec, tid) in enumerate(pbar):
                     # predict
-                    routes = planner.predict(
-                        specification=spec,
-                        beam_size=self.config.beam_search.beam_size,
-                        max_new_tokens=self.config.beam_search.max_new_tokens,
-                        length_penalty=self.config.beam_search.length_penalty,
-                    )
+                    with timer.measure(tid):
+                        routes = planner.predict(
+                            specification=spec,
+                            beam_size=self.config.beam_search.beam_size,
+                            max_new_tokens=self.config.beam_search.max_new_tokens,
+                            length_penalty=self.config.beam_search.length_penalty,
+                        )
                     results[tid] = [r.to_dict() for r in routes]
 
                     # periodic save (batched IO)
@@ -126,12 +137,13 @@ class Evaluator:
                         retrocast.io.save_json_gz(results, out_path)
             # final save
             retrocast.io.save_json_gz(results, out_path)
+            save_execution_stats(timer.to_model(), stats_path)
 
         # 5. create manifest
         manifest = create_manifest(
             action="dms-inference",
             sources=[self.checkpoint_path, self.config.benchmark_path],
-            outputs=[(out_path, results, "unknown")],
+            outputs=[(out_path, results, "unknown"), (stats_path, timer.to_model(), "unknown")],
             root_dir=self.rc_root,
             parameters={"beam_size": self.config.beam_search.beam_size, "prompt_mode": self.config.prompt_mode.value},
             statistics={"n_targets": len(results)},
@@ -197,6 +209,13 @@ class Evaluator:
         assert self.config.stock_path is not None
         stock = retrocast.io.load_stock_file(self.config.stock_path)
 
+        stats_path = self.dirs["raw"] / "execution_stats.json.gz"
+        exec_stats = None
+        if stats_path.exists():
+            exec_stats = load_execution_stats(stats_path)
+        else:
+            console.log("[yellow]warning: no execution stats found, time metrics will be null[/]")
+
         results = retrocast.workflow.score.score_model(
             benchmark=benchmark,
             predictions=routes,
@@ -204,6 +223,7 @@ class Evaluator:
             stock_name=self.config.stock_path.stem,
             model_name=self.retrocast_model_name,
             match_level=InchiKeyLevel.FULL,
+            execution_stats=exec_stats,
         )
 
         retrocast.io.save_json_gz(results, out_path)
