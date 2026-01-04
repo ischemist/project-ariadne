@@ -8,6 +8,7 @@ from directmultistep.evaluation.config import (
     CheckpointInfo,
     CheckpointSelectionConfig,
     EvalConfig,
+    _select_interval,
 )
 
 
@@ -25,6 +26,51 @@ def mock_logbook_dir(tmp_path: Path) -> Path:
     (checkpoints_dir / "not_a_checkpoint").mkdir()  # should be ignored
 
     # create a dummy training config
+    (logbook_dir / "config.yaml").touch()
+
+    return logbook_dir
+
+
+@pytest.fixture
+def mock_logbook_dir_many_checkpoints(tmp_path: Path) -> Path:
+    """creates a mock logbook directory with realistic checkpoint token counts.
+
+    simulates checkpoints saved at ~100M token intervals with natural variation,
+    similar to real training runs where checkpoints don't land on exact round numbers.
+    """
+    logbook_dir = tmp_path / "dms-v2-realistic-run"
+    checkpoints_dir = logbook_dir / "training" / "checkpoints"
+    checkpoints_dir.mkdir(parents=True)
+
+    # realistic token counts (similar to actual training data)
+    # roughly every 100M tokens with natural variation
+    token_counts = [
+        100_006_612,  # ~0.1B
+        200_021_544,  # ~0.2B
+        300_409_201,  # ~0.3B
+        400_183_673,  # ~0.4B
+        500_249_748,  # ~0.5B
+        600_060_645,  # ~0.6B
+        700_196_787,  # ~0.7B
+        800_257_422,  # ~0.8B
+        900_445_848,  # ~0.9B
+        1_000_148_934,  # ~1.0B
+        1_100_367_910,  # ~1.1B
+        1_200_228_556,  # ~1.2B
+        1_300_223_928,  # ~1.3B
+        1_400_158_836,  # ~1.4B
+        1_500_035_929,  # ~1.5B
+        1_600_035_340,  # ~1.6B
+        1_700_410_457,  # ~1.7B
+        1_800_281_115,  # ~1.8B
+        1_900_291_558,  # ~1.9B
+        2_000_260_358,  # ~2.0B
+    ]
+
+    for tokens in token_counts:
+        (checkpoints_dir / f"tokens_{tokens}").mkdir()
+
+    (checkpoints_dir / "not_a_checkpoint").mkdir()  # should be ignored
     (logbook_dir / "config.yaml").touch()
 
     return logbook_dir
@@ -113,11 +159,20 @@ def test_checkpoint_selection_config_mode_sweep_requires_every_n():
 
 
 @pytest.mark.unit
+def test_checkpoint_selection_config_mode_interval_requires_token_interval():
+    # 1. arrange & 2. act & 3. assert
+    with pytest.raises(ValidationError, match="mode 'interval' requires 'token_interval'"):
+        CheckpointSelectionConfig(mode="interval")
+
+
+@pytest.mark.unit
 def test_checkpoint_selection_config_valid_modes():
     # 1. arrange & 2. act & 3. assert
     assert CheckpointSelectionConfig(mode="specific", tokens=[1000])
     assert CheckpointSelectionConfig(mode="sweep", every_n=2)
     assert CheckpointSelectionConfig(mode="latest")
+    assert CheckpointSelectionConfig(mode="interval", token_interval=1000)
+    assert CheckpointSelectionConfig(mode="interval", token_interval=0.25e9)  # float interval
 
 
 @pytest.mark.unit
@@ -143,6 +198,132 @@ def test_checkpoint_info_creation():
     # 3. assert
     assert info.path == path
     assert info.tokens == 5000
+
+
+# --- _select_interval tests ---
+
+
+@pytest.mark.unit
+def test_select_interval_empty_input():
+    # 1. arrange
+    available: list[CheckpointInfo] = []
+
+    # 2. act
+    result = _select_interval(available, interval=1000)
+
+    # 3. assert
+    assert result == []
+
+
+@pytest.mark.unit
+def test_select_interval_snaps_to_grid():
+    # 1. arrange - checkpoints at ~100M intervals with natural variation
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100006612"), tokens=100_006_612),
+        CheckpointInfo(path=Path("/ckpt/tokens_200021544"), tokens=200_021_544),
+        CheckpointInfo(path=Path("/ckpt/tokens_300409201"), tokens=300_409_201),
+        CheckpointInfo(path=Path("/ckpt/tokens_400183673"), tokens=400_183_673),
+        CheckpointInfo(path=Path("/ckpt/tokens_500249748"), tokens=500_249_748),
+    ]
+
+    # 2. act - select with 200M interval (grid: 200M, 400M)
+    result = _select_interval(available, interval=200_000_000)
+
+    # 3. assert - should snap to closest checkpoints at grid points
+    assert len(result) == 2
+    # grid point 200M -> closest is 200_021_544
+    # grid point 400M -> closest is 400_183_673
+    assert result[0].tokens == 200_021_544
+    assert result[1].tokens == 400_183_673
+
+
+@pytest.mark.unit
+def test_select_interval_deduplicates_when_multiple_grid_points_snap_to_same_checkpoint():
+    # 1. arrange - sparse checkpoints where multiple grid points snap to same one
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100000000"), tokens=100_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_500000000"), tokens=500_000_000),
+    ]
+
+    # 2. act - grid at 100M intervals would have points at 100M, 200M, 300M, 400M, 500M
+    # but 200M, 300M, 400M all snap to either 100M or 500M
+    result = _select_interval(available, interval=100_000_000)
+
+    # 3. assert - should deduplicate
+    assert len(result) == 2
+    assert result[0].tokens == 100_000_000
+    assert result[1].tokens == 500_000_000
+
+
+@pytest.mark.unit
+def test_select_interval_with_float_interval():
+    # 1. arrange
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_250000000"), tokens=250_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_500000000"), tokens=500_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_750000000"), tokens=750_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_1000000000"), tokens=1_000_000_000),
+    ]
+
+    # 2. act - use float interval 0.25B
+    result = _select_interval(available, interval=0.25e9)
+
+    # 3. assert - should select all checkpoints as they align with 0.25B grid
+    assert len(result) == 4
+    assert [ci.tokens for ci in result] == [250_000_000, 500_000_000, 750_000_000, 1_000_000_000]
+
+
+@pytest.mark.unit
+def test_select_interval_large_interval_exceeds_max_tokens():
+    # 1. arrange - checkpoints up to 500M
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100000000"), tokens=100_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_200000000"), tokens=200_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_500000000"), tokens=500_000_000),
+    ]
+
+    # 2. act - interval of 1B means first grid point is 1B, which is > max tokens
+    # but 10% buffer allows 500M to be selected as closest to 1B grid point
+    result = _select_interval(available, interval=1_000_000_000)
+
+    # 3. assert - should return empty since no grid points within range
+    # (1B grid point is outside 500M + 10% = 550M)
+    assert len(result) == 0
+
+
+@pytest.mark.unit
+def test_select_interval_buffer_allows_slightly_off_grid_final_checkpoint():
+    # 1. arrange - checkpoint at 950M, close to 1B grid point
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_500000000"), tokens=500_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_950000000"), tokens=950_000_000),
+    ]
+
+    # 2. act - 500M interval, grid points at 500M, 1B
+    # 1B is within 10% buffer of 950M max (950M + 50M = 1B)
+    result = _select_interval(available, interval=500_000_000)
+
+    # 3. assert
+    assert len(result) == 2
+    assert result[0].tokens == 500_000_000
+    assert result[1].tokens == 950_000_000  # closest to 1B grid point
+
+
+@pytest.mark.unit
+def test_select_interval_returns_sorted_by_tokens():
+    # 1. arrange - note: _select_interval assumes pre-sorted input (done by _filter_checkpoints)
+    # but we verify output is always sorted regardless
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_100000000"), tokens=100_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_200000000"), tokens=200_000_000),
+        CheckpointInfo(path=Path("/ckpt/tokens_300000000"), tokens=300_000_000),
+    ]
+
+    # 2. act
+    result = _select_interval(available, interval=100_000_000)
+
+    # 3. assert - output should be sorted ascending
+    assert [ci.tokens for ci in result] == [100_000_000, 200_000_000, 300_000_000]
 
 
 # --- EvalConfig tests ---
@@ -383,3 +564,91 @@ def test_resolve_checkpoints_fails_on_empty_checkpoints_dir(
     # 2. act & 3. assert
     with pytest.raises(FileNotFoundError, match="no checkpoints found"):
         config.resolve_checkpoints()
+
+
+@pytest.mark.unit
+def test_resolve_checkpoints_interval_mode(
+    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path, mock_stock_file: Path
+):
+    # 1. arrange - use 500M interval on checkpoints from ~100M to ~2B
+    config = EvalConfig(
+        logbook_dir=mock_logbook_dir_many_checkpoints,
+        model_name_prefix="dms-test",
+        eval_name_prefix="bench-v1",
+        checkpoints=CheckpointSelectionConfig(mode="interval", token_interval=500_000_000),
+        benchmark_path=mock_benchmark_file,
+        stock_path=mock_stock_file,
+        beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
+    )
+
+    # 2. act
+    resolved = config.resolve_checkpoints()
+
+    # 3. assert - grid points: 500M, 1B, 1.5B, 2B
+    # should snap to closest checkpoints
+    assert len(resolved) == 4
+    # ~500M -> 500_249_748
+    assert resolved[0].tokens == 500_249_748
+    # ~1B -> 1_000_148_934
+    assert resolved[1].tokens == 1_000_148_934
+    # ~1.5B -> 1_500_035_929
+    assert resolved[2].tokens == 1_500_035_929
+    # ~2B -> 2_000_260_358
+    assert resolved[3].tokens == 2_000_260_358
+
+
+@pytest.mark.unit
+def test_resolve_checkpoints_interval_mode_with_float_interval(
+    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path, mock_stock_file: Path
+):
+    # 1. arrange - use 0.25B (250M) interval expressed as float
+    config = EvalConfig(
+        logbook_dir=mock_logbook_dir_many_checkpoints,
+        model_name_prefix="dms-test",
+        eval_name_prefix="bench-v1",
+        checkpoints=CheckpointSelectionConfig(mode="interval", token_interval=0.25e9),
+        benchmark_path=mock_benchmark_file,
+        stock_path=mock_stock_file,
+        beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
+    )
+
+    # 2. act
+    resolved = config.resolve_checkpoints()
+
+    # 3. assert - grid points: 250M, 500M, 750M, 1B, 1.25B, 1.5B, 1.75B, 2B
+    # should have 8 checkpoints snapped to these grid points
+    assert len(resolved) == 8
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reverse_checkpoints", [True, False])
+def test_resolve_checkpoints_interval_mode_with_reverse(
+    mock_logbook_dir_many_checkpoints: Path,
+    mock_benchmark_file: Path,
+    mock_stock_file: Path,
+    reverse_checkpoints: bool,
+):
+    # 1. arrange
+    config = EvalConfig(
+        logbook_dir=mock_logbook_dir_many_checkpoints,
+        model_name_prefix="dms-test",
+        eval_name_prefix="bench-v1",
+        checkpoints=CheckpointSelectionConfig(
+            mode="interval", token_interval=1_000_000_000, reverse=reverse_checkpoints
+        ),
+        benchmark_path=mock_benchmark_file,
+        stock_path=mock_stock_file,
+        beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
+    )
+
+    # 2. act
+    resolved = config.resolve_checkpoints()
+
+    # 3. assert - grid points: 1B, 2B
+    assert len(resolved) == 2
+    if reverse_checkpoints:
+        assert resolved[0].tokens == 2_000_260_358  # ~2B first when reversed
+        assert resolved[1].tokens == 1_000_148_934  # ~1B second
+    else:
+        assert resolved[0].tokens == 1_000_148_934  # ~1B first
+        assert resolved[1].tokens == 2_000_260_358  # ~2B second
