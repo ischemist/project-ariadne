@@ -71,8 +71,8 @@ class RepeatingPatternToyDataset(Dataset[dict[str, torch.Tensor]]):
     def __len__(self) -> int:
         return self.num_samples
 
-    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
-        return self.sequences[idx]
+    def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
+        return self.sequences[index]
 
 
 class ToyModel(nn.Module):

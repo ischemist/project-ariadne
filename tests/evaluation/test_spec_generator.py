@@ -167,7 +167,7 @@ def test_generate_specs_mode_TSe_expands_to_each_sm(minimal_benchmark: Benchmark
         assert len(spec.required_sms) == 1
 
     # the two specs should have different required_sms
-    all_sms = {spec.required_sms[0] for spec, _ in specs_with_ids}
+    all_sms = {spec.required_sms[0] for spec, _ in specs_with_ids if spec.required_sms is not None}
     assert all_sms == {"CC", "O"}
 
 

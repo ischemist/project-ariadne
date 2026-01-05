@@ -115,7 +115,7 @@ def test_filter_missing_required_sm_is_filtered(stock: set[SmilesStr]):
 def test_filter_out_of_stock_is_filtered(simple_spec: SynthesisSpec):
     # 1. arrange
     # stock only has CC, but route needs CC and O
-    limited_stock = {"CC"}
+    limited_stock = {SmilesStr("CC")}
     route_needs_o = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
 
     # 2. act
@@ -175,7 +175,7 @@ def test_filter_keeps_distinct_valid_routes(stock: set[SmilesStr]):
     route_2 = "(target CCO) (reaction (mol CCO) (children (leaf (mol C)) (leaf (mol CO))))"
 
     # extend stock to include all needed materials
-    extended_stock = {"CC", "O", "C", "CO"}
+    extended_stock = {SmilesStr("CC"), SmilesStr("O"), SmilesStr("C"), SmilesStr("CO")}
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[route_1, route_2], spec=spec, stock=extended_stock)

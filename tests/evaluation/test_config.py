@@ -299,10 +299,11 @@ def test_checkpoint_selection_config_tokens_casts_string_scientific_notation():
     """users often specify tokens as '9.2e9' in YAML/JSON configs."""
     # 1. arrange - string scientific notation as would come from YAML parsing
     # 2. act
-    config = CheckpointSelectionConfig(mode="closest", tokens=["9.2e9", "4.4e9", "15.6e9"])
+    config = CheckpointSelectionConfig(mode="closest", tokens=["9.2e9", "4.4e9", "15.6e9"])  # type: ignore
 
     # 3. assert - should be cast to int
     assert config.tokens == [9_200_000_000, 4_400_000_000, 15_600_000_000]
+    assert config.tokens is not None  # narrow type for ty
     assert all(isinstance(t, int) for t in config.tokens)
 
 
@@ -311,7 +312,7 @@ def test_checkpoint_selection_config_min_max_tokens_casts_string_scientific_nota
     """users often specify bounds as '1e9', '5e9' in YAML/JSON configs."""
     # 1. arrange - string scientific notation as would come from YAML parsing
     # 2. act
-    config = CheckpointSelectionConfig(min_tokens="1e9", max_tokens="5e9")
+    config = CheckpointSelectionConfig(min_tokens="1e9", max_tokens="5e9")  # type: ignore
 
     # 3. assert - should be cast to int
     assert config.min_tokens == 1_000_000_000
