@@ -324,24 +324,42 @@ def test_decoder_prefix_lm_without_prompt_lengths_matches_causal():
     """
     # 1. arrange
     torch.manual_seed(42)
-    config = {
-        "vocab_dim": 100,
-        "hid_dim": 32,
-        "n_layers": 2,
-        "n_heads": 2,
-        "ff_mult": 4,
-        "dropout": 0.0,
-        "attn_bias": False,
-        "context_window": 128,
-    }
+    vocab_dim = 100
+    hid_dim = 32
+    n_layers = 2
+    n_heads = 2
+    ff_mult = 4
+    dropout = 0.0
+    attn_bias = False
+    context_window = 128
 
-    model_with_prefix_lm = Decoder(**config, use_prefix_lm=True)
-    model_without_prefix_lm = Decoder(**config, use_prefix_lm=False)
+    model_with_prefix_lm = Decoder(
+        vocab_dim=vocab_dim,
+        hid_dim=hid_dim,
+        n_layers=n_layers,
+        n_heads=n_heads,
+        ff_mult=ff_mult,
+        dropout=dropout,
+        attn_bias=attn_bias,
+        context_window=context_window,
+        use_prefix_lm=True,
+    )
+    model_without_prefix_lm = Decoder(
+        vocab_dim=vocab_dim,
+        hid_dim=hid_dim,
+        n_layers=n_layers,
+        n_heads=n_heads,
+        ff_mult=ff_mult,
+        dropout=dropout,
+        attn_bias=attn_bias,
+        context_window=context_window,
+        use_prefix_lm=False,
+    )
 
     # copy weights to ensure identical initialization
     model_without_prefix_lm.load_state_dict(model_with_prefix_lm.state_dict())
 
-    input_ids_BL = torch.randint(0, config["vocab_dim"], (2, 10))
+    input_ids_BL = torch.randint(0, vocab_dim, (2, 10))
 
     # 2. act
     with torch.no_grad():

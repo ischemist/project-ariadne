@@ -2,7 +2,7 @@
 
 ## Build/Lint/Test Commands
 - Build: `uv build`
-- Type check: `uv run mypy` and `uvx ty check .`
+- Type check: `ty check .`
 - Test all: `pytest`
 - Single test: `pytest tests/path/to/test.py::test_name`
 - Unit tests: `pytest -m unit`

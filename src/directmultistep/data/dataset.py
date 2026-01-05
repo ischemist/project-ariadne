@@ -284,14 +284,14 @@ class IndexedSequenceDataset(Dataset[dict[str, Tensor]]):
     def __len__(self) -> int:
         return len(self.index)
 
-    def __getitem__(self, idx: int) -> dict[str, Tensor]:
+    def __getitem__(self, index: int) -> dict[str, Tensor]:
         """
         retrieves a single tokenized sequence by index.
 
         this method opens its own file handle, making it safe for
         multi-worker data loading.
         """
-        offset, length = self.index[idx]
+        offset, length = self.index[index]
         with open(self.data_path, "rb") as f:
             f.seek(offset)
             line_bytes = f.read(length)

@@ -23,7 +23,7 @@ from directmultistep.data.curation.utils import (
     pre_generate_evaluation_sequences,
     pre_generate_training_sequences,
 )
-from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY
+from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import ConfigurationError, VocabularyError
 from directmultistep.types import RouteDict
@@ -217,7 +217,7 @@ class TestCreateSpecVariations:
 
     def test_sm_strategy_none(self, multi_level_route_node: RouteNode):
         # 1. arrange
-        variation = PROMPT_VARIATION_REGISTRY["T"]  # use_length=False, sm_strategy=NONE
+        variation = PROMPT_VARIATION_REGISTRY[PromptMode.T]  # use_length=False, sm_strategy=NONE
         # 2. act
         specs = create_spec_variations(multi_level_route_node, [variation])
         # 3. assert
@@ -228,7 +228,7 @@ class TestCreateSpecVariations:
 
     def test_sm_strategy_deepest_with_length(self, multi_level_route_node: RouteNode):
         # 1. arrange
-        variation = PROMPT_VARIATION_REGISTRY["TLSd"]  # use_length=True, sm_strategy=DEEPEST
+        variation = PROMPT_VARIATION_REGISTRY[PromptMode.TLSd]  # use_length=True, sm_strategy=DEEPEST
         # 2. act
         specs = create_spec_variations(multi_level_route_node, [variation])
         # 3. assert
@@ -238,7 +238,7 @@ class TestCreateSpecVariations:
 
     def test_sm_strategy_each(self, multi_level_route_node: RouteNode):
         # 1. arrange
-        variation = PROMPT_VARIATION_REGISTRY["TSe"]  # use_length=False, sm_strategy=EACH
+        variation = PROMPT_VARIATION_REGISTRY[PromptMode.TSe]  # use_length=False, sm_strategy=EACH
         expected_sms = multi_level_route_node.starting_materials
         # 2. act
         specs = create_spec_variations(multi_level_route_node, [variation])
@@ -249,7 +249,7 @@ class TestCreateSpecVariations:
 
     def test_sm_strategy_combined(self, multi_level_route_node: RouteNode):
         # 1. arrange
-        variation = PROMPT_VARIATION_REGISTRY["TSc"]  # use_length=False, sm_strategy=COMBINED
+        variation = PROMPT_VARIATION_REGISTRY[PromptMode.TSc]  # use_length=False, sm_strategy=COMBINED
         expected_sms = multi_level_route_node.starting_materials
         # 2. act
         specs = create_spec_variations(multi_level_route_node, [variation])
@@ -267,7 +267,7 @@ class TestPreGenerateTrainingSequences:
         assert num_sms == 2, "fixture `route_multi_level` should have 2 starting materials: C, O"
 
         # TSe creates 2 sequences (one for each SM). TSc creates 1 sequence (all SMs).
-        variations = [PROMPT_VARIATION_REGISTRY["TSe"], PROMPT_VARIATION_REGISTRY["TSc"]]
+        variations = [PROMPT_VARIATION_REGISTRY[PromptMode.TSe], PROMPT_VARIATION_REGISTRY[PromptMode.TSc]]
         output_path = tmp_path / "train_sequences.sexpr.gz"
 
         # 2. act
@@ -307,7 +307,7 @@ class TestPreGenerateEvaluationSequences:
             for r in input_routes:
                 f.write(r.to_s_expr() + "\n")
 
-        variations = [PROMPT_VARIATION_REGISTRY["TL"], PROMPT_VARIATION_REGISTRY["TSe"]]
+        variations = [PROMPT_VARIATION_REGISTRY[PromptMode.TL], PROMPT_VARIATION_REGISTRY[PromptMode.TSe]]
         output_dir = tmp_path
         output_prefix = "eval"
 
@@ -361,7 +361,7 @@ class TestPreGenerateEvaluationPrompts:
             for r in input_routes:
                 f.write(r.to_s_expr() + "\n")
 
-        variations = [PROMPT_VARIATION_REGISTRY["TL"], PROMPT_VARIATION_REGISTRY["TSe"]]
+        variations = [PROMPT_VARIATION_REGISTRY[PromptMode.TL], PROMPT_VARIATION_REGISTRY[PromptMode.TSe]]
         output_dir = tmp_path
         output_prefix = "test"
 

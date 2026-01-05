@@ -2,6 +2,7 @@ from functools import partial
 from typing import Any
 
 import torch
+import torch.nn as nn
 from accelerate import Accelerator
 from safetensors.torch import load_file
 from torch.optim import AdamW
@@ -18,7 +19,6 @@ from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.logging import logger as cli_logger
 from directmultistep.model import create_model
-from directmultistep.model.components.decoder import Decoder
 from directmultistep.training.config import TrainConfig
 from directmultistep.training.engine import TrainingStateTracker, find_lr, train
 from directmultistep.training.logging import CSVLogger
@@ -30,7 +30,7 @@ torch.set_float32_matmul_precision("high")
 torch._dynamo.config.dynamic_shapes = True
 
 
-def partition_parameters(model: Decoder) -> list[dict[str, Any]]:
+def partition_parameters(model: nn.Module) -> list[dict[str, Any]]:
     """partitions model parameters into groups for the hybrid muon optimizer."""
     # these are the parameters that muon will handle. ONLY 2d weights.
     muon_params = []

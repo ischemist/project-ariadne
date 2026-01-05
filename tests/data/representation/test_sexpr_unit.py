@@ -7,7 +7,7 @@ import pytest
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.sexpr import Atom, List
 from directmultistep.exceptions import RouteParsingError
-from directmultistep.types import RouteDict
+from directmultistep.types import RouteDict, SmilesStr
 
 
 class TestFromSExpr:
@@ -15,7 +15,7 @@ class TestFromSExpr:
     def test_from_s_expr_leaf_canonical(self):
         # 1. Arrange
         s_expr = "(leaf (mol CCO))"
-        expected = RouteNode(smiles="CCO", children=())
+        expected = RouteNode(smiles=SmilesStr("CCO"), children=())
 
         # 2. Act
         result = RouteNode.from_s_expr(s_expr)
@@ -27,7 +27,7 @@ class TestFromSExpr:
     def test_from_s_expr_leaf_with_spaces(self):
         # 1. Arrange
         s_expr = " (  leaf   ( mol  CCO )  ) "
-        expected = RouteNode(smiles="CCO", children=())
+        expected = RouteNode(smiles=SmilesStr("CCO"), children=())
 
         # 2. Act
         result = RouteNode.from_s_expr(s_expr)
@@ -39,7 +39,7 @@ class TestFromSExpr:
     def test_from_s_expr_leaf_tokenized_format(self):
         # 1. Arrange - as from SExpressionTokenizer._detokenize
         s_expr = "( leaf ( mol C C O ) )"
-        expected = RouteNode(smiles="CCO", children=())
+        expected = RouteNode(smiles=SmilesStr("CCO"), children=())
 
         # 2. Act
         result = RouteNode.from_s_expr(s_expr)
@@ -52,10 +52,10 @@ class TestFromSExpr:
         # 1. Arrange
         s_expr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
         expected = RouteNode(
-            smiles="CCO",
+            smiles=SmilesStr("CCO"),
             children=(
-                RouteNode(smiles="CC", children=()),
-                RouteNode(smiles="O", children=()),
+                RouteNode(smiles=SmilesStr("CC"), children=()),
+                RouteNode(smiles=SmilesStr("O"), children=()),
             ),
         )
 
@@ -70,10 +70,10 @@ class TestFromSExpr:
         # 1. Arrange
         s_expr = " ( reaction  ( mol  CCO )  ( children  ( leaf ( mol CC ) ) ( leaf ( mol O ) ) ) ) "
         expected = RouteNode(
-            smiles="CCO",
+            smiles=SmilesStr("CCO"),
             children=(
-                RouteNode(smiles="CC", children=()),
-                RouteNode(smiles="O", children=()),
+                RouteNode(smiles=SmilesStr("CC"), children=()),
+                RouteNode(smiles=SmilesStr("O"), children=()),
             ),
         )
 
@@ -88,10 +88,10 @@ class TestFromSExpr:
         # 1. Arrange - as from SExpressionTokenizer._detokenize
         s_expr = "( reaction ( mol C C O ) ( children ( leaf ( mol C C ) ) ( leaf ( mol O ) ) ) )"
         expected = RouteNode(
-            smiles="CCO",
+            smiles=SmilesStr("CCO"),
             children=(
-                RouteNode(smiles="CC", children=()),
-                RouteNode(smiles="O", children=()),
+                RouteNode(smiles=SmilesStr("CC"), children=()),
+                RouteNode(smiles=SmilesStr("O"), children=()),
             ),
         )
 
@@ -106,13 +106,13 @@ class TestFromSExpr:
         # 1. Arrange
         s_expr = "(reaction (mol CCO) (children (reaction (mol CC) (children (leaf (mol C)))) (leaf (mol O))))"
         expected = RouteNode(
-            smiles="CCO",
+            smiles=SmilesStr("CCO"),
             children=(
                 RouteNode(
-                    smiles="CC",
-                    children=(RouteNode(smiles="C", children=()),),
+                    smiles=SmilesStr("CC"),
+                    children=(RouteNode(smiles=SmilesStr("C"), children=()),),
                 ),
-                RouteNode(smiles="O", children=()),
+                RouteNode(smiles=SmilesStr("O"), children=()),
             ),
         )
 
@@ -127,13 +127,13 @@ class TestFromSExpr:
         # 1. Arrange - as from SExpressionTokenizer._detokenize
         s_expr = "( reaction ( mol C C O ) ( children ( reaction ( mol C C ) ( children ( leaf ( mol C ) ) ) ) ( leaf ( mol O ) ) ) )"
         expected = RouteNode(
-            smiles="CCO",
+            smiles=SmilesStr("CCO"),
             children=(
                 RouteNode(
-                    smiles="CC",
-                    children=(RouteNode(smiles="C", children=()),),
+                    smiles=SmilesStr("CC"),
+                    children=(RouteNode(smiles=SmilesStr("C"), children=()),),
                 ),
-                RouteNode(smiles="O", children=()),
+                RouteNode(smiles=SmilesStr("O"), children=()),
             ),
         )
 
@@ -147,7 +147,7 @@ class TestFromSExpr:
     def test_from_s_expr_complex_smiles(self):
         # 1. Arrange - complex SMILES with parentheses and special chars
         s_expr = "(leaf (mol CC(=O)Cl))"
-        expected = RouteNode(smiles="CC(=O)Cl", children=())
+        expected = RouteNode(smiles=SmilesStr("CC(=O)Cl"), children=())
 
         # 2. Act
         result = RouteNode.from_s_expr(s_expr)
@@ -159,7 +159,7 @@ class TestFromSExpr:
     def test_from_s_expr_complex_smiles_tokenized(self):
         # 1. Arrange - complex SMILES split into chars
         s_expr = "( leaf ( mol C C ( = O ) C l ) )"
-        expected = RouteNode(smiles="CC(=O)Cl", children=())
+        expected = RouteNode(smiles=SmilesStr("CC(=O)Cl"), children=())
 
         # 2. Act
         result = RouteNode.from_s_expr(s_expr)
@@ -359,10 +359,10 @@ class TestFromSExpr:
     def test_from_s_expr_is_robust_to_ordering_and_metadata(self, s_expr: str, description: str):
         # 1. Arrange
         expected = RouteNode(
-            smiles="CCO",
+            smiles=SmilesStr("CCO"),
             children=(
-                RouteNode(smiles="CC", children=()),
-                RouteNode(smiles="O", children=()),
+                RouteNode(smiles=SmilesStr("CC"), children=()),
+                RouteNode(smiles=SmilesStr("O"), children=()),
             ),
         )
 

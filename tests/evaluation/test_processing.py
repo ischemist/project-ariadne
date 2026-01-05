@@ -10,6 +10,7 @@ import pytest
 from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.representation import RouteNode
 from directmultistep.evaluation.processing import filter_and_deduplicate_beam
+from directmultistep.types import SmilesStr
 
 
 @pytest.fixture
@@ -29,16 +30,16 @@ def simple_spec(simple_route: RouteNode) -> SynthesisSpec:
 
 
 @pytest.fixture
-def stock() -> set[str]:
+def stock() -> set[SmilesStr]:
     """a stock containing CC, O, and N."""
-    return {"CC", "O", "N"}
+    return {SmilesStr("CC"), SmilesStr("O"), SmilesStr("N")}
 
 
 # --- filter_and_deduplicate_beam tests ---
 
 
 @pytest.mark.unit
-def test_filter_valid_route_passes_through(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_valid_route_passes_through(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     valid_route_sexpr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
     generation = f"(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) {valid_route_sexpr}"
@@ -53,7 +54,7 @@ def test_filter_valid_route_passes_through(simple_spec: SynthesisSpec, stock: se
 
 
 @pytest.mark.unit
-def test_filter_invalid_syntax_is_filtered(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_invalid_syntax_is_filtered(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     invalid_generations = [
         "not even close to valid",
@@ -70,7 +71,7 @@ def test_filter_invalid_syntax_is_filtered(simple_spec: SynthesisSpec, stock: se
 
 
 @pytest.mark.unit
-def test_filter_target_mismatch_is_filtered(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_target_mismatch_is_filtered(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     # spec expects target=CCO, but generation has target=CCC
     wrong_target_generation = "(target CCC) (reaction (mol CCC) (children (leaf (mol CC)) (leaf (mol C))))"
@@ -83,7 +84,7 @@ def test_filter_target_mismatch_is_filtered(simple_spec: SynthesisSpec, stock: s
 
 
 @pytest.mark.unit
-def test_filter_route_length_mismatch_is_filtered(stock: set[str]):
+def test_filter_route_length_mismatch_is_filtered(stock: set[SmilesStr]):
     # 1. arrange
     # spec expects route_length=2, but route has length=1
     spec_with_length = SynthesisSpec.from_str(target="CCO", route_length=2)
@@ -97,7 +98,7 @@ def test_filter_route_length_mismatch_is_filtered(stock: set[str]):
 
 
 @pytest.mark.unit
-def test_filter_missing_required_sm_is_filtered(stock: set[str]):
+def test_filter_missing_required_sm_is_filtered(stock: set[SmilesStr]):
     # 1. arrange
     # spec requires N as a starting material, but route uses CC and O
     spec_with_required_sm = SynthesisSpec.from_str(target="CCO", required_sms=["N"])
@@ -114,7 +115,7 @@ def test_filter_missing_required_sm_is_filtered(stock: set[str]):
 def test_filter_out_of_stock_is_filtered(simple_spec: SynthesisSpec):
     # 1. arrange
     # stock only has CC, but route needs CC and O
-    limited_stock = {"CC"}
+    limited_stock = {SmilesStr("CC")}
     route_needs_o = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
 
     # 2. act
@@ -137,7 +138,7 @@ def test_filter_no_stock_skips_stock_validation(simple_spec: SynthesisSpec):
 
 
 @pytest.mark.unit
-def test_filter_deduplicates_identical_routes(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_deduplicates_identical_routes(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     route = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
     duplicate_generations = [route, route, route]
@@ -150,7 +151,7 @@ def test_filter_deduplicates_identical_routes(simple_spec: SynthesisSpec, stock:
 
 
 @pytest.mark.unit
-def test_filter_deduplicates_canonically_equivalent_routes(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_deduplicates_canonically_equivalent_routes(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     # same route but children in different order (canonicalization should make them equal)
     route_order_1 = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
@@ -164,7 +165,7 @@ def test_filter_deduplicates_canonically_equivalent_routes(simple_spec: Synthesi
 
 
 @pytest.mark.unit
-def test_filter_keeps_distinct_valid_routes(stock: set[str]):
+def test_filter_keeps_distinct_valid_routes(stock: set[SmilesStr]):
     # 1. arrange
     # two different valid routes to the same target
     spec = SynthesisSpec.from_str(target="CCO")
@@ -174,7 +175,7 @@ def test_filter_keeps_distinct_valid_routes(stock: set[str]):
     route_2 = "(target CCO) (reaction (mol CCO) (children (leaf (mol C)) (leaf (mol CO))))"
 
     # extend stock to include all needed materials
-    extended_stock = {"CC", "O", "C", "CO"}
+    extended_stock = {SmilesStr("CC"), SmilesStr("O"), SmilesStr("C"), SmilesStr("CO")}
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[route_1, route_2], spec=spec, stock=extended_stock)
@@ -184,7 +185,7 @@ def test_filter_keeps_distinct_valid_routes(stock: set[str]):
 
 
 @pytest.mark.unit
-def test_filter_returns_empty_on_all_invalid(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_returns_empty_on_all_invalid(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     all_bad = [
         "garbage",
@@ -200,7 +201,7 @@ def test_filter_returns_empty_on_all_invalid(simple_spec: SynthesisSpec, stock: 
 
 
 @pytest.mark.unit
-def test_filter_mixed_valid_and_invalid(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_mixed_valid_and_invalid(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     valid_route = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
     generations = [
@@ -220,7 +221,7 @@ def test_filter_mixed_valid_and_invalid(simple_spec: SynthesisSpec, stock: set[s
 
 
 @pytest.mark.unit
-def test_filter_empty_generations_list(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_empty_generations_list(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     empty_generations: list[str] = []
 
@@ -232,7 +233,7 @@ def test_filter_empty_generations_list(simple_spec: SynthesisSpec, stock: set[st
 
 
 @pytest.mark.unit
-def test_filter_invalid_smiles_is_filtered(simple_spec: SynthesisSpec, stock: set[str]):
+def test_filter_invalid_smiles_is_filtered(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     invalid_smiles_generation = "(target CCO) (reaction (mol CCO) (children (leaf (mol INVALID_SMILES_XYZ))))"
 

@@ -14,6 +14,7 @@ from directmultistep.data.prompt import (
 )
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import InvalidSmilesError, RouteParsingError
+from directmultistep.types import SmilesStr
 
 
 class TestSynthesisSpec:
@@ -304,8 +305,8 @@ class TestSynthesisSpec:
         # 1. Arrange
         spec = SynthesisSpec.from_str(target="CCO", route_length=1, required_sms=["CC", "O"])
         route = RouteNode(
-            smiles="CCO",
-            children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
+            smiles=SmilesStr("CCO"),
+            children=(RouteNode(smiles=SmilesStr("CC"), children=()), RouteNode(smiles=SmilesStr("O"), children=())),
         )
 
         # 2. Act
@@ -319,7 +320,7 @@ class TestSynthesisSpec:
     def test_validate_route_invalid_target(self):
         # 1. Arrange
         spec = SynthesisSpec.from_str(target="CCO")
-        route = RouteNode(smiles="CC", children=())
+        route = RouteNode(smiles=SmilesStr("CC"), children=())
 
         # 2. Act
         is_valid, errors = spec.validate_route(route)
@@ -333,8 +334,8 @@ class TestSynthesisSpec:
         # 1. Arrange
         spec = SynthesisSpec.from_str(target="CCO", route_length=2)
         route = RouteNode(
-            smiles="CCO",
-            children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
+            smiles=SmilesStr("CCO"),
+            children=(RouteNode(smiles=SmilesStr("CC"), children=()), RouteNode(smiles=SmilesStr("O"), children=())),
         )
 
         # 2. Act
@@ -349,8 +350,8 @@ class TestSynthesisSpec:
         # 1. Arrange
         spec = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "O", "Cl"])
         route = RouteNode(
-            smiles="CCO",
-            children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
+            smiles=SmilesStr("CCO"),
+            children=(RouteNode(smiles=SmilesStr("CC"), children=()), RouteNode(smiles=SmilesStr("O"), children=())),
         )
 
         # 2. Act
@@ -365,8 +366,8 @@ class TestSynthesisSpec:
         # 1. Arrange
         spec = SynthesisSpec.from_str(target="CCO", route_length=2, required_sms=["CC", "Cl"])
         route = RouteNode(
-            smiles="CC",
-            children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
+            smiles=SmilesStr("CC"),
+            children=(RouteNode(smiles=SmilesStr("CC"), children=()), RouteNode(smiles=SmilesStr("O"), children=())),
         )
 
         # 2. Act
@@ -387,8 +388,8 @@ class TestSequenceBuilding:
     def test_build_training_sequence(self):
         # 1. Arrange
         route = RouteNode(
-            smiles="CCO",
-            children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
+            smiles=SmilesStr("CCO"),
+            children=(RouteNode(smiles=SmilesStr("CC"), children=()), RouteNode(smiles=SmilesStr("O"), children=())),
         )
         spec = SynthesisSpec.from_str(target="CCO", route_length=1, required_sms=["CC", "O"])
 
@@ -403,8 +404,8 @@ class TestSequenceBuilding:
     def test_infer_spec_from_route(self):
         # 1. Arrange
         route = RouteNode(
-            smiles="CCO",
-            children=(RouteNode(smiles="CC", children=()), RouteNode(smiles="O", children=())),
+            smiles=SmilesStr("CCO"),
+            children=(RouteNode(smiles=SmilesStr("CC"), children=()), RouteNode(smiles=SmilesStr("O"), children=())),
         )
 
         # 2. Act
