@@ -11,7 +11,7 @@ on:
       - master
 
 jobs:
-  lint:
+  type-check:
     runs-on: ubuntu-latest
 
     steps:
@@ -28,5 +28,8 @@ jobs:
           curl -LsSf https://astral.sh/uv/install.sh | sh
           echo "$HOME/.cargo/bin" >> $GITHUB_PATH
 
+      - name: Install dependencies
+        run: uv sync --extra train
+
       - name: Run type checker
-        run: uvx --with types-pyyaml --with pydantic --with torch --with retrocast ty check .
+        run: ty check .
