@@ -295,6 +295,32 @@ def test_checkpoint_selection_config_min_max_tokens_casts_float_to_int():
 
 
 @pytest.mark.unit
+def test_checkpoint_selection_config_tokens_casts_string_scientific_notation():
+    """users often specify tokens as '9.2e9' in YAML/JSON configs."""
+    # 1. arrange - string scientific notation as would come from YAML parsing
+    # 2. act
+    config = CheckpointSelectionConfig(mode="closest", tokens=["9.2e9", "4.4e9", "15.6e9"])
+
+    # 3. assert - should be cast to int
+    assert config.tokens == [9_200_000_000, 4_400_000_000, 15_600_000_000]
+    assert all(isinstance(t, int) for t in config.tokens)
+
+
+@pytest.mark.unit
+def test_checkpoint_selection_config_min_max_tokens_casts_string_scientific_notation():
+    """users often specify bounds as '1e9', '5e9' in YAML/JSON configs."""
+    # 1. arrange - string scientific notation as would come from YAML parsing
+    # 2. act
+    config = CheckpointSelectionConfig(min_tokens="1e9", max_tokens="5e9")
+
+    # 3. assert - should be cast to int
+    assert config.min_tokens == 1_000_000_000
+    assert config.max_tokens == 5_000_000_000
+    assert isinstance(config.min_tokens, int)
+    assert isinstance(config.max_tokens, int)
+
+
+@pytest.mark.unit
 def test_checkpoint_selection_config_min_tokens_only():
     # 1. arrange & 2. act
     config = CheckpointSelectionConfig(min_tokens=5e9)

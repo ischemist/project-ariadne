@@ -31,18 +31,18 @@ class CheckpointSelectionConfig(BaseModel):
 
     @field_validator("tokens", mode="before")
     @classmethod
-    def cast_list_to_int(cls, v: list[int | float] | None) -> list[int] | None:
+    def cast_list_to_int(cls, v: list[int | float | str] | None) -> list[int] | None:
         if v is None:
             return None
-        return [int(x) for x in v]
+        return [int(float(x)) for x in v]
 
     # validator for the single value fields
     @field_validator("min_tokens", "max_tokens", mode="before")
     @classmethod
-    def cast_to_int(cls, v: float | int | None) -> int | None:
+    def cast_to_int(cls, v: float | int | str | None) -> int | None:
         if v is None:
             return None
-        return int(v)
+        return int(float(v))
 
     @model_validator(mode="after")
     def check_params_for_mode(self) -> "CheckpointSelectionConfig":
