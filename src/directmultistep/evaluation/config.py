@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, FilePath, model_validator
+from pydantic import BaseModel, Field, FilePath, field_validator, model_validator
 
 from directmultistep.data.prompt import PromptMode
 
@@ -24,7 +24,25 @@ class CheckpointSelectionConfig(BaseModel):
     every_n: int | None = Field(None, gt=0)
     token_interval: float | int | None = Field(None, gt=0)
 
+    min_tokens: float | int | None = None
+    max_tokens: float | int | None = None
+
     reverse: bool = False
+
+    @field_validator("tokens", mode="before")
+    @classmethod
+    def cast_list_to_int(cls, v: list[int | float] | None) -> list[int] | None:
+        if v is None:
+            return None
+        return [int(x) for x in v]
+
+    # validator for the single value fields
+    @field_validator("min_tokens", "max_tokens", mode="before")
+    @classmethod
+    def cast_to_int(cls, v: float | int | None) -> int | None:
+        if v is None:
+            return None
+        return int(v)
 
     @model_validator(mode="after")
     def check_params_for_mode(self) -> "CheckpointSelectionConfig":
@@ -44,6 +62,23 @@ class BeamSearchConfig(BaseModel):
 
 
 # --- selection logic ---
+
+
+def _apply_bounds(available: list[CheckpointInfo], config: CheckpointSelectionConfig) -> list[CheckpointInfo]:
+    """filters checkpoints outside the [min, max] range."""
+    min_t = config.min_tokens if config.min_tokens is not None else -1
+    max_t = config.max_tokens if config.max_tokens is not None else float("inf")
+
+    filtered = [c for c in available if min_t <= c.tokens <= max_t]
+
+    if not filtered and available:
+        # helpful error if the bounds are too aggressive
+        raise ValueError(
+            f"no checkpoints found within bounds "
+            f"[{config.min_tokens or '-inf'}, {config.max_tokens or 'inf'}]. "
+            f"available range: {available[0].tokens} to {available[-1].tokens}"
+        )
+    return filtered
 
 
 def _select_closest(available: list[CheckpointInfo], targets: list[int]) -> list[CheckpointInfo]:
@@ -173,10 +208,14 @@ class EvalConfig(BaseModel):
         # 1. discover
         available = _discover_checkpoints(checkpoints_root)
 
-        # 2. filter
+        # 2. apply bounds
+        # this ensures 'latest' or 'sweep' only sees the valid window
+        available = _apply_bounds(available, self.checkpoints)
+
+        # 3. apply strategy
         selected = _filter_checkpoints(available, self.checkpoints)
 
-        # 3. final sort
+        # 4. final sort
         return sorted(selected, key=lambda x: x.tokens, reverse=self.checkpoints.reverse)
 
     @model_validator(mode="after")
