@@ -45,16 +45,16 @@ def test_partition_parameters():
     adam_params = {p for g in adam_groups for p in g["params"]}
 
     # check muon params
-    assert model.attention.query.weight in muon_params
-    assert model.attention.projection.weight in muon_params
-    assert model.mlp.w1.weight in muon_params
+    assert model.attention.query.weight in muon_params  # type: ignore
+    assert model.attention.projection.weight in muon_params  # type: ignore
+    assert model.mlp.w1.weight in muon_params  # type: ignore
     assert len(muon_params) == 3
 
     # check adam params
     assert model.tok_embedding.weight in adam_params
     assert model.lm_head.weight in adam_params
     assert model.lm_head.bias in adam_params
-    assert model.attention.projection.bias in adam_params
+    assert model.attention.projection.bias in adam_params  # type: ignore
     assert model.ln1.weight in adam_params
     assert model.ln1.bias in adam_params
     assert len(adam_params) == 7
