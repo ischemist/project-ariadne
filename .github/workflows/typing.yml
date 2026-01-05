@@ -28,5 +28,5 @@ jobs:
           curl -LsSf https://astral.sh/uv/install.sh | sh
           echo "$HOME/.cargo/bin" >> $GITHUB_PATH
 
-      - name: Run mypy
-        run: uvx --with types-pyyaml --with pydantic --with torch --with retrocast mypy .
+      - name: Run type checker
+        run: uvx ty check .
