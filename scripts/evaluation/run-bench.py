@@ -65,7 +65,7 @@ def main() -> None:
         console.log(f"successfully validated config for run: [bold]'{config.eval_name}'[/bold]")
         console.log(f"  - prompt mode: [cyan]{config.prompt_mode.value}[/cyan]")
         console.log(f"  - training run source: [dim]{config.logbook_dir}[/dim]")
-        console.log(f"  - results will be saved to: [dim]{config.output_dir}[/dim]")
+        console.log(f"  - results will be saved to: [dim]{config.retrocast_export_root}[/dim]")
 
         # --- checkpoint resolution ---
         checkpoints_to_run = config.resolve_checkpoints()

@@ -56,16 +56,16 @@ class Evaluator:
         self.rc_benchmark_name = self.config.eval_name
         self.dirs: dict[str, Path] = {
             "benchmarks": self.config.benchmark_path.parent,  # assuming standard layout, or just use path
-            "raw": self.rc_root / "2-raw" / self.retrocast_model_name / self.config.eval_name_prefix,
-            "processed": self.rc_root / "3-processed" / self.config.eval_name_prefix / self.retrocast_model_name,
+            "raw": self.rc_root / "2-raw" / self.retrocast_model_name / self.rc_benchmark_name,
+            "processed": self.rc_root / "3-processed" / self.rc_benchmark_name / self.retrocast_model_name,
             "scored": self.rc_root
             / "4-scored"
-            / self.config.eval_name_prefix
+            / self.rc_benchmark_name
             / self.retrocast_model_name
             / get_real_stem(self.config.stock_path),
             "results": self.rc_root
             / "5-results"
-            / self.config.eval_name_prefix
+            / self.rc_benchmark_name
             / self.retrocast_model_name
             / get_real_stem(self.config.stock_path),
         }

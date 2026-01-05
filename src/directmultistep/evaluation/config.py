@@ -188,14 +188,12 @@ class EvalConfig(BaseModel):
         return f"{self.eval_name_prefix}-prompt={self.prompt_mode.value}"
 
     @property
-    def output_dir(self) -> Path:
-        """the directory where all dms-native outputs for this eval will be saved."""
-        return self.logbook_dir / "evaluations" / self.eval_name
-
-    @property
     def retrocast_export_root(self) -> Path:
-        """a deterministic subdirectory for retrocast standard artifacts."""
-        return self.output_dir / "retrocast_export"
+        """
+        centralized location for all retrocast exports for this run.
+        structure: logbook_dir/evaluations/retrocast_export
+        """
+        return self.logbook_dir / "evaluations" / "retrocast_export"
 
     @property
     def model_config_path(self) -> Path:

@@ -857,25 +857,6 @@ def test_eval_name_property(mock_logbook_dir: Path, mock_benchmark_file: Path, m
 
 
 @pytest.mark.unit
-def test_output_dir_property(mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path):
-    # 1. arrange
-    config = EvalConfig(
-        logbook_dir=mock_logbook_dir,
-        model_name_prefix="dms-test",
-        eval_name_prefix="bench-v1",
-        benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
-        beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
-    )
-
-    # 2. act
-    output_dir = config.output_dir
-
-    # 3. assert
-    assert output_dir == mock_logbook_dir / "evaluations" / "bench-v1-prompt=T"
-
-
-@pytest.mark.unit
 def test_retrocast_export_root_property(mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path):
     # 1. arrange
     config = EvalConfig(
@@ -890,8 +871,8 @@ def test_retrocast_export_root_property(mock_logbook_dir: Path, mock_benchmark_f
     # 2. act
     rc_root = config.retrocast_export_root
 
-    # 3. assert
-    assert rc_root == mock_logbook_dir / "evaluations" / "bench-v1-prompt=T" / "retrocast_export"
+    # 3. assert - centralized location, doesn't include eval_name
+    assert rc_root == mock_logbook_dir / "evaluations" / "retrocast_export"
 
 
 @pytest.mark.unit
