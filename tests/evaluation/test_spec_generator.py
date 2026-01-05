@@ -11,6 +11,7 @@ import pytest
 import retrocast.io
 from retrocast.models.benchmark import BenchmarkSet, BenchmarkTarget
 from retrocast.models.chem import Molecule, ReactionStep, Route
+from retrocast.typing import InchiKeyStr, SmilesStr
 
 from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.prompt import PromptMode
@@ -28,27 +29,27 @@ def minimal_benchmark() -> BenchmarkSet:
     """creates a minimal benchmark with controlled structure for precise testing."""
     # target with a 1-step route: CCO -> CC + O
     reactant_b = Molecule(
-        smiles="CC",
-        inchikey="TEST-B",
+        smiles=SmilesStr("CC"),
+        inchikey=InchiKeyStr("TEST-B"),
         synthesis_step=None,
     )
     reactant_c = Molecule(
-        smiles="O",
-        inchikey="TEST-C",
+        smiles=SmilesStr("O"),
+        inchikey=InchiKeyStr("TEST-C"),
         synthesis_step=None,
     )
 
     target_mol = Molecule(
-        smiles="CCO",
-        inchikey="TEST-A",
+        smiles=SmilesStr("CCO"),
+        inchikey=InchiKeyStr("TEST-A"),
         synthesis_step=ReactionStep(reactants=[reactant_b, reactant_c]),
     )
 
     route = Route(target=target_mol, rank=1)
     target_with_route = BenchmarkTarget(
         id="target-1",
-        smiles="CCO",
-        inchi_key="TEST-A",
+        smiles=SmilesStr("CCO"),
+        inchi_key=InchiKeyStr("TEST-A"),
         metadata={},
         acceptable_routes=[route],
     )
@@ -56,8 +57,8 @@ def minimal_benchmark() -> BenchmarkSet:
     # target without a route (for testing skip behavior)
     target_without_route = BenchmarkTarget(
         id="target-2",
-        smiles="CCC",
-        inchi_key="TEST-B",
+        smiles=SmilesStr("CCC"),
+        inchi_key=InchiKeyStr("TEST-B"),
         metadata={},
         acceptable_routes=[],
     )

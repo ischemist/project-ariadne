@@ -8,14 +8,14 @@ import pytest
 
 from directmultistep.data.representation import PermutationStrategy, RouteNode
 from directmultistep.exceptions import RouteParsingError
-from directmultistep.types import RouteDict
+from directmultistep.types import RouteDict, SmilesStr
 
 
 class TestFromDict:
     @pytest.mark.unit
     def test_route_node_from_dict_single_node(self, route_single_node: RouteDict):
         # 1. Arrange
-        expected = RouteNode(smiles="CCO", children=())
+        expected = RouteNode(smiles=SmilesStr("CCO"), children=())
 
         # 2. Act
         result = RouteNode.from_dict(route_single_node)
@@ -27,10 +27,10 @@ class TestFromDict:
     def test_route_node_from_dict_one_level(self, route_one_level: RouteDict):
         # 1. Arrange
         expected = RouteNode(
-            smiles="CCO",
+            smiles=SmilesStr("CCO"),
             children=(
-                RouteNode(smiles="CC", children=()),
-                RouteNode(smiles="O", children=()),
+                RouteNode(smiles=SmilesStr("CC"), children=()),
+                RouteNode(smiles=SmilesStr("O"), children=()),
             ),
         )
 
@@ -44,13 +44,13 @@ class TestFromDict:
     def test_route_node_from_dict_multi_level(self, route_multi_level: RouteDict):
         # 1. Arrange
         expected = RouteNode(
-            smiles="CCO",
+            smiles=SmilesStr("CCO"),
             children=(
                 RouteNode(
-                    smiles="CC",
-                    children=(RouteNode(smiles="C", children=()),),
+                    smiles=SmilesStr("CC"),
+                    children=(RouteNode(smiles=SmilesStr("C"), children=()),),
                 ),
-                RouteNode(smiles="O", children=()),
+                RouteNode(smiles=SmilesStr("O"), children=()),
             ),
         )
 
@@ -203,7 +203,7 @@ def test_route_node_to_dict():
 
 def test_route_node_to_dict_leaf():
     # 1. arrange
-    route = RouteNode(smiles="C1CC1", children=())
+    route = RouteNode(smiles=SmilesStr("C1CC1"), children=())
     expected = {"smiles": "C1CC1"}
 
     # 2. act
@@ -250,7 +250,7 @@ class TestCanonicalize:
 
     def test_canonicalize_simple_molecule(self):
         """Test canonicalizing a simple molecule."""
-        route = RouteNode(smiles="CC(C)O", children=())
+        route = RouteNode(smiles=SmilesStr("CC(C)O"), children=())
         canonical_route = route.canonicalize()
 
         # CC(C)O should become CC(C)O (already canonical)
@@ -259,9 +259,9 @@ class TestCanonicalize:
 
     def test_canonicalize_route_with_children(self):
         """Test canonicalizing a route with children."""
-        child1 = RouteNode(smiles="CCO", children=())
-        child2 = RouteNode(smiles="CC(C)O", children=())
-        route = RouteNode(smiles="CC(C)(C)O", children=(child1, child2))
+        child1 = RouteNode(smiles=SmilesStr("CCO"), children=())
+        child2 = RouteNode(smiles=SmilesStr("CC(C)O"), children=())
+        route = RouteNode(smiles=SmilesStr("CC(C)(C)O"), children=(child1, child2))
 
         canonical_route = route.canonicalize()
 
@@ -274,9 +274,9 @@ class TestCanonicalize:
     def test_canonicalize_preserves_structure(self):
         """Test that canonicalize preserves the route structure."""
         # Create a nested route
-        leaf1 = RouteNode(smiles="CCO", children=())
-        leaf2 = RouteNode(smiles="CC(C)O", children=())
-        root = RouteNode(smiles="CC(C)(C)O", children=(leaf1, leaf2))
+        leaf1 = RouteNode(smiles=SmilesStr("CCO"), children=())
+        leaf2 = RouteNode(smiles=SmilesStr("CC(C)O"), children=())
+        root = RouteNode(smiles=SmilesStr("CC(C)(C)O"), children=(leaf1, leaf2))
 
         canonical_route = root.canonicalize()
 
@@ -316,11 +316,11 @@ def test_get_deepest_leaf_multi_level(route_multi_level: RouteDict):
 
 @pytest.mark.unit
 def test_get_deepest_leaf_unbalanced_tree():
-    leaf1 = RouteNode(smiles="A", children=())
-    leaf2 = RouteNode(smiles="B", children=())
-    level1 = RouteNode(smiles="C", children=(leaf1,))
-    level2 = RouteNode(smiles="D", children=(level1,))
-    root = RouteNode(smiles="E", children=(level2, leaf2))
+    leaf1 = RouteNode(smiles=SmilesStr("A"), children=())
+    leaf2 = RouteNode(smiles=SmilesStr("B"), children=())
+    level1 = RouteNode(smiles=SmilesStr("C"), children=(leaf1,))
+    level2 = RouteNode(smiles=SmilesStr("D"), children=(level1,))
+    root = RouteNode(smiles=SmilesStr("E"), children=(level2, leaf2))
 
     result = root.get_deepest_leaf()
 
@@ -333,7 +333,7 @@ class TestPermutations:
     @pytest.mark.unit
     def test_permute_leaf_node_returns_self(self):
         # 1. Arrange
-        leaf = RouteNode(smiles="A", children=())
+        leaf = RouteNode(smiles=SmilesStr("A"), children=())
 
         # 2. Act & 3. Assert
         assert leaf.get_single_permutation(PermutationStrategy.FULL) is leaf
@@ -556,8 +556,8 @@ class TestEquality:
         """
         # 1. arrange
         # CCO and OCC are chemically identical but textually different
-        node_canonical = RouteNode(smiles="CCO", children=())
-        node_non_canonical = RouteNode(smiles="OCC", children=())
+        node_canonical = RouteNode(smiles=SmilesStr("CCO"), children=())
+        node_non_canonical = RouteNode(smiles=SmilesStr("OCC"), children=())
 
         # 2. act & 3. assert
         assert node_canonical != node_non_canonical
