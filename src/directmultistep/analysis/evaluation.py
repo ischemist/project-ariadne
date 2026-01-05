@@ -17,6 +17,8 @@ DASH_STYLES = ["solid", "dash", "dot", "dashdot"]
 
 HOVER_TEMPLATE = (
     "<b>%{fullData.name}</b><br>"
+    "<b>Display Name</b>: %{customdata[4]}<br>"
+    "<b>Eval</b>: %{customdata[5]}<br>"
     "<b>Tokens</b>: %{customdata[0]:,}<br>"
     "<b>Value</b>: %{customdata[1]:.2%}<br>"
     "<b>95% CI</b>: [%{customdata[2]:.2%}, %{customdata[3]:.2%}]<extra></extra>"
@@ -68,17 +70,20 @@ def plot_evaluation_curves(
             symbol = MARKER_SYMBOLS[eval_idx % len(MARKER_SYMBOLS)]
             dash = DASH_STYLES[eval_idx % len(DASH_STYLES)]
 
+            # use model_name_prefix from first snapshot as trace name base
+            model_prefix = snapshots[0].model_name_prefix if snapshots else display_name
+
             for param in params:
                 ts = extract_metric_series(snapshots, metric_type, param)
 
                 if len(ts.tokens) == 0:
                     continue
 
-                # trace name construction
+                # trace name uses model_name_prefix
                 if metric_type == "top_k":
-                    trace_name = f"{display_name} ({eval_name}) Top-{param}"
+                    trace_name = f"{model_prefix} Top-{param}"
                 else:
-                    trace_name = f"{display_name} ({eval_name}) Solved>={param}"
+                    trace_name = f"{model_prefix} Solved>={param}"
 
                 # 1. Plot the Confidence Interval Band (transparent, no legend)
                 # we do this by plotting upper bound (invisible) then lower bound (filled to next)
@@ -108,7 +113,18 @@ def plot_evaluation_curves(
                 )
 
                 # 2. Plot the Main Line
-                custom_data = np.stack([ts.tokens, ts.values, ts.ci_lower, ts.ci_upper], axis=-1)
+                # customdata: [tokens, values, ci_lower, ci_upper, display_name, eval_name]
+                n_points = len(ts.tokens)
+                custom_data = np.column_stack(
+                    [
+                        ts.tokens,
+                        ts.values,
+                        ts.ci_lower,
+                        ts.ci_upper,
+                        np.full(n_points, display_name, dtype=object),
+                        np.full(n_points, eval_name, dtype=object),
+                    ]
+                )
                 fig.add_trace(
                     go.Scatter(
                         x=ts.tokens,
@@ -155,7 +171,7 @@ def _find_metric_at_milestone(snapshots: list[EvalSnapshot], k: int, milestone_t
 
     idx = -1
     if milestone_tokens == "best":
-        idx = np.argmax(ts.values)
+        idx = int(np.argmax(ts.values))
     else:
         target = milestone_tokens * 1_000_000_000
         # find first checkpoint >= target
@@ -191,7 +207,7 @@ def generate_summary_table(
         rows.append(base_row)
 
     # formatter helper
-    def make_md(headers, keys):
+    def make_md(headers: list[str], keys: list[str]) -> str:
         lines = [f"| {' | '.join(headers)} |", f"|{'|'.join(['---'] * len(headers))}|"]
         for r in rows:
             vals = [r.get(k, "") for k in keys]
