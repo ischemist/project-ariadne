@@ -3,13 +3,21 @@
 tests follow AAA pattern and focus on pure function behavior.
 """
 
+import gzip
+import json
 from pathlib import Path
 
+import numpy as np
 import pytest
+from retrocast.models.stats import MetricResult, ModelStatistics, ReliabilityFlag, StratifiedMetric
 
 from directmultistep.analysis.utils import (
+    EvalSnapshot,
+    TimeSeriesData,
     compute_ema,
     compute_sma,
+    extract_metric_series,
+    load_evaluation_snapshots,
     load_rl_metrics,
     load_training_metrics,
 )
@@ -597,3 +605,459 @@ def test_load_rl_metrics_sorts_by_step_and_removes_duplicates(tmp_path: Path):
     assert result["reward/mean"] == [0.5, 0.65, 0.7]
     assert result["reward/mean_steps"] == [1, 2, 3]
     assert result["step"] == [1, 2, 3]
+
+
+# --- helper factories for evaluation tests ---
+
+
+def _make_metric_result(value: float, ci_lower: float, ci_upper: float) -> MetricResult:
+    """create a minimal MetricResult for testing."""
+    return MetricResult(
+        value=value,
+        ci_lower=ci_lower,
+        ci_upper=ci_upper,
+        n_samples=100,
+        reliability=ReliabilityFlag(code="OK", message=""),
+    )
+
+
+def _make_model_statistics(
+    *,
+    top_k_values: dict[int, float] | None = None,
+    solvability_overall: float = 0.9,
+    solvability_by_group: dict[str, float] | None = None,
+) -> ModelStatistics:
+    """create a minimal ModelStatistics for testing.
+
+    args:
+        top_k_values: dict mapping k -> accuracy value (e.g., {1: 0.5, 10: 0.8})
+        solvability_overall: overall solvability value
+        solvability_by_group: dict mapping group key -> solvability value
+    """
+    top_k_values = top_k_values or {1: 0.5, 10: 0.8}
+    solvability_by_group = solvability_by_group or {}
+
+    top_k_accuracy = {
+        k: StratifiedMetric(
+            metric_name=f"top_{k}_accuracy",
+            overall=_make_metric_result(v, v - 0.05, v + 0.05),
+            by_group={},
+        )
+        for k, v in top_k_values.items()
+    }
+
+    solvability = StratifiedMetric(
+        metric_name="solvability",
+        overall=_make_metric_result(solvability_overall, solvability_overall - 0.03, solvability_overall + 0.03),
+        by_group={k: _make_metric_result(v, v - 0.03, v + 0.03) for k, v in solvability_by_group.items()},
+    )
+
+    return ModelStatistics(
+        model_name="test_model",
+        benchmark="test_benchmark",
+        stock="test_stock",
+        solvability=solvability,
+        top_k_accuracy=top_k_accuracy,
+    )
+
+
+def _create_eval_dir(
+    tmp_path: Path,
+    eval_name: str,
+    checkpoints: list[dict],
+) -> Path:
+    """create the evaluation directory structure for testing.
+
+    args:
+        tmp_path: pytest tmp_path fixture
+        eval_name: name of the evaluation (e.g., "uspto_benchmark")
+        checkpoints: list of dicts with keys:
+            - name: checkpoint folder name
+            - token_count: int
+            - checkpoint_path: str
+            - model_name_prefix: str
+            - stats: ModelStatistics (or None to skip stats file)
+            - metadata_valid: bool (default True, set False for invalid JSON)
+            - metadata_keys: dict (override metadata keys, to test missing keys)
+
+    returns:
+        the run_dir path (parent of evaluations/)
+    """
+    run_dir = tmp_path / "run"
+    results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / eval_name
+    results_root.mkdir(parents=True)
+
+    for cp in checkpoints:
+        cp_dir = results_root / cp["name"]
+        cp_dir.mkdir()
+
+        # write ariadne_metadata.json
+        if cp.get("metadata_valid", True):
+            metadata = cp.get(
+                "metadata_keys",
+                {
+                    "token_count": cp["token_count"],
+                    "checkpoint_path": cp["checkpoint_path"],
+                    "model_name_prefix": cp["model_name_prefix"],
+                },
+            )
+            (cp_dir / "ariadne_metadata.json").write_text(json.dumps(metadata))
+        else:
+            # write invalid JSON
+            (cp_dir / "ariadne_metadata.json").write_text("not valid json {{{")
+
+        # write statistics.json.gz if stats provided
+        if cp.get("stats") is not None:
+            stats_dict = cp["stats"].model_dump()
+            with gzip.open(cp_dir / "statistics.json.gz", "wt") as f:
+                json.dump(stats_dict, f)
+
+    return run_dir
+
+
+# --- load_evaluation_snapshots tests ---
+
+
+@pytest.mark.unit
+def test_load_evaluation_snapshots_success(tmp_path: Path):
+    """load_evaluation_snapshots should load valid checkpoints and sort by token count."""
+    # 1. arrange
+    stats = _make_model_statistics(top_k_values={1: 0.6, 10: 0.85})
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "checkpoint_2000",
+                "token_count": 2000,
+                "checkpoint_path": "/path/to/cp2000",
+                "model_name_prefix": "model_2000",
+                "stats": stats,
+            },
+            {
+                "name": "checkpoint_1000",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1000",
+                "model_name_prefix": "model_1000",
+                "stats": stats,
+            },
+        ],
+    )
+
+    # 2. act
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
+
+    # 3. assert
+    assert len(snapshots) == 2
+    # should be sorted by token_count
+    assert snapshots[0].token_count == 1000
+    assert snapshots[1].token_count == 2000
+    # verify data loaded correctly
+    assert snapshots[0].checkpoint_path == "/path/to/cp1000"
+    assert snapshots[0].model_name_prefix == "model_1000"
+    assert snapshots[0].stats.top_k_accuracy[1].overall.value == 0.6
+
+
+@pytest.mark.unit
+def test_load_evaluation_snapshots_missing_results_dir(tmp_path: Path):
+    """load_evaluation_snapshots should raise FileNotFoundError if results dir doesn't exist."""
+    # 1. arrange
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+
+    # 2 & 3. act & assert
+    with pytest.raises(FileNotFoundError, match="evaluation results not found"):
+        load_evaluation_snapshots(run_dir, "nonexistent_eval")
+
+
+@pytest.mark.unit
+def test_load_evaluation_snapshots_no_valid_snapshots(tmp_path: Path):
+    """load_evaluation_snapshots should raise ValueError if no valid snapshots found."""
+    # 1. arrange
+    run_dir = tmp_path / "run"
+    results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / "test_eval"
+    results_root.mkdir(parents=True)
+    # create empty checkpoint dir (no metadata files)
+    (results_root / "empty_checkpoint").mkdir()
+
+    # 2 & 3. act & assert
+    with pytest.raises(ValueError, match="no valid snapshots found"):
+        load_evaluation_snapshots(run_dir, "test_eval")
+
+
+@pytest.mark.unit
+def test_load_evaluation_snapshots_skips_missing_stats(tmp_path: Path):
+    """load_evaluation_snapshots should skip checkpoints without statistics.json.gz."""
+    # 1. arrange
+    stats = _make_model_statistics()
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "checkpoint_with_stats",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1",
+                "model_name_prefix": "model_1",
+                "stats": stats,
+            },
+            {
+                "name": "checkpoint_without_stats",
+                "token_count": 2000,
+                "checkpoint_path": "/path/to/cp2",
+                "model_name_prefix": "model_2",
+                "stats": None,  # no stats file created
+            },
+        ],
+    )
+
+    # 2. act
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
+
+    # 3. assert
+    assert len(snapshots) == 1
+    assert snapshots[0].token_count == 1000
+
+
+@pytest.mark.unit
+def test_load_evaluation_snapshots_skips_malformed_json(tmp_path: Path):
+    """load_evaluation_snapshots should skip checkpoints with invalid JSON metadata."""
+    # 1. arrange
+    stats = _make_model_statistics()
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "valid_checkpoint",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1",
+                "model_name_prefix": "model_1",
+                "stats": stats,
+            },
+            {
+                "name": "invalid_checkpoint",
+                "token_count": 2000,
+                "checkpoint_path": "/path/to/cp2",
+                "model_name_prefix": "model_2",
+                "stats": stats,
+                "metadata_valid": False,  # will write invalid JSON
+            },
+        ],
+    )
+
+    # 2. act
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
+
+    # 3. assert
+    assert len(snapshots) == 1
+    assert snapshots[0].token_count == 1000
+
+
+@pytest.mark.unit
+def test_load_evaluation_snapshots_skips_missing_keys(tmp_path: Path):
+    """load_evaluation_snapshots should skip checkpoints with missing required keys."""
+    # 1. arrange
+    stats = _make_model_statistics()
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "valid_checkpoint",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1",
+                "model_name_prefix": "model_1",
+                "stats": stats,
+            },
+            {
+                "name": "incomplete_checkpoint",
+                "token_count": 2000,
+                "checkpoint_path": "/path/to/cp2",
+                "model_name_prefix": "model_2",
+                "stats": stats,
+                "metadata_keys": {"token_count": 2000},  # missing checkpoint_path and model_name_prefix
+            },
+        ],
+    )
+
+    # 2. act
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
+
+    # 3. assert
+    assert len(snapshots) == 1
+    assert snapshots[0].token_count == 1000
+
+
+# --- extract_metric_series tests ---
+
+
+@pytest.mark.unit
+def test_extract_metric_series_top_k():
+    """extract_metric_series should extract top_k accuracy with correct alignment."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(top_k_values={1: 0.5, 10: 0.8}),
+        ),
+        EvalSnapshot(
+            token_count=2000,
+            checkpoint_path="/cp2",
+            model_name_prefix="m2",
+            stats=_make_model_statistics(top_k_values={1: 0.6, 10: 0.85}),
+        ),
+    ]
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="top_k", param=1)
+
+    # 3. assert
+    assert len(result.tokens) == 2
+    assert list(result.tokens) == [1000, 2000]
+    assert list(result.values) == [0.5, 0.6]
+    # CI should be value +/- 0.05 per our factory (use np.allclose for float comparison)
+    np.testing.assert_allclose(result.ci_lower, [0.45, 0.55])
+    np.testing.assert_allclose(result.ci_upper, [0.55, 0.65])
+
+
+@pytest.mark.unit
+def test_extract_metric_series_solvability_overall():
+    """extract_metric_series should extract overall solvability with param=None."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(solvability_overall=0.9),
+        ),
+        EvalSnapshot(
+            token_count=2000,
+            checkpoint_path="/cp2",
+            model_name_prefix="m2",
+            stats=_make_model_statistics(solvability_overall=0.95),
+        ),
+    ]
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="solvability", param=None)
+
+    # 3. assert
+    assert len(result.tokens) == 2
+    assert list(result.values) == [0.9, 0.95]
+
+
+@pytest.mark.unit
+def test_extract_metric_series_solvability_by_group():
+    """extract_metric_series should extract solvability by group with string key."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(solvability_by_group={"3": 0.7, "5": 0.8}),
+        ),
+        EvalSnapshot(
+            token_count=2000,
+            checkpoint_path="/cp2",
+            model_name_prefix="m2",
+            stats=_make_model_statistics(solvability_by_group={"3": 0.75, "5": 0.85}),
+        ),
+    ]
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="solvability", param=3)
+
+    # 3. assert
+    assert len(result.tokens) == 2
+    assert list(result.values) == [0.7, 0.75]
+
+
+@pytest.mark.unit
+def test_extract_metric_series_top_k_missing_k():
+    """extract_metric_series should skip snapshots where requested k doesn't exist."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(top_k_values={1: 0.5}),  # no k=10
+        ),
+        EvalSnapshot(
+            token_count=2000,
+            checkpoint_path="/cp2",
+            model_name_prefix="m2",
+            stats=_make_model_statistics(top_k_values={1: 0.6, 10: 0.85}),  # has k=10
+        ),
+    ]
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="top_k", param=10)
+
+    # 3. assert - only the second snapshot should be included
+    assert len(result.tokens) == 1
+    assert result.tokens[0] == 2000
+    assert result.values[0] == 0.85
+
+
+@pytest.mark.unit
+def test_extract_metric_series_top_k_no_param_raises():
+    """extract_metric_series should raise ValueError for top_k without param."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(),
+        ),
+    ]
+
+    # 2 & 3. act & assert
+    with pytest.raises(ValueError, match="param.*required for top_k"):
+        extract_metric_series(snapshots, metric_type="top_k", param=None)
+
+
+@pytest.mark.unit
+def test_extract_metric_series_empty_snapshots():
+    """extract_metric_series should return empty arrays for empty input."""
+    # 1. arrange
+    snapshots: list[EvalSnapshot] = []
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="solvability", param=None)
+
+    # 3. assert
+    assert len(result.tokens) == 0
+    assert len(result.values) == 0
+    assert len(result.ci_lower) == 0
+    assert len(result.ci_upper) == 0
+
+
+@pytest.mark.unit
+def test_extract_metric_series_returns_numpy_arrays():
+    """extract_metric_series should return TimeSeriesData with numpy arrays."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(),
+        ),
+    ]
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="solvability", param=None)
+
+    # 3. assert
+    assert isinstance(result, TimeSeriesData)
+    assert isinstance(result.tokens, np.ndarray)
+    assert isinstance(result.values, np.ndarray)
+    assert isinstance(result.ci_lower, np.ndarray)
+    assert isinstance(result.ci_upper, np.ndarray)
