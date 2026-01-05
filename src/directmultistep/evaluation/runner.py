@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import retrocast.io
@@ -21,6 +22,11 @@ from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
 
 console = Console()
+
+
+def get_real_stem(path: Path) -> str:
+    """get filename without ANY extensions."""
+    return path.name.removesuffix("".join(path.suffixes))
 
 
 class Evaluator:
@@ -47,6 +53,7 @@ class Evaluator:
         # retrocast directory layout setup
         self.rc_root = self.config.retrocast_export_root
         assert self.config.stock_path is not None
+        self.rc_benchmark_name = self.config.eval_name
         self.dirs: dict[str, Path] = {
             "benchmarks": self.config.benchmark_path.parent,  # assuming standard layout, or just use path
             "raw": self.rc_root / "2-raw" / self.retrocast_model_name / self.config.eval_name_prefix,
@@ -55,12 +62,12 @@ class Evaluator:
             / "4-scored"
             / self.config.eval_name_prefix
             / self.retrocast_model_name
-            / self.config.stock_path.stem,
+            / get_real_stem(self.config.stock_path),
             "results": self.rc_root
             / "5-results"
             / self.config.eval_name_prefix
             / self.retrocast_model_name
-            / self.config.stock_path.stem,
+            / get_real_stem(self.config.stock_path),
         }
 
         for d in self.dirs.values():
@@ -162,6 +169,7 @@ class Evaluator:
     def _step_ingest(self, raw_path: Path) -> Path:
         """raw -> 3-processed (standardized routes)"""
         benchmark = retrocast.io.load_benchmark(self.config.benchmark_path)
+        benchmark.name = self.rc_benchmark_name
         processed_root = self.rc_root / "3-processed"
 
         # calculate the actual path where files will land
@@ -218,6 +226,7 @@ class Evaluator:
             console.log(f"[yellow]forcing re-score of {routes_path.name}...[/]")
 
         benchmark = retrocast.io.load_benchmark(self.config.benchmark_path)
+        benchmark.name = self.rc_benchmark_name
         routes = retrocast.io.load_routes(routes_path)
         assert self.config.stock_path is not None
         stock = retrocast.io.load_stock_file(self.config.stock_path)
@@ -233,7 +242,7 @@ class Evaluator:
             benchmark=benchmark,
             predictions=routes,
             stock=stock,
-            stock_name=self.config.stock_path.stem,
+            stock_name=get_real_stem(self.config.stock_path),
             model_name=self.retrocast_model_name,
             match_level=InchiKeyLevel.FULL,
             execution_stats=exec_stats,
@@ -259,9 +268,21 @@ class Evaluator:
         # always re-run analysis if requested, it's fast
         eval_results = retrocast.EvaluationResults.model_validate(retrocast.io.load_json_gz(scored_path))
 
+        # sidecar file for precise plotting
+        metadata_path = self.dirs["results"] / "ariadne_metadata.json"
+
         stats = retrocast.workflow.analyze.compute_model_statistics(eval_results)
 
         retrocast.io.save_json_gz(stats, out_path)
+
+        metadata = {
+            "token_count": self.token_count,
+            "checkpoint_path": str(self.checkpoint_path),
+            "model_name_prefix": self.config.model_name_prefix,
+            "retrocast_model_name": self.retrocast_model_name,
+        }
+        with open(metadata_path, "w") as f:
+            json.dump(metadata, f, indent=2)
 
         # generate report
         with open(self.dirs["results"] / "report.md", "w") as f:
