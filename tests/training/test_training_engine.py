@@ -1,13 +1,13 @@
 import csv
 import math
 from functools import partial
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 import torch
 import torch.nn as nn
 from accelerate import Accelerator
+from safetensors.torch import save_file
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader, Dataset
 
@@ -24,7 +24,7 @@ from directmultistep.training.config import (
 from directmultistep.training.engine import TrainingStateTracker, _compute_moe_aux_loss, find_lr, train
 from directmultistep.training.logging import CSVLogger
 from directmultistep.training.optimizer import Muon
-from directmultistep.training.runner import partition_parameters
+from directmultistep.training.runner import launch_training, partition_parameters
 
 # mark all tests in this file as 'integration'
 pytestmark = pytest.mark.integration
@@ -107,11 +107,12 @@ def toy_config(tmp_path) -> TrainConfig:
         val_every_n_tokens=100_000,
         data=DataConfig(
             logbook_dir=tmp_path / "logbook",
-            dataset_dir=Path("."),
-            train_file="",
-            val_files={"val_set_1": ""},
+            dataset_dir=tmp_path / "dataset",
+            train_file="dummy_train.bin",  # FIX: provide a non-empty filename
+            val_files={"val_set_1": "dummy_val.bin"},  # FIX: provide a non-empty filename
             vocab_name="",
             batch_size=4,
+            num_workers=0,  # good practice for tests
             bucket_boundaries=[5, 10, 15],
         ),
         model=ModelConfig(vocab_dim=100, hid_dim=8, n_layers=1, n_heads=1, ff_mult=2),
@@ -567,3 +568,107 @@ class TestAuxLoss:
         loss = _compute_moe_aux_loss([])
         # 3. assert: should return a zero tensor without error
         assert loss.item() == 0.0
+
+
+@pytest.mark.integration
+def test_launch_training_initializes_from_weights(toy_config, tmp_path):
+    """
+    verifies that launch_training correctly loads weights from `initial_weights_path`
+    when starting a fresh run.
+    """
+    # 1. arrange
+    # create a "pretrained" model and save its weights
+    pretrained_model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
+    pretrained_ckpt_dir = tmp_path / "pretrained_run" / "checkpoints" / "tokens_123"
+    pretrained_ckpt_dir.mkdir(parents=True)
+    save_file(pretrained_model.state_dict(), pretrained_ckpt_dir / "model.safetensors")
+
+    # configure the new run to use these weights
+    toy_config.initial_weights_path = pretrained_ckpt_dir
+
+    # this is the model for the new run. it starts with different, random weights.
+    new_run_model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
+    assert not torch.equal(pretrained_model.lm_head.weight, new_run_model.lm_head.weight), (
+        "test setup is wrong; models started with identical weights."
+    )
+
+    # 2. act
+    # we patch all the data-loading side effects of launch_training since we only
+    # care about the weight initialization logic.
+    with (
+        patch("directmultistep.training.runner.create_model", return_value=new_run_model),
+        patch("directmultistep.training.runner.SExpressionTokenizer") as mock_tokenizer_cls,
+        patch("directmultistep.training.runner.load_vocab_config"),
+        patch("directmultistep.training.runner.IndexedSequenceDataset"),
+        patch("torch.load", return_value=torch.tensor([10] * 128)),
+    ):  # dummy lengths
+        # configure the tokenizer mock to satisfy the runner's setup sequence
+        mock_tokenizer_instance = mock_tokenizer_cls.return_value
+        mock_tokenizer_instance.pad_token = "<pad>"
+        mock_tokenizer_instance.STRUCTURAL_TOKENS = []
+
+        def mock_set_vocab(vocab_config):
+            mock_tokenizer_instance.vocab = {"<pad>": 99}
+
+        mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
+
+        launch_training(config=toy_config, dry_run=True)
+
+    # 3. assert
+    # the weights of the new_run_model should have been updated in-place to match the pretrained one.
+    for name, param_pretrained in pretrained_model.named_parameters():
+        param_new = new_run_model.state_dict()[name]
+        assert torch.equal(param_pretrained, param_new), f"weights for '{name}' do not match after loading."
+
+
+@pytest.mark.integration
+def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_path):
+    """
+    verifies that `initial_weights_path` is ignored if a checkpoint for the
+    current run already exists.
+    """
+    # 1. arrange
+    # create "pretrained" weights, which we expect to be ignored.
+    ignored_pretrained_model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
+    pretrained_ckpt_dir = tmp_path / "pretrained_run" / "checkpoints" / "tokens_456"
+    pretrained_ckpt_dir.mkdir(parents=True)
+    save_file(ignored_pretrained_model.state_dict(), pretrained_ckpt_dir / "model.safetensors")
+    toy_config.initial_weights_path = pretrained_ckpt_dir
+
+    # create a DUMMY checkpoint for the *current* run. its mere existence should
+    # trigger the resume logic and cause the initial_weights_path to be skipped.
+    (toy_config.checkpoint_dir / "tokens_1").mkdir(parents=True)
+
+    # create the model for the new run. we will check that its weights remain unchanged.
+    new_run_model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
+    initial_weights = new_run_model.lm_head.weight.clone()
+
+    # 2. act
+    # patch out the actual `train` call and set dry_run=False to allow setup to complete.
+    with (
+        patch("directmultistep.training.runner.create_model", return_value=new_run_model),
+        patch("accelerate.accelerator.Accelerator.load_state") as mock_load_state,
+        patch("directmultistep.training.runner.SExpressionTokenizer") as mock_tokenizer_cls,
+        patch("directmultistep.training.runner.load_vocab_config"),
+        patch("directmultistep.training.runner.IndexedSequenceDataset"),
+        patch("torch.load", return_value=torch.tensor([10] * 128)),
+        patch("directmultistep.training.runner.train") as mock_train,
+    ):
+        # configure the tokenizer mock
+        mock_tokenizer_instance = mock_tokenizer_cls.return_value
+        mock_tokenizer_instance.pad_token = "<pad>"
+        mock_tokenizer_instance.STRUCTURAL_TOKENS = []
+
+        def mock_set_vocab(vocab_config):
+            mock_tokenizer_instance.vocab = {"<pad>": 99}
+
+        mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
+
+        launch_training(config=toy_config, dry_run=False)
+
+    # 3. assert
+    mock_load_state.assert_called_once()
+    mock_train.assert_called_once()  # verify we got to the end of the setup logic
+    assert torch.equal(initial_weights, new_run_model.lm_head.weight), (
+        "model weights were incorrectly loaded from initial_weights_path when a run checkpoint existed."
+    )

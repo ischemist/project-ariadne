@@ -2,7 +2,9 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, FilePath, model_validator
+from pydantic import BaseModel, Field, FilePath, field_validator, model_validator
+
+from directmultistep.data.prompt import PromptMode
 
 
 class CheckpointInfo(BaseModel):
@@ -15,19 +17,41 @@ class CheckpointInfo(BaseModel):
 class CheckpointSelectionConfig(BaseModel):
     """configures which checkpoint(s) to evaluate."""
 
-    mode: Literal["specific", "latest", "sweep"] = "latest"
+    mode: Literal["specific", "closest", "latest", "sweep", "interval"] = "latest"
     # for mode='specific', provide a list of token counts
     tokens: list[int] | None = None
     # for mode='sweep', evaluate every Nth checkpoint
     every_n: int | None = Field(None, gt=0)
+    token_interval: float | int | None = Field(None, gt=0)
+
+    min_tokens: float | int | None = None
+    max_tokens: float | int | None = None
+
     reverse: bool = False
+
+    @field_validator("tokens", mode="before")
+    @classmethod
+    def cast_list_to_int(cls, v: list[int | float | str] | None) -> list[int] | None:
+        if v is None:
+            return None
+        return [int(float(x)) for x in v]
+
+    # validator for the single value fields
+    @field_validator("min_tokens", "max_tokens", mode="before")
+    @classmethod
+    def cast_to_int(cls, v: float | int | str | None) -> int | None:
+        if v is None:
+            return None
+        return int(float(v))
 
     @model_validator(mode="after")
     def check_params_for_mode(self) -> "CheckpointSelectionConfig":
-        if self.mode == "specific" and not self.tokens:
-            raise ValueError("mode 'specific' requires a non-empty list for 'tokens'.")
+        if self.mode in ("specific", "closest") and not self.tokens:
+            raise ValueError(f"mode '{self.mode}' requires a non-empty list for 'tokens'.")
         if self.mode == "sweep" and (self.every_n is None or self.every_n <= 0):
             raise ValueError("mode 'sweep' requires a positive integer for 'every_n'.")
+        if self.mode == "interval" and not self.token_interval:
+            raise ValueError("mode 'interval' requires 'token_interval'.")
         return self
 
 
@@ -37,13 +61,121 @@ class BeamSearchConfig(BaseModel):
     length_penalty: float = 0.5
 
 
+# --- selection logic ---
+
+
+def _apply_bounds(available: list[CheckpointInfo], config: CheckpointSelectionConfig) -> list[CheckpointInfo]:
+    """filters checkpoints outside the [min, max] range."""
+    min_t = config.min_tokens if config.min_tokens is not None else -1
+    max_t = config.max_tokens if config.max_tokens is not None else float("inf")
+
+    filtered = [c for c in available if min_t <= c.tokens <= max_t]
+
+    if not filtered and available:
+        # helpful error if the bounds are too aggressive
+        all_tokens = [c.tokens for c in available]
+        raise ValueError(
+            f"no checkpoints found within bounds "
+            f"[{config.min_tokens or '-inf'}, {config.max_tokens or 'inf'}]. "
+            f"available range: {min(all_tokens)} to {max(all_tokens)}"
+        )
+    return filtered
+
+
+def _select_closest(available: list[CheckpointInfo], targets: list[int]) -> list[CheckpointInfo]:
+    """finds the nearest neighbor checkpoint for each target token count."""
+    if not available:
+        return []
+
+    selected_map = {}
+    for t in targets:
+        # find the single checkpoint with minimal distance to target t
+        best = min(available, key=lambda ci: abs(ci.tokens - t))
+        selected_map[best.tokens] = best
+
+    # return sorted unique checkpoints
+    return sorted(selected_map.values(), key=lambda x: x.tokens)
+
+
+def _select_interval(available: list[CheckpointInfo], interval: int | float) -> list[CheckpointInfo]:
+    """snaps checkpoints to a global token grid (e.g. 0.25B, 0.50B, ...)."""
+    if not available:
+        return []
+
+    max_tokens = available[-1].tokens
+    targets = []
+    curr = interval
+
+    # build the ideal grid up to the max token count
+    # allow a small buffer (10%) so we don't miss the final checkpoint if it's slightly off-grid
+    while curr <= (max_tokens + interval * 0.1):
+        targets.append(curr)
+        curr += interval
+
+    # find closest checkpoint for each grid point
+    selected_map = {}
+    for t in targets:
+        # linear scan is fine, N_checkpoints is small
+        best = min(available, key=lambda ci: abs(ci.tokens - t))
+        selected_map[best.tokens] = best
+
+    return sorted(selected_map.values(), key=lambda x: x.tokens)
+
+
+def _filter_checkpoints(available: list[CheckpointInfo], config: CheckpointSelectionConfig) -> list[CheckpointInfo]:
+    # sort ascending by default for logic consistency
+    available = sorted(available, key=lambda x: x.tokens)
+
+    if config.mode == "latest":
+        return [available[-1]]
+
+    if config.mode == "specific":
+        assert config.tokens is not None
+        target_set = set(config.tokens)
+        return [c for c in available if c.tokens in target_set]
+
+    if config.mode == "closest":
+        assert config.tokens is not None
+        return _select_closest(available, config.tokens)
+
+    if config.mode == "sweep":
+        assert config.every_n is not None
+        # if user wants reverse sweep, we flip, slice, then sort back
+        source = available[::-1] if config.reverse else available
+        selection = source[:: config.every_n]
+        return sorted(selection, key=lambda x: x.tokens)
+
+    if config.mode == "interval":
+        assert config.token_interval is not None
+        return _select_interval(available, config.token_interval)
+
+    return []
+
+
+def _discover_checkpoints(root: Path) -> list[CheckpointInfo]:
+    if not root.exists():
+        raise FileNotFoundError(f"checkpoints directory not found at {root}")
+
+    infos = []
+    for path in root.glob("tokens_*"):
+        match = re.search(r"tokens_(\d+)", path.name)
+        if match:
+            infos.append(CheckpointInfo(path=path, tokens=int(match.group(1))))
+
+    if not infos:
+        raise FileNotFoundError(f"no checkpoints found in {root}")
+    return infos
+
+
 class EvalConfig(BaseModel):
     logbook_dir: Path
-    # unique name for this evaluation run
-    eval_name: str
+    model_name_prefix: str  # for model name in retrocast exports
+    eval_name_prefix: str  # e.g., "mkt-cnv-160"
 
     # configure which checkpoint(s) to run
     checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)  # type: ignore
+
+    prompt_mode: PromptMode = PromptMode.T
 
     benchmark_path: FilePath
     stock_path: FilePath | None = None
@@ -51,9 +183,17 @@ class EvalConfig(BaseModel):
     beam_search: BeamSearchConfig
 
     @property
-    def output_dir(self) -> Path:
-        """the directory where all outputs for this eval will be saved."""
-        return self.logbook_dir / "evaluations" / self.eval_name
+    def eval_name(self) -> str:
+        """generates a unique name for the run, e.g., 'mkt-cnv-160-prompt=TLSd'"""
+        return f"{self.eval_name_prefix}-prompt={self.prompt_mode.value}"
+
+    @property
+    def retrocast_export_root(self) -> Path:
+        """
+        centralized location for all retrocast exports for this run.
+        structure: logbook_dir/evaluations/retrocast_export
+        """
+        return self.logbook_dir / "evaluations" / "retrocast_export"
 
     @property
     def model_config_path(self) -> Path:
@@ -61,35 +201,21 @@ class EvalConfig(BaseModel):
         return self.logbook_dir / "config.yaml"
 
     def resolve_checkpoints(self) -> list[CheckpointInfo]:
-        """finds all checkpoint paths to evaluate based on the selection config.""" ""
+        """orchestrates discovery and filtering."""
         checkpoints_root = self.logbook_dir / "training" / "checkpoints"
-        if not checkpoints_root.exists():
-            raise FileNotFoundError(f"checkpoints directory not found at {checkpoints_root}")
-        all_checkpoint_infos: list[CheckpointInfo] = []
-        for path in checkpoints_root.glob("tokens_*"):
-            match = re.search(r"tokens_(\d+)", path.name)
-            if match:
-                all_checkpoint_infos.append(CheckpointInfo(path=path, tokens=int(match.group(1))))
 
-        # sort by token count to ensure predictable order for 'latest' and 'sweep'
-        all_checkpoint_infos.sort(key=lambda ci: ci.tokens, reverse=self.checkpoints.reverse)
+        # 1. discover
+        available = _discover_checkpoints(checkpoints_root)
 
-        if not all_checkpoint_infos:
-            raise FileNotFoundError(f"no checkpoints found in {checkpoints_root}")
+        # 2. apply bounds
+        # this ensures 'latest' or 'sweep' only sees the valid window
+        available = _apply_bounds(available, self.checkpoints)
 
-        if self.checkpoints.mode == "latest":
-            return [all_checkpoint_infos[-1]]
+        # 3. apply strategy
+        selected = _filter_checkpoints(available, self.checkpoints)
 
-        if self.checkpoints.mode == "sweep":
-            assert self.checkpoints.every_n is not None
-            return all_checkpoint_infos[:: self.checkpoints.every_n]
-
-        if self.checkpoints.mode == "specific":
-            assert self.checkpoints.tokens is not None
-            token_set = set(self.checkpoints.tokens)
-            return [ci for ci in all_checkpoint_infos if ci.tokens in token_set]
-
-        return []  # should be unreachable
+        # 4. final sort
+        return sorted(selected, key=lambda x: x.tokens, reverse=self.checkpoints.reverse)
 
     @model_validator(mode="after")
     def check_paths(self) -> "EvalConfig":

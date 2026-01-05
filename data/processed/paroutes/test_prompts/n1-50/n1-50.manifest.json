@@ -1,0 +1,35 @@
+{
+  "creation_timestamp_utc": "2025-11-13T01:42:20.800024+00:00",
+  "source_file": "/Users/morgunov/Developer/ischemist/project-ariadne/data/processed/paroutes/n1-50-routes-canon.sexpr.gz",
+  "source_route_count": 50,
+  "files": [
+    {
+      "key": "target",
+      "filename": "n1-50-target.sexpr.gz",
+      "prompt_count": 50,
+      "file_sha256": "109bcf6efe9cf1716215d7d68f324708c4b299e94b95e1934388b054d1133dfe",
+      "content_hash_sha256": "9d2078b822f12013b6415bce4a58f7e95e44f1cf7611976e6af0d43130980346"
+    },
+    {
+      "key": "target-length",
+      "filename": "n1-50-target-length.sexpr.gz",
+      "prompt_count": 50,
+      "file_sha256": "258447ebe0aa4dd0bdb42580cd631735abe22ac2240fa048a6a37351f3313ca7",
+      "content_hash_sha256": "794b75c609514342a92762671d198004f2dd24fe5e6d0c2aaadf258e0db018e3"
+    },
+    {
+      "key": "target-sm-deepest",
+      "filename": "n1-50-target-sm-deepest.sexpr.gz",
+      "prompt_count": 50,
+      "file_sha256": "7d4c6535f9ebd6f0699abe7dba4f72b664467292c4fab54780c22bdcc91fcff3",
+      "content_hash_sha256": "42f37be34575877c7acf5c7daec70a5676afb7f7598b8fb8767d1d3bc521edac"
+    },
+    {
+      "key": "target-length-sm-deepest",
+      "filename": "n1-50-target-length-sm-deepest.sexpr.gz",
+      "prompt_count": 50,
+      "file_sha256": "43ae6dbc507062cb9bc3d378bfba059d4946d968dd71316031c4e2eb3f4c7a75",
+      "content_hash_sha256": "ad8105d1613f89ac790bc8699b05105922b1c7c07e7a468a304ef5cdf03423e1"
+    }
+  ]
+}

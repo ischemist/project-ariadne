@@ -6,7 +6,7 @@ for training (train.sexpr.gz): generates one augmented sequence file with all pe
 
 usage:
     uv run scripts/curation/3-prepare-train-eval-sequences.py split_2025-10-20-21-10_seed42 --eval-vars T TL TSd TLSd
-    uv run scripts/curation/3-prepare-train-eval-sequences.py split_2025-10-20-21-10_seed42 --train-vars TLSe
+    uv run scripts/curation/3-prepare-train-eval-sequences.py split_2025-10-20-21-10_seed42 --train-vars TLSe TSe TL T
 
 """
 

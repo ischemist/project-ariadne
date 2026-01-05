@@ -48,19 +48,48 @@ class PromptVariation:
         return "-".join(parts)
 
 
-PROMPT_VARIATION_REGISTRY: dict[str, PromptVariation] = {
+class PromptMode(str, Enum):
+    """defines the different prompt conditioning modes for evaluation."""
+
+    T = "T"
+    TL = "TL"
+    TSd = "TSd"
+    TLSd = "TLSd"
+    TSe = "TSe"
+    TLSe = "TLSe"
+    TSc = "TSc"
+    TLSc = "TLSc"
+
+    @property
+    def requires_length(self) -> bool:
+        """true if the prompt mode includes route length."""
+        return "L" in self.value
+
+    @property
+    def sm_strategy(self) -> SmStrategy:
+        """determines the starting material strategy for this mode."""
+        if "Sd" in self.value:
+            return SmStrategy.DEEPEST
+        if "Se" in self.value:
+            return SmStrategy.EACH
+        if "Sc" in self.value:
+            return SmStrategy.COMBINED
+        return SmStrategy.NONE
+
+
+PROMPT_VARIATION_REGISTRY: dict[PromptMode, PromptVariation] = {
     # simple variations
-    "T": PromptVariation(),
-    "TL": PromptVariation(use_length=True),
+    PromptMode.T: PromptVariation(),
+    PromptMode.TL: PromptVariation(use_length=True),
     # variations using the 'deepest' SM
-    "TSd": PromptVariation(sm_strategy=SmStrategy.DEEPEST),
-    "TLSd": PromptVariation(use_length=True, sm_strategy=SmStrategy.DEEPEST),
+    PromptMode.TSd: PromptVariation(sm_strategy=SmStrategy.DEEPEST),
+    PromptMode.TLSd: PromptVariation(use_length=True, sm_strategy=SmStrategy.DEEPEST),
     # variations expanding for 'each' SM
-    "TSe": PromptVariation(sm_strategy=SmStrategy.EACH),
-    "TLSe": PromptVariation(use_length=True, sm_strategy=SmStrategy.EACH),
+    PromptMode.TSe: PromptVariation(sm_strategy=SmStrategy.EACH),
+    PromptMode.TLSe: PromptVariation(use_length=True, sm_strategy=SmStrategy.EACH),
     # variations using a 'combined' list of all SMs
-    "TSc": PromptVariation(sm_strategy=SmStrategy.COMBINED),
-    "TLSc": PromptVariation(use_length=True, sm_strategy=SmStrategy.COMBINED),
+    PromptMode.TSc: PromptVariation(sm_strategy=SmStrategy.COMBINED),
+    PromptMode.TLSc: PromptVariation(use_length=True, sm_strategy=SmStrategy.COMBINED),
 }
 
 
@@ -112,9 +141,16 @@ class SynthesisSpec:
             required_sms=required_sms,
         )
 
-    def _build_prefix(self) -> str:
-        """build common metadata prefix."""
-        parts = [SExpressionTokenizer.sos_token, f"(target {self.target})"]
+    def _build_prefix(self, *, include_sos: bool = True) -> str:
+        """build common metadata prefix.
+
+        args:
+            include_sos: if true, prepend the <sos> token to the prefix.
+        """
+        parts = []
+        if include_sos:
+            parts.append(SExpressionTokenizer.sos_token)
+        parts.append(f"(target {self.target})")
         if self.route_length is not None:
             parts.append(f"(route_length {self.route_length})")
         if self.required_sms:
@@ -122,17 +158,31 @@ class SynthesisSpec:
             parts.append(f"(required_sms {sms_str})")
         return " ".join(parts)
 
-    def to_generation_prompt(self) -> str:
+    def to_generation_prompt(self, cot_step: str | None = None) -> str:
         """
         build inference prompt for this synthesis problem.
 
         creates a partial sequence that the model will complete:
         <sos> (target T) [(route_length N)] [(required_sms ...)] (reaction (mol T) (children
 
+        if cot_step is provided, it creates a "chain of thought" prompt that
+        prompts the model for that piece of metadata first.
+
+        args:
+            cot_step: the name of the s-expression field to prompt for,
+                      e.g., "route_length" or "required_sms".
+                      if none, creates the standard generation prompt.
+
+
         the model is expected to complete the children and close all parentheses.
         """
         prefix = self._build_prefix()
-        return f"{prefix} (reaction (mol {self.target}) (children "
+        if cot_step is None:
+            # standard prompt: model completes the children
+            return f"{prefix} (reaction (mol {self.target}) (children "
+        else:
+            # generalized cot prompt: model must first generate the named field
+            return f"{prefix} ({cot_step} "
 
     def to_training_prefix(self) -> str:
         """
@@ -144,6 +194,17 @@ class SynthesisSpec:
         this is combined with the route s-expression to create full training sequences.
         """
         return self._build_prefix()
+
+    def to_prompt_prefix(self) -> str:
+        """
+        build metadata prefix for prompts without SOS token.
+
+        creates the specification portion for inference prompts:
+        (target T) [(route_length N)] [(required_sms ...)]
+
+        useful for creating prompt files for evaluation without special tokens.
+        """
+        return self._build_prefix(include_sos=False)
 
     def validate_route(self, route: RouteNode) -> tuple[bool, list[str]]:
         """
@@ -327,6 +388,66 @@ def parse_synthesis_generation(generation: str) -> SynthesisResult:
     is_valid, errors = spec.validate_route(route)
 
     return SynthesisResult(spec=spec, route=route, is_valid=is_valid, validation_errors=errors)
+
+
+def parse_synthesis_spec(spec_str: str) -> SynthesisSpec:
+    """
+    parses a string containing only a synthesis specification s-expression
+    into a SynthesisSpec object.
+
+    args:
+        spec_str: e.g., "(target CCO) (route_length 3)"
+
+    returns:
+        a validated SynthesisSpec object.
+
+    raises:
+        RouteParsingError: if the spec is malformed.
+    """
+    # wrap in a root list to ensure it's a valid top-level s-expression
+    tree = parse_sexpr(f"(root {spec_str})")
+
+    if not isinstance(tree, SExprList):  # pragma: no cover
+        raise RouteParsingError("expected list at root of spec")
+
+    spec_dict: dict[str, str | int | list[str]] = {}
+    for element in tree.elements[1:]:
+        if not isinstance(element, SExprList) or len(element.elements) < 2:
+            continue
+
+        keyword_atom = element.elements[0]
+        if not isinstance(keyword_atom, Atom):
+            continue
+        keyword = keyword_atom.value
+
+        if keyword == "target":
+            spec_dict["target"] = _extract_smiles(element.elements[1:])
+        elif keyword == "route_length":
+            if isinstance(element.elements[1], Atom):
+                try:
+                    spec_dict["route_length"] = int(element.elements[1].value)
+                except ValueError as e:
+                    raise RouteParsingError(f"invalid route_length: {element.elements[1].value}") from e
+        elif keyword == "required_sms":
+            sms = []
+            for mol_expr in element.elements[1:]:
+                if (
+                    isinstance(mol_expr, SExprList)
+                    and len(mol_expr.elements) >= 2
+                    and isinstance(mol_expr.elements[0], Atom)
+                    and mol_expr.elements[0].value in {"mol", "leaf"}
+                ):
+                    sms.append(_extract_smiles(mol_expr.elements[1:]))
+            spec_dict["required_sms"] = sms
+
+    if "target" not in spec_dict:
+        raise RouteParsingError("missing required 'target' in spec string")
+
+    return SynthesisSpec.from_str(
+        target=str(spec_dict["target"]),
+        route_length=spec_dict.get("route_length"),  # type: ignore
+        required_sms=spec_dict.get("required_sms"),  # type: ignore
+    )
 
 
 if __name__ == "__main__":

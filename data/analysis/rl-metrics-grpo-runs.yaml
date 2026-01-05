@@ -1,0 +1,57 @@
+plots:
+  - output_filename: "rl-metrics-grpo.html"
+    title: "GRPO Training Metrics"
+    kl_smoothing:
+      enabled: true
+      type: "ema" # "ema" or "sma"
+      windows: [20] # can specify multiple windows for comparison
+      hide_raw: true # hide raw traces by default (toggle in legend to show)
+    reward_smoothing:
+      enabled: true
+      type: "ema" # "ema" or "sma"
+      windows: [20] # can specify multiple windows for comparison
+      hide_raw: true # hide raw traces by default (toggle in legend to show)
+    loss_smoothing:
+      enabled: true
+      type: "ema" # "ema" or "sma"
+      windows: [20] # can specify multiple windows for comparison
+      hide_raw: true # hide raw traces by default (toggle in legend to show)
+    runs:
+      # - name: "r2-grpo-binary-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
+      # - name: "r2-grpo-shaped-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
+      # - name: "r2-grpo-binary-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
+      # - name: "r2-grpo-shaped-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-6"
+      # - name: "r2-grpo-binary-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r2-grpo-shaped-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r2-grpo-binary-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r2-grpo-shaped-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r2-grpo-binary-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=5e-5"
+      # - name: "r2-grpo-shaped-T-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=5e-5"
+      # - name: "r2-grpo-binary-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=2.5e-5"
+      # - name: "r2-grpo-shaped-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=2.5e-5"
+      # - name: "r2-grpo-binary-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=5e-5"
+      # - name: "r2-grpo-shaped-TLSd-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=5e-5"
+      # - name: "r3-grpo-b-n5-buy-TLSd-early-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-buy-TLSd-late-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-n5-TLSd-early-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-n5-TLSd-late-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-buy-T-early-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-buy-T-late-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-n5-T-early-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-n5-T-late-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r3-grpo-b-acc50-n5-buy-TLSd-early-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r3-grpo-b-acc50-n5-buy-TLSd-late-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r3-grpo-b-acc50-n5-n5-TLSd-early-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r3-grpo-b-acc50-n5-n5-TLSd-late-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r3-grpo-b-acc50-n5-buy-T-early-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r3-grpo-b-acc50-n5-buy-T-late-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r3-grpo-b-acc50-n5-n5-T-early-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      - name: "r3-grpo-b-acc50-n5-n5-T-late-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-buy-TLSd-early-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-buy-TLSd-late-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-n5-TLSd-early-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-n5-TLSd-late-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-buy-T-early-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-buy-T-late-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-n5-T-early-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"
+      # - name: "r3-grpo-b-n5-n5-T-late-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-5"

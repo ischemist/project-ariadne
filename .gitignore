@@ -43,13 +43,21 @@ collectors/
 data/logbooks/**/training/
 data/logbooks/**/plots/
 data/logbooks/**/evaluations/**/*.json*
+data/logbooks/**/evaluations/**/*.md
 data/logbooks/**/archived-*/
 data/logbooks/g1-runs/
 data/analysis/plots/**/*.html
 data/analysis/plots/**/*.csv
+data/analysis/plots/**/*.md
 
 data/processed/**/*.pt
 data/processed/**/*.sexpr.gz
 data/processed/**/*.sexpr.lengths
 
 data/processed/enamine
+
+slurm-scripts/
+
+data/retrocast/SHA256SUMS
+data/retrocast/**/*.hdf5
+data/retrocast/**/*.gz

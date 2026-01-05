@@ -11,8 +11,9 @@ REMOTE_SSH="nersc"
 REMOTE_PROJECT_ROOT="/pscratch/sd/m/morgunov/project-ariadne"
 
 # path to the specific training data folder you want to upload
-# DATA_TO_UPLOAD="data/processed/paroutes/splits/split_2025-10-20-21-10_seed42"
+DATA_TO_UPLOAD="data/processed/paroutes/splits/split_2025-10-20-21-10_seed42"
 DATA_TO_UPLOAD="data/processed/paroutes/test_sequences"
+DATA_TO_UPLOAD="data/processed/paroutes/test_prompts"
 
 # --- color codes for output ---
 GREEN='\033[0;32m'
@@ -107,6 +108,7 @@ if $DOWNLOAD_METRICS || $DOWNLOAD_CHECKPOINTS || $DOWNLOAD_EVALUATIONS; then
         filter_opts+=(--include='*/training/')
         filter_opts+=(--include='*/config.yaml')
         filter_opts+=(--include='*/training/metrics/**')
+        filter_opts+=(--include='*/training/grpo_metrics/**')
         filter_opts+=(--exclude='*')
 
     elif ! $DOWNLOAD_METRICS && $DOWNLOAD_CHECKPOINTS && ! $DOWNLOAD_EVALUATIONS; then
