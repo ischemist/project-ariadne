@@ -73,10 +73,11 @@ def _apply_bounds(available: list[CheckpointInfo], config: CheckpointSelectionCo
 
     if not filtered and available:
         # helpful error if the bounds are too aggressive
+        all_tokens = [c.tokens for c in available]
         raise ValueError(
             f"no checkpoints found within bounds "
             f"[{config.min_tokens or '-inf'}, {config.max_tokens or 'inf'}]. "
-            f"available range: {available[0].tokens} to {available[-1].tokens}"
+            f"available range: {min(all_tokens)} to {max(all_tokens)}"
         )
     return filtered
 
