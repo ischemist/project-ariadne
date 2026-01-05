@@ -7,282 +7,269 @@ from ischemist.style.colors import qualitative_light
 from ischemist.style.plotly import Styler
 
 from directmultistep.analysis.utils import (
-    EvalResult,
-    extract_avg_routes_per_target,
-    extract_metric_arrays,
-    extract_targets_with_n_routes,
-    load_evaluation_data,
+    EvalSnapshot,
+    extract_metric_series,
+    load_evaluation_snapshots,
 )
 
-HOVER_TEMPLATE_ACCURACY = (
+MARKER_SYMBOLS = ["circle", "square", "diamond", "cross", "x", "triangle-up"]
+DASH_STYLES = ["solid", "dash", "dot", "dashdot"]
+
+HOVER_TEMPLATE = (
     "<b>%{fullData.name}</b><br>"
+    "<b>Display Name</b>: %{customdata[4]}<br>"
+    "<b>Eval</b>: %{customdata[5]}<br>"
     "<b>Tokens</b>: %{customdata[0]:,}<br>"
-    "<b>Accuracy</b>: %{customdata[1]:.2%}<extra></extra>"
+    "<b>Value</b>: %{customdata[1]:.2%}<br>"
+    "<b>95% CI</b>: [%{customdata[2]:.2%}, %{customdata[3]:.2%}]<extra></extra>"
 )
 
-HOVER_TEMPLATE_AVG_ROUTES = (
-    "<b>%{fullData.name}</b><br>"
-    "<b>Tokens</b>: %{customdata[0]:,}<br>"
-    "<b>Avg Routes</b>: %{customdata[1]:.2f}<extra></extra>"
-)
 
-HOVER_TEMPLATE_TARGETS_SOLVED = (
-    "<b>%{fullData.name}</b><br>"
-    "<b>Tokens</b>: %{customdata[0]:,}<br>"
-    "<b>Targets</b>: %{customdata[1]:.0f}<extra></extra>"
-)
+def load_all_evaluation_data(runs: list[dict[str, Any]], logbook_dir: Path) -> list[dict[str, Any]]:
+    """
+    Load all evaluation snapshots for all runs upfront.
 
-MARKER_SYMBOLS = ["circle", "square", "diamond", "cross", "x", "triangle-up", "triangle-down", "star"]
-DASH_STYLES = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+    Iterates over each run configuration and loads evaluation data for all
+    specified eval_names. This decouples data loading from plotting, ensuring
+    data is loaded once and reused for both plotting and summary generation.
+
+    Args:
+        runs: list of run configurations, each with 'name', optional 'display_name',
+              and 'eval_names' list
+        logbook_dir: base directory containing run logbooks
+
+    Returns:
+        list of dicts with keys: 'name' (display name), 'eval_name', 'snapshots'
+    """
+    all_runs_data: list[dict[str, Any]] = []
+
+    for run_config in runs:
+        run_name = run_config["name"]
+        display_name = run_config.get("display_name", run_name)
+        run_dir = logbook_dir / run_name
+
+        for eval_name in run_config.get("eval_names", []):
+            try:
+                snapshots = load_evaluation_snapshots(run_dir, eval_name)
+                all_runs_data.append(
+                    {
+                        "name": display_name,
+                        "eval_name": eval_name,
+                        "snapshots": snapshots,
+                    }
+                )
+            except (FileNotFoundError, ValueError) as e:
+                print(f"  (warning) could not load {run_name}/{eval_name}: {e}")
+
+    return all_runs_data
 
 
-def plot_evaluation_curves(
-    runs: list[dict[str, Any]], plot_config: dict[str, Any], logbook_dir: Path
-) -> tuple[go.Figure, list[dict[str, Any]]]:
-    """generates evaluation plots from a configuration dictionary.
+def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[str, Any]) -> go.Figure:
+    """
+    Generate evaluation plots with confidence intervals from pre-loaded data.
 
-    supports multiple metric types:
-    - top_k_metrics: plots top-k accuracy curves
-    - avg_routes_per_target: plots average routes per target
-    - targets_with_n_routes: plots number of targets with at least n routes
+    Args:
+        runs_data: list of dicts with keys 'name', 'eval_name', 'snapshots'
+                   (as returned by load_all_evaluation_data)
+        plot_config: plot configuration dict with metric_type, top_k_metrics, etc.
 
-    returns:
-        a tuple containing the plotly Figure object and the evaluation data
-        for all runs (as list[EvalResult]), which can be used for subsequent
-        analysis like generating summary tables.
+    Returns:
+        plotly Figure with the evaluation curves
     """
     fig = go.Figure()
 
-    # determine metric type from config
     metric_type = plot_config.get("metric_type", "top_k")
-    top_k_to_plot = plot_config.get("top_k_metrics", [1, 10])
-    n_routes_threshold = plot_config.get("n_routes_threshold", 1)
+    # determine what parameters to plot based on type
+    params = []
+    if metric_type == "top_k":
+        params = plot_config.get("top_k_metrics", [1, 10])
+    elif metric_type == "solvability":
+        # support plotting specific 'n_routes' thresholds if mapped in solvability groups
+        # defaults to [1] which maps to overall solvability
+        params = [plot_config.get("n_routes_threshold", 1)]
 
-    all_runs_data: list[dict[str, Any]] = []
+    # group runs_data by display_name to assign consistent colors
+    seen_names: list[str] = []
+    for run in runs_data:
+        if run["name"] not in seen_names:
+            seen_names.append(run["name"])
 
-    for i, run_config in enumerate(runs):
-        run_name = run_config["name"]
-        display_name = run_config.get("display_name", run_name)
-        eval_names = run_config.get("eval_names", [])
+    for run in runs_data:
+        display_name = run["name"]
+        eval_name = run["eval_name"]
+        snapshots = run["snapshots"]
 
-        if not eval_names:
-            print(f"  (warning) no eval_names specified for run '{run_name}'")
-            continue
+        # assign color based on display_name order
+        color_idx = seen_names.index(display_name)
+        base_color = qualitative_light[color_idx % len(qualitative_light)]
 
-        base_color = qualitative_light[i % len(qualitative_light)]
-        run_dir = logbook_dir / run_name
+        # assign style based on eval within the same run
+        evals_for_name = [r["eval_name"] for r in runs_data if r["name"] == display_name]
+        eval_idx = evals_for_name.index(eval_name)
+        symbol = MARKER_SYMBOLS[eval_idx % len(MARKER_SYMBOLS)]
+        dash = DASH_STYLES[eval_idx % len(DASH_STYLES)]
 
-        for eval_idx, eval_name in enumerate(eval_names):
-            try:
-                eval_results = load_evaluation_data(run_dir, eval_name)
-                # store eval results for summarization (only once per eval)
-                if i == 0 or not any(d["name"] == display_name and d["eval_name"] == eval_name for d in all_runs_data):
-                    all_runs_data.append(
-                        {
-                            "name": display_name,
-                            "eval_name": eval_name,
-                            "results": eval_results,
-                        }
-                    )
-            except (FileNotFoundError, ValueError) as e:
-                print(f"  (warning) could not load data for run '{run_name}' with eval_name '{eval_name}': {e}")
+        # use model_name_prefix from first snapshot as trace name base
+        model_prefix = snapshots[0].model_name_prefix if snapshots else display_name
+
+        for param in params:
+            ts = extract_metric_series(snapshots, metric_type, param)
+
+            if len(ts.tokens) == 0:
                 continue
 
-            marker_symbol = MARKER_SYMBOLS[eval_idx % len(MARKER_SYMBOLS)]
-            dash_style = DASH_STYLES[eval_idx % len(DASH_STYLES)]
+            # trace name uses model_name_prefix
+            if metric_type == "top_k":
+                trace_name = f"{model_prefix} Top-{param}"
+            else:
+                trace_name = f"{model_prefix} Solved>={param}"
 
-            # plot based on metric type
-            if metric_type == "avg_routes":
-                tokens, avg_routes = extract_avg_routes_per_target(eval_results)
-
-                if len(tokens) == 0:
-                    print(f"  (info) avg_routes_per_target not found for {run_name}/{eval_name}. skipping.")
-                    continue
-
-                custom_data = np.stack([tokens, avg_routes], axis=-1)
-
-                fig.add_trace(
-                    go.Scatter(
-                        x=tokens,
-                        y=avg_routes,
-                        mode="lines+markers",
-                        name=f"{display_name} - {eval_name}",
-                        line=dict(color=base_color.hex_code, width=2, dash=dash_style),
-                        marker=dict(symbol=marker_symbol, size=5),
-                        legendgroup=display_name,
-                        customdata=custom_data,
-                        hovertemplate=HOVER_TEMPLATE_AVG_ROUTES,
-                    )
+            # 1. Plot the Confidence Interval Band (transparent, no legend)
+            # we do this by plotting upper bound (invisible) then lower bound (filled to next)
+            fig.add_trace(
+                go.Scatter(
+                    x=ts.tokens,
+                    y=ts.ci_upper,
+                    mode="lines",
+                    line=dict(width=0),
+                    showlegend=False,
+                    hoverinfo="skip",
+                    legendgroup=trace_name,
                 )
-
-            elif metric_type == "targets_solved":
-                tokens, count = extract_targets_with_n_routes(eval_results, n_routes_threshold)
-
-                if len(tokens) == 0:
-                    print(
-                        f"  (info) targets_with_{n_routes_threshold}_routes not found for {run_name}/{eval_name}. skipping."
-                    )
-                    continue
-
-                custom_data = np.stack([tokens, count], axis=-1)
-
-                fig.add_trace(
-                    go.Scatter(
-                        x=tokens,
-                        y=count,
-                        mode="lines+markers",
-                        name=f"{display_name} - {eval_name}",
-                        line=dict(color=base_color.hex_code, width=2, dash=dash_style),
-                        marker=dict(symbol=marker_symbol, size=5),
-                        legendgroup=display_name,
-                        customdata=custom_data,
-                        hovertemplate=HOVER_TEMPLATE_TARGETS_SOLVED,
-                    )
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=ts.tokens,
+                    y=ts.ci_lower,
+                    mode="lines",
+                    line=dict(width=0),
+                    fill="tonexty",
+                    fillcolor=base_color.to_rgba_str(0.15),  # 15% opacity
+                    showlegend=False,
+                    hoverinfo="skip",
+                    legendgroup=trace_name,
                 )
+            )
 
-            else:  # default to top_k
-                for k in top_k_to_plot:
-                    tokens, accuracies = extract_metric_arrays(eval_results, k)
+            # 2. Plot the Main Line
+            # customdata: [tokens, values, ci_lower, ci_upper, display_name, eval_name]
+            n_points = len(ts.tokens)
+            custom_data = np.column_stack(
+                [
+                    ts.tokens,
+                    ts.values,
+                    ts.ci_lower,
+                    ts.ci_upper,
+                    np.full(n_points, display_name, dtype=object),
+                    np.full(n_points, eval_name, dtype=object),
+                ]
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=ts.tokens,
+                    y=ts.values,
+                    mode="lines+markers",
+                    name=trace_name,
+                    line=dict(color=base_color.hex_code, width=2, dash=dash),
+                    marker=dict(symbol=symbol, size=6),
+                    legendgroup=trace_name,
+                    customdata=custom_data,
+                    hovertemplate=HOVER_TEMPLATE,
+                )
+            )
 
-                    if len(tokens) == 0:
-                        print(f"  (info) top_{k} metric not found for {run_name}/{eval_name}. skipping plot trace.")
-                        continue
-
-                    custom_data = np.stack([tokens, accuracies], axis=-1)
-
-                    fig.add_trace(
-                        go.Scatter(
-                            x=tokens,
-                            y=accuracies,
-                            mode="lines+markers",
-                            name=f"{display_name} - {eval_name} - Top {k}",
-                            line=dict(color=base_color.hex_code, width=2, dash=dash_style),
-                            marker=dict(symbol=marker_symbol, size=5),
-                            legendgroup=display_name,
-                            customdata=custom_data,
-                            hovertemplate=HOVER_TEMPLATE_ACCURACY,
-                        )
-                    )
-
-    # configure axes based on metric type
+    # Layout config
     x_axis_type = plot_config.get("x_axis_scale", "log")
-    if x_axis_type not in ["linear", "log"]:
-        x_axis_type = "log"
 
-    if metric_type == "avg_routes":
-        yaxis_config = dict(title="Avg Routes per Target")
-    elif metric_type == "targets_solved":
-        yaxis_config = dict(title=f"Targets with ≥{n_routes_threshold} Route(s)")
+    if metric_type == "solvability":
+        y_title = "Solvability"
     else:
-        yaxis_config = dict(title="Top-k Accuracy", tickformat=".0%")
+        y_title = "Top-K Accuracy"
 
     fig.update_layout(
         title_text=plot_config.get("title", "Evaluation Metrics"),
         xaxis_title="Tokens Trained",
         xaxis_type=x_axis_type,
-        yaxis=yaxis_config,
+        yaxis_title=y_title,
+        yaxis_tickformat=".0%",
         margin=dict(l=50, r=50, t=80, b=50),
-        legend=dict(orientation="h", y=-0.21),
+        legend=dict(orientation="h", y=-0.2),
         hovermode="closest",
-        height=1000,
+        height=800,
     )
-
     Styler(dark_mode=True).apply_style(fig)
-    return fig, all_runs_data
+    return fig
 
 
-def _find_metric_at_milestone(results: list[EvalResult], k: int, milestone_tokens: int | str) -> float | str:
-    """finds the metric value at or after a milestone token count."""
-    tokens, accuracies = extract_metric_arrays(results, k)
+def _find_metric_at_milestone(snapshots: list[EvalSnapshot], k: int, milestone_tokens: int | str) -> str:
+    """finds metric value near milestone. returns formatted string with CI."""
+    ts = extract_metric_series(snapshots, "top_k", k)
 
-    if len(tokens) == 0:
-        return "N/A"
+    if len(ts.tokens) == 0:
+        return "-"
 
+    idx = -1
     if milestone_tokens == "best":
-        return float(np.max(accuracies))
+        idx = int(np.argmax(ts.values))
+    else:
+        target = milestone_tokens * 1_000_000_000
+        # find first checkpoint >= target
+        candidates = np.where(ts.tokens >= target)[0]
+        if len(candidates) > 0:
+            idx = candidates[0]
 
-    milestone_count = milestone_tokens * 1_000_000_000
-    idx = np.searchsorted(tokens, milestone_count)
+    if idx == -1:
+        return "-"
 
-    if idx >= len(tokens):
-        return "N/A"
-
-    return float(accuracies[idx])
-
-
-def _calculate_milestone_performance(
-    run_data: dict[str, Any], milestones_b: list[int | str], top_k_to_report: list[int]
-) -> dict[str, Any]:
-    """calculates performance for a single run against a set of milestones.
-
-    for a given milestone (e.g., 5b tokens), this function finds the first
-    evaluation checkpoint at or after that point and reports its value. this avoids
-    interpolation and reports what was actually measured near the milestone.
-    """
-    result_row = {"run": run_data["name"], "eval_name": run_data["eval_name"]}
-    results = run_data["results"]
-
-    for m in milestones_b:
-        for k in top_k_to_report:
-            header_key = f"top{k} @ {m}B" if isinstance(m, int | float) else f"top{k} @ best"
-            result_row[header_key] = _find_metric_at_milestone(results, k, m)
-
-    return result_row
-
-
-def _format_as_markdown(headers: list[str], data_rows: list[dict[str, Any]]) -> str:
-    """formats summary data into a github-flavored markdown table string."""
-    md_header = f"| {' | '.join(headers)} |"
-    md_separator = f"|{'|'.join(['---'] * len(headers))}|"
-    md_rows = [md_header, md_separator]
-    for row in data_rows:
-        row_values = [row.get(h, "") for h in headers]
-        formatted_values = [
-            str(v) if isinstance(v, str) else f"{v:.1%}" if isinstance(v, (float, np.floating)) else str(v)
-            for v in row_values
-        ]
-        md_rows.append(f"| {' | '.join(formatted_values)} |")
-    return "\n".join(md_rows)
+    val = ts.values[idx]
+    # optional: include CI in table? probably too messy. just value for now.
+    return f"{val:.1%}"
 
 
 def generate_summary_table(
     runs_data: list[dict[str, Any]],
     milestones_b: list[int | str],
     top_k_to_report: list[int],
-    mode: str = "wide",
 ) -> dict[str, str]:
-    """creates summary tables by orchestrating calculation and formatting.
-
-    supports two modes:
-    - "wide": a single table with metrics interleaved as columns.
-    - "split": one table per top-k metric, for easier comparison on that metric.
     """
-    # this part is the same: calculate a full dataset containing all possible values.
-    # each dict in summary_data contains all metrics for one run.
-    summary_data = [_calculate_milestone_performance(run, milestones_b, top_k_to_report) for run in runs_data]
+    Generate markdown summary tables for evaluation metrics.
 
-    # this is the new part: dispatch to different formatting logic based on mode.
-    if mode == "split":
-        outputs = {}
+    Creates one table per top-k value, showing metrics at specified token milestones.
+
+    Args:
+        runs_data: list of dicts with keys 'name', 'eval_name', 'snapshots'
+        milestones_b: token counts in billions (e.g., [0.5, 1, 2]) or "best"
+        top_k_to_report: which k values to include (e.g., [1, 10])
+
+    Returns:
+        dict mapping table names (e.g., "top_1") to markdown table strings
+    """
+    rows = []
+    for run in runs_data:
+        base_row = {"run": run["name"], "eval_name": run["eval_name"]}
+        snapshots = run["snapshots"]
+
         for k in top_k_to_report:
-            # for each metric, define the headers for its dedicated table.
-            split_headers = ["run", "eval_name"]
             for m in milestones_b:
-                header = f"top{k} @ {m}B" if isinstance(m, int | float) else f"top{k} @ best"
-                split_headers.append(header)
+                col_key = f"top{k}_{m}B" if isinstance(m, (int, float)) else f"top{k}_best"
+                base_row[col_key] = _find_metric_at_milestone(snapshots, k, m)
+        rows.append(base_row)
 
-            # the formatting functions will correctly pick out the needed keys
-            # from the comprehensive `summary_data` dicts.
-            md_string = _format_as_markdown(split_headers, summary_data)
-            outputs[f"top_{k}"] = md_string
-        return outputs
+    def make_md(headers: list[str], keys: list[str]) -> str:
+        lines = [f"| {' | '.join(headers)} |", f"|{'|'.join(['---'] * len(headers))}|"]
+        for r in rows:
+            vals = [r.get(k, "") for k in keys]
+            lines.append(f"| {' | '.join(vals)} |")
+        return "\n".join(lines)
 
-    # default "wide" mode
-    else:
-        wide_headers = ["run", "eval_name"]
+    outputs = {}
+    for k in top_k_to_report:
+        headers = ["Run", "Eval"]
+        keys = ["run", "eval_name"]
         for m in milestones_b:
-            for k in top_k_to_report:
-                wide_headers.append(f"top{k} @ {m}B" if isinstance(m, int | float) else f"top{k} @ best")
+            label = f"{m}B" if isinstance(m, (int, float)) else "Best"
+            headers.append(f"Top-{k} @ {label}")
+            keys.append(f"top{k}_{m}B" if isinstance(m, (int, float)) else f"top{k}_best")
+        outputs[f"top_{k}"] = make_md(headers, keys)
 
-        md_string = _format_as_markdown(wide_headers, summary_data)
-        return {"wide": md_string}
+    return outputs

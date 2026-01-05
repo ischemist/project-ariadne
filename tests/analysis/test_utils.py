@@ -3,26 +3,23 @@
 tests follow AAA pattern and focus on pure function behavior.
 """
 
+import gzip
 import json
 from pathlib import Path
 
 import numpy as np
 import pytest
+from retrocast.models.stats import MetricResult, ModelStatistics, ReliabilityFlag, StratifiedMetric
 
 from directmultistep.analysis.utils import (
-    EvalResult,
-    SolvedCount,
-    TopK,
+    EvalSnapshot,
+    TimeSeriesData,
     compute_ema,
     compute_sma,
-    extract_avg_routes_per_target,
-    extract_metric_arrays,
-    extract_targets_with_n_routes,
-    load_evaluation_data,
+    extract_metric_series,
+    load_evaluation_snapshots,
     load_rl_metrics,
     load_training_metrics,
-    parse_solved_counts_from_dict,
-    parse_top_k_from_dict,
 )
 
 # --- compute_ema tests ---
@@ -610,518 +607,457 @@ def test_load_rl_metrics_sorts_by_step_and_removes_duplicates(tmp_path: Path):
     assert result["step"] == [1, 2, 3]
 
 
-@pytest.mark.unit
-def test_parse_top_k_from_dict_success():
-    """parse_top_k_from_dict should extract TopK objects correctly."""
-    # 1. arrange
-    data = {
-        "top_1": 0.25,
-        "top_5": 0.50,
-        "top_10": 0.75,
-        "other_metric": 0.99,  # should be ignored
+# --- helper factories for evaluation tests ---
+
+
+def _make_metric_result(value: float, ci_lower: float, ci_upper: float) -> MetricResult:
+    """create a minimal MetricResult for testing."""
+    return MetricResult(
+        value=value,
+        ci_lower=ci_lower,
+        ci_upper=ci_upper,
+        n_samples=100,
+        reliability=ReliabilityFlag(code="OK", message=""),
+    )
+
+
+def _make_model_statistics(
+    *,
+    top_k_values: dict[int, float] | None = None,
+    solvability_overall: float = 0.9,
+    solvability_by_group: dict[str, float] | None = None,
+) -> ModelStatistics:
+    """create a minimal ModelStatistics for testing.
+
+    args:
+        top_k_values: dict mapping k -> accuracy value (e.g., {1: 0.5, 10: 0.8})
+        solvability_overall: overall solvability value
+        solvability_by_group: dict mapping group key -> solvability value
+    """
+    top_k_values = top_k_values or {1: 0.5, 10: 0.8}
+    solvability_by_group = solvability_by_group or {}
+
+    top_k_accuracy = {
+        k: StratifiedMetric(
+            metric_name=f"top_{k}_accuracy",
+            overall=_make_metric_result(v, v - 0.05, v + 0.05),
+            by_group={},
+        )
+        for k, v in top_k_values.items()
     }
 
-    # 2. act
-    result = parse_top_k_from_dict(data)
+    solvability = StratifiedMetric(
+        metric_name="solvability",
+        overall=_make_metric_result(solvability_overall, solvability_overall - 0.03, solvability_overall + 0.03),
+        by_group={k: _make_metric_result(v, v - 0.03, v + 0.03) for k, v in solvability_by_group.items()},
+    )
 
-    # 3. assert
-    assert len(result) == 3
-    assert isinstance(result[0], TopK)
-    assert result[0].k == 1
-    assert result[0].accuracy == 0.25
-    assert result[1].k == 5
-    assert result[2].k == 10
+    return ModelStatistics(
+        model_name="test_model",
+        benchmark="test_benchmark",
+        stock="test_stock",
+        solvability=solvability,
+        top_k_accuracy=top_k_accuracy,
+    )
+
+
+def _create_eval_dir(
+    tmp_path: Path,
+    eval_name: str,
+    checkpoints: list[dict],
+) -> Path:
+    """create the evaluation directory structure for testing.
+
+    args:
+        tmp_path: pytest tmp_path fixture
+        eval_name: name of the evaluation (e.g., "uspto_benchmark")
+        checkpoints: list of dicts with keys:
+            - name: checkpoint folder name
+            - token_count: int
+            - checkpoint_path: str
+            - model_name_prefix: str
+            - stats: ModelStatistics (or None to skip stats file)
+            - metadata_valid: bool (default True, set False for invalid JSON)
+            - metadata_keys: dict (override metadata keys, to test missing keys)
+
+    returns:
+        the run_dir path (parent of evaluations/)
+    """
+    run_dir = tmp_path / "run"
+    results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / eval_name
+    results_root.mkdir(parents=True)
+
+    for cp in checkpoints:
+        cp_dir = results_root / cp["name"]
+        cp_dir.mkdir()
+
+        # write ariadne_metadata.json
+        if cp.get("metadata_valid", True):
+            metadata = cp.get(
+                "metadata_keys",
+                {
+                    "token_count": cp["token_count"],
+                    "checkpoint_path": cp["checkpoint_path"],
+                    "model_name_prefix": cp["model_name_prefix"],
+                },
+            )
+            (cp_dir / "ariadne_metadata.json").write_text(json.dumps(metadata))
+        else:
+            # write invalid JSON
+            (cp_dir / "ariadne_metadata.json").write_text("not valid json {{{")
+
+        # write statistics.json.gz if stats provided
+        if cp.get("stats") is not None:
+            stats_dict = cp["stats"].model_dump()
+            with gzip.open(cp_dir / "statistics.json.gz", "wt") as f:
+                json.dump(stats_dict, f)
+
+    return run_dir
+
+
+# --- load_evaluation_snapshots tests ---
 
 
 @pytest.mark.unit
-def test_parse_top_k_from_dict_sorted_by_k():
-    """parse_top_k_from_dict should return results sorted by k value."""
+def test_load_evaluation_snapshots_success(tmp_path: Path):
+    """load_evaluation_snapshots should load valid checkpoints and sort by token count."""
     # 1. arrange
-    data = {
-        "top_10": 0.75,
-        "top_1": 0.25,
-        "top_5": 0.50,
-    }
+    stats = _make_model_statistics(top_k_values={1: 0.6, 10: 0.85})
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "checkpoint_2000",
+                "token_count": 2000,
+                "checkpoint_path": "/path/to/cp2000",
+                "model_name_prefix": "model_2000",
+                "stats": stats,
+            },
+            {
+                "name": "checkpoint_1000",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1000",
+                "model_name_prefix": "model_1000",
+                "stats": stats,
+            },
+        ],
+    )
 
     # 2. act
-    result = parse_top_k_from_dict(data)
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
 
     # 3. assert
-    assert [r.k for r in result] == [1, 5, 10]
+    assert len(snapshots) == 2
+    # should be sorted by token_count
+    assert snapshots[0].token_count == 1000
+    assert snapshots[1].token_count == 2000
+    # verify data loaded correctly
+    assert snapshots[0].checkpoint_path == "/path/to/cp1000"
+    assert snapshots[0].model_name_prefix == "model_1000"
+    assert snapshots[0].stats.top_k_accuracy[1].overall.value == 0.6
 
 
 @pytest.mark.unit
-def test_parse_top_k_from_dict_empty():
-    """parse_top_k_from_dict should return empty list for empty input."""
-    # 1. arrange
-    data = {}
-
-    # 2. act
-    result = parse_top_k_from_dict(data)
-
-    # 3. assert
-    assert result == []
-
-
-@pytest.mark.unit
-def test_parse_solved_counts_from_dict_success():
-    """parse_solved_counts_from_dict should extract SolvedCount objects correctly."""
-    # 1. arrange
-    data = {
-        "1_routes": 100,
-        "5_routes": 50,
-        "10_routes": 25,
-        "other_metric": 999,  # should be ignored
-    }
-
-    # 2. act
-    result = parse_solved_counts_from_dict(data)
-
-    # 3. assert
-    assert len(result) == 3
-    assert isinstance(result[0], SolvedCount)
-    assert result[0].n_valid == 1
-    assert result[0].count == 100
-    assert result[1].n_valid == 5
-    assert result[2].n_valid == 10
-
-
-@pytest.mark.unit
-def test_parse_solved_counts_from_dict_sorted_by_n():
-    """parse_solved_counts_from_dict should return results sorted by n_valid."""
-    # 1. arrange
-    data = {
-        "10_routes": 25,
-        "1_routes": 100,
-        "5_routes": 50,
-    }
-
-    # 2. act
-    result = parse_solved_counts_from_dict(data)
-
-    # 3. assert
-    assert [r.n_valid for r in result] == [1, 5, 10]
-
-
-@pytest.mark.unit
-def test_load_evaluation_data_success(tmp_path: Path):
-    """load_evaluation_data should parse evaluation json files correctly."""
+def test_load_evaluation_snapshots_missing_results_dir(tmp_path: Path):
+    """load_evaluation_snapshots should raise FileNotFoundError if results dir doesn't exist."""
     # 1. arrange
     run_dir = tmp_path / "run"
-    eval_dir = run_dir / "evaluations" / "test_eval"
-    eval_dir.mkdir(parents=True)
-
-    # create test json file
-    metrics_file = eval_dir / "metrics_tokens_1000000.json"
-    metrics_data = {
-        "top_k_accuracy": {
-            "top_1": 0.25,
-            "top_10": 0.75,
-        },
-        "targets_with_at_least": {
-            "1_routes": 100,
-            "5_routes": 50,
-        },
-        "avg_routes_per_target": 3.5,
-    }
-    metrics_file.write_text(json.dumps(metrics_data))
-
-    # 2. act
-    result = load_evaluation_data(run_dir, "test_eval")
-
-    # 3. assert
-    assert len(result) == 1
-    assert isinstance(result[0], EvalResult)
-    assert result[0].eval_name == "test_eval"
-    assert result[0].tokens == 1000000
-    assert len(result[0].top_k) == 2
-    assert result[0].top_k[0].k == 1
-    assert result[0].top_k[0].accuracy == 0.25
-    assert len(result[0].targets_with_at_least) == 2
-    assert result[0].avg_routes_per_target == 3.5
-
-
-@pytest.mark.unit
-def test_load_evaluation_data_multiple_checkpoints(tmp_path: Path):
-    """load_evaluation_data should load multiple checkpoints and sort by tokens."""
-    # 1. arrange
-    run_dir = tmp_path / "run"
-    eval_dir = run_dir / "evaluations" / "test_eval"
-    eval_dir.mkdir(parents=True)
-
-    # create files in non-sorted order
-    for tokens in [5000000, 1000000, 3000000]:
-        metrics_file = eval_dir / f"metrics_tokens_{tokens}.json"
-        metrics_data = {
-            "top_k_accuracy": {"top_1": 0.5},
-        }
-        metrics_file.write_text(json.dumps(metrics_data))
-
-    # 2. act
-    result = load_evaluation_data(run_dir, "test_eval")
-
-    # 3. assert
-    assert len(result) == 3
-    # should be sorted by token count
-    assert result[0].tokens == 1000000
-    assert result[1].tokens == 3000000
-    assert result[2].tokens == 5000000
-
-
-@pytest.mark.unit
-def test_load_evaluation_data_no_directory(tmp_path: Path):
-    """load_evaluation_data should raise FileNotFoundError if directory doesn't exist."""
-    # 1. arrange
-    run_dir = tmp_path / "run"
+    run_dir.mkdir()
 
     # 2 & 3. act & assert
-    with pytest.raises(FileNotFoundError, match="evaluation directory not found"):
-        load_evaluation_data(run_dir, "nonexistent")
+    with pytest.raises(FileNotFoundError, match="evaluation results not found"):
+        load_evaluation_snapshots(run_dir, "nonexistent_eval")
 
 
 @pytest.mark.unit
-def test_load_evaluation_data_no_files(tmp_path: Path):
-    """load_evaluation_data should raise FileNotFoundError if no json files."""
+def test_load_evaluation_snapshots_no_valid_snapshots(tmp_path: Path):
+    """load_evaluation_snapshots should raise ValueError if no valid snapshots found."""
     # 1. arrange
     run_dir = tmp_path / "run"
-    eval_dir = run_dir / "evaluations" / "test_eval"
-    eval_dir.mkdir(parents=True)
+    results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / "test_eval"
+    results_root.mkdir(parents=True)
+    # create empty checkpoint dir (no metadata files)
+    (results_root / "empty_checkpoint").mkdir()
 
     # 2 & 3. act & assert
-    with pytest.raises(FileNotFoundError, match="no metric files"):
-        load_evaluation_data(run_dir, "test_eval")
+    with pytest.raises(ValueError, match="no valid snapshots found"):
+        load_evaluation_snapshots(run_dir, "test_eval")
 
 
 @pytest.mark.unit
-def test_load_evaluation_data_malformed_file_skipped(tmp_path: Path):
-    """load_evaluation_data should skip malformed files and parse valid ones."""
+def test_load_evaluation_snapshots_skips_missing_stats(tmp_path: Path):
+    """load_evaluation_snapshots should skip checkpoints without statistics.json.gz."""
     # 1. arrange
-    run_dir = tmp_path / "run"
-    eval_dir = run_dir / "evaluations" / "test_eval"
-    eval_dir.mkdir(parents=True)
-
-    # create one bad file
-    bad_file = eval_dir / "metrics_tokens_1000000.json"
-    bad_file.write_text("{bad json")
-
-    # create one good file
-    good_file = eval_dir / "metrics_tokens_2000000.json"
-    good_file.write_text(json.dumps({"top_k_accuracy": {"top_1": 0.5}}))
+    stats = _make_model_statistics()
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "checkpoint_with_stats",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1",
+                "model_name_prefix": "model_1",
+                "stats": stats,
+            },
+            {
+                "name": "checkpoint_without_stats",
+                "token_count": 2000,
+                "checkpoint_path": "/path/to/cp2",
+                "model_name_prefix": "model_2",
+                "stats": None,  # no stats file created
+            },
+        ],
+    )
 
     # 2. act
-    result = load_evaluation_data(run_dir, "test_eval")
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
 
     # 3. assert
-    # should only have parsed the valid file
-    assert len(result) == 1
-    assert result[0].tokens == 2000000
+    assert len(snapshots) == 1
+    assert snapshots[0].token_count == 1000
 
 
 @pytest.mark.unit
-def test_load_evaluation_data_missing_optional_fields(tmp_path: Path):
-    """load_evaluation_data should handle missing optional fields gracefully."""
+def test_load_evaluation_snapshots_skips_malformed_json(tmp_path: Path):
+    """load_evaluation_snapshots should skip checkpoints with invalid JSON metadata."""
     # 1. arrange
-    run_dir = tmp_path / "run"
-    eval_dir = run_dir / "evaluations" / "test_eval"
-    eval_dir.mkdir(parents=True)
-
-    # create file with only required fields
-    metrics_file = eval_dir / "metrics_tokens_1000000.json"
-    metrics_data = {
-        "top_k_accuracy": {"top_1": 0.25},
-        # no targets_with_at_least
-        # no avg_routes_per_target
-    }
-    metrics_file.write_text(json.dumps(metrics_data))
+    stats = _make_model_statistics()
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "valid_checkpoint",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1",
+                "model_name_prefix": "model_1",
+                "stats": stats,
+            },
+            {
+                "name": "invalid_checkpoint",
+                "token_count": 2000,
+                "checkpoint_path": "/path/to/cp2",
+                "model_name_prefix": "model_2",
+                "stats": stats,
+                "metadata_valid": False,  # will write invalid JSON
+            },
+        ],
+    )
 
     # 2. act
-    result = load_evaluation_data(run_dir, "test_eval")
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
 
     # 3. assert
-    assert len(result) == 1
-    assert result[0].targets_with_at_least == []
-    assert result[0].avg_routes_per_target is None
+    assert len(snapshots) == 1
+    assert snapshots[0].token_count == 1000
 
 
 @pytest.mark.unit
-def test_load_evaluation_data_bad_filename_skipped(tmp_path: Path):
-    """load_evaluation_data should skip files with bad naming pattern."""
+def test_load_evaluation_snapshots_skips_missing_keys(tmp_path: Path):
+    """load_evaluation_snapshots should skip checkpoints with missing required keys."""
     # 1. arrange
-    run_dir = tmp_path / "run"
-    eval_dir = run_dir / "evaluations" / "test_eval"
-    eval_dir.mkdir(parents=True)
-
-    # create file with bad naming pattern (no tokens_)
-    bad_file = eval_dir / "metrics_bad_name.json"
-    bad_file.write_text(json.dumps({"top_k_accuracy": {"top_1": 0.5}}))
-
-    # create good file
-    good_file = eval_dir / "metrics_tokens_1000000.json"
-    good_file.write_text(json.dumps({"top_k_accuracy": {"top_1": 0.6}}))
+    stats = _make_model_statistics()
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "valid_checkpoint",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1",
+                "model_name_prefix": "model_1",
+                "stats": stats,
+            },
+            {
+                "name": "incomplete_checkpoint",
+                "token_count": 2000,
+                "checkpoint_path": "/path/to/cp2",
+                "model_name_prefix": "model_2",
+                "stats": stats,
+                "metadata_keys": {"token_count": 2000},  # missing checkpoint_path and model_name_prefix
+            },
+        ],
+    )
 
     # 2. act
-    result = load_evaluation_data(run_dir, "test_eval")
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
 
     # 3. assert
-    # should only have parsed the valid file
-    assert len(result) == 1
-    assert result[0].tokens == 1000000
+    assert len(snapshots) == 1
+    assert snapshots[0].token_count == 1000
+
+
+# --- extract_metric_series tests ---
 
 
 @pytest.mark.unit
-def test_load_evaluation_data_empty_top_k_skipped(tmp_path: Path):
-    """load_evaluation_data should skip files with no top_k data."""
+def test_extract_metric_series_top_k():
+    """extract_metric_series should extract top_k accuracy with correct alignment."""
     # 1. arrange
-    run_dir = tmp_path / "run"
-    eval_dir = run_dir / "evaluations" / "test_eval"
-    eval_dir.mkdir(parents=True)
-
-    # create file with empty top_k_accuracy
-    bad_file = eval_dir / "metrics_tokens_1000000.json"
-    bad_file.write_text(json.dumps({"top_k_accuracy": {}}))
-
-    # create good file
-    good_file = eval_dir / "metrics_tokens_2000000.json"
-    good_file.write_text(json.dumps({"top_k_accuracy": {"top_1": 0.6}}))
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(top_k_values={1: 0.5, 10: 0.8}),
+        ),
+        EvalSnapshot(
+            token_count=2000,
+            checkpoint_path="/cp2",
+            model_name_prefix="m2",
+            stats=_make_model_statistics(top_k_values={1: 0.6, 10: 0.85}),
+        ),
+    ]
 
     # 2. act
-    result = load_evaluation_data(run_dir, "test_eval")
+    result = extract_metric_series(snapshots, metric_type="top_k", param=1)
 
     # 3. assert
-    # should only have parsed the valid file
-    assert len(result) == 1
-    assert result[0].tokens == 2000000
+    assert len(result.tokens) == 2
+    assert list(result.tokens) == [1000, 2000]
+    assert list(result.values) == [0.5, 0.6]
+    # CI should be value +/- 0.05 per our factory (use np.allclose for float comparison)
+    np.testing.assert_allclose(result.ci_lower, [0.45, 0.55])
+    np.testing.assert_allclose(result.ci_upper, [0.55, 0.65])
 
 
 @pytest.mark.unit
-def test_load_evaluation_data_all_invalid_raises_error(tmp_path: Path):
-    """load_evaluation_data should raise ValueError if all files are invalid."""
+def test_extract_metric_series_solvability_overall():
+    """extract_metric_series should extract overall solvability with param=None."""
     # 1. arrange
-    run_dir = tmp_path / "run"
-    eval_dir = run_dir / "evaluations" / "test_eval"
-    eval_dir.mkdir(parents=True)
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(solvability_overall=0.9),
+        ),
+        EvalSnapshot(
+            token_count=2000,
+            checkpoint_path="/cp2",
+            model_name_prefix="m2",
+            stats=_make_model_statistics(solvability_overall=0.95),
+        ),
+    ]
 
-    # create file with empty top_k_accuracy
-    bad_file = eval_dir / "metrics_tokens_1000000.json"
-    bad_file.write_text(json.dumps({"top_k_accuracy": {}}))
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="solvability", param=None)
+
+    # 3. assert
+    assert len(result.tokens) == 2
+    assert list(result.values) == [0.9, 0.95]
+
+
+@pytest.mark.unit
+def test_extract_metric_series_solvability_by_group():
+    """extract_metric_series should extract solvability by group with string key."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(solvability_by_group={"3": 0.7, "5": 0.8}),
+        ),
+        EvalSnapshot(
+            token_count=2000,
+            checkpoint_path="/cp2",
+            model_name_prefix="m2",
+            stats=_make_model_statistics(solvability_by_group={"3": 0.75, "5": 0.85}),
+        ),
+    ]
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="solvability", param=3)
+
+    # 3. assert
+    assert len(result.tokens) == 2
+    assert list(result.values) == [0.7, 0.75]
+
+
+@pytest.mark.unit
+def test_extract_metric_series_top_k_missing_k():
+    """extract_metric_series should skip snapshots where requested k doesn't exist."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(top_k_values={1: 0.5}),  # no k=10
+        ),
+        EvalSnapshot(
+            token_count=2000,
+            checkpoint_path="/cp2",
+            model_name_prefix="m2",
+            stats=_make_model_statistics(top_k_values={1: 0.6, 10: 0.85}),  # has k=10
+        ),
+    ]
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="top_k", param=10)
+
+    # 3. assert - only the second snapshot should be included
+    assert len(result.tokens) == 1
+    assert result.tokens[0] == 2000
+    assert result.values[0] == 0.85
+
+
+@pytest.mark.unit
+def test_extract_metric_series_top_k_no_param_raises():
+    """extract_metric_series should raise ValueError for top_k without param."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(),
+        ),
+    ]
 
     # 2 & 3. act & assert
-    with pytest.raises(ValueError, match="no valid metric data could be parsed"):
-        load_evaluation_data(run_dir, "test_eval")
-
-
-# --- data extraction tests ---
+    with pytest.raises(ValueError, match="param.*required for top_k"):
+        extract_metric_series(snapshots, metric_type="top_k", param=None)
 
 
 @pytest.mark.unit
-def test_extract_metric_arrays_success():
-    """extract_metric_arrays should extract correct arrays for given k."""
+def test_extract_metric_series_empty_snapshots():
+    """extract_metric_series should return empty arrays for empty input."""
     # 1. arrange
-    results = [
-        EvalResult(
-            eval_name="test",
-            tokens=1000,
-            top_k=[TopK(k=1, accuracy=0.25), TopK(k=10, accuracy=0.75)],
-        ),
-        EvalResult(
-            eval_name="test",
-            tokens=2000,
-            top_k=[TopK(k=1, accuracy=0.35), TopK(k=10, accuracy=0.85)],
+    snapshots: list[EvalSnapshot] = []
+
+    # 2. act
+    result = extract_metric_series(snapshots, metric_type="solvability", param=None)
+
+    # 3. assert
+    assert len(result.tokens) == 0
+    assert len(result.values) == 0
+    assert len(result.ci_lower) == 0
+    assert len(result.ci_upper) == 0
+
+
+@pytest.mark.unit
+def test_extract_metric_series_returns_numpy_arrays():
+    """extract_metric_series should return TimeSeriesData with numpy arrays."""
+    # 1. arrange
+    snapshots = [
+        EvalSnapshot(
+            token_count=1000,
+            checkpoint_path="/cp1",
+            model_name_prefix="m1",
+            stats=_make_model_statistics(),
         ),
     ]
 
     # 2. act
-    tokens, accuracies = extract_metric_arrays(results, k=1)
+    result = extract_metric_series(snapshots, metric_type="solvability", param=None)
 
     # 3. assert
-    assert len(tokens) == 2
-    assert len(accuracies) == 2
-    np.testing.assert_array_equal(tokens, np.array([1000, 2000]))
-    np.testing.assert_array_equal(accuracies, np.array([0.25, 0.35]))
-
-
-@pytest.mark.unit
-def test_extract_metric_arrays_filters_by_k():
-    """extract_metric_arrays should only extract the specified k value."""
-    # 1. arrange
-    results = [
-        EvalResult(
-            eval_name="test",
-            tokens=1000,
-            top_k=[TopK(k=1, accuracy=0.25), TopK(k=10, accuracy=0.75)],
-        ),
-    ]
-
-    # 2. act
-    tokens, accuracies = extract_metric_arrays(results, k=10)
-
-    # 3. assert
-    assert len(tokens) == 1
-    assert len(accuracies) == 1
-    assert accuracies[0] == 0.75
-
-
-@pytest.mark.unit
-def test_extract_metric_arrays_missing_k():
-    """extract_metric_arrays should skip results without the requested k."""
-    # 1. arrange
-    results = [
-        EvalResult(
-            eval_name="test",
-            tokens=1000,
-            top_k=[TopK(k=1, accuracy=0.25)],  # no k=10
-        ),
-        EvalResult(
-            eval_name="test",
-            tokens=2000,
-            top_k=[TopK(k=1, accuracy=0.35), TopK(k=10, accuracy=0.85)],
-        ),
-    ]
-
-    # 2. act
-    tokens, accuracies = extract_metric_arrays(results, k=10)
-
-    # 3. assert
-    # should only include the second result
-    assert len(tokens) == 1
-    assert tokens[0] == 2000
-
-
-@pytest.mark.unit
-def test_extract_metric_arrays_empty_results():
-    """extract_metric_arrays should return empty arrays for empty input."""
-    # 1. arrange
-    results = []
-
-    # 2. act
-    tokens, accuracies = extract_metric_arrays(results, k=1)
-
-    # 3. assert
-    assert len(tokens) == 0
-    assert len(accuracies) == 0
-
-
-@pytest.mark.unit
-def test_extract_avg_routes_per_target_success():
-    """extract_avg_routes_per_target should extract correct arrays."""
-    # 1. arrange
-    results = [
-        EvalResult(
-            eval_name="test",
-            tokens=1000,
-            top_k=[TopK(k=1, accuracy=0.25)],
-            avg_routes_per_target=3.5,
-        ),
-        EvalResult(
-            eval_name="test",
-            tokens=2000,
-            top_k=[TopK(k=1, accuracy=0.35)],
-            avg_routes_per_target=4.2,
-        ),
-    ]
-
-    # 2. act
-    tokens, avg_routes = extract_avg_routes_per_target(results)
-
-    # 3. assert
-    assert len(tokens) == 2
-    assert len(avg_routes) == 2
-    np.testing.assert_array_equal(tokens, np.array([1000, 2000]))
-    np.testing.assert_array_equal(avg_routes, np.array([3.5, 4.2]))
-
-
-@pytest.mark.unit
-def test_extract_avg_routes_per_target_missing_field():
-    """extract_avg_routes_per_target should skip results without avg_routes."""
-    # 1. arrange
-    results = [
-        EvalResult(
-            eval_name="test",
-            tokens=1000,
-            top_k=[TopK(k=1, accuracy=0.25)],
-            avg_routes_per_target=None,  # missing
-        ),
-        EvalResult(
-            eval_name="test",
-            tokens=2000,
-            top_k=[TopK(k=1, accuracy=0.35)],
-            avg_routes_per_target=4.2,
-        ),
-    ]
-
-    # 2. act
-    tokens, avg_routes = extract_avg_routes_per_target(results)
-
-    # 3. assert
-    # should only include the second result
-    assert len(tokens) == 1
-    assert tokens[0] == 2000
-
-
-@pytest.mark.unit
-def test_extract_targets_with_n_routes_success():
-    """extract_targets_with_n_routes should extract correct arrays for given n."""
-    # 1. arrange
-    results = [
-        EvalResult(
-            eval_name="test",
-            tokens=1000,
-            top_k=[TopK(k=1, accuracy=0.25)],
-            targets_with_at_least=[
-                SolvedCount(n_valid=1, count=100),
-                SolvedCount(n_valid=5, count=50),
-            ],
-        ),
-        EvalResult(
-            eval_name="test",
-            tokens=2000,
-            top_k=[TopK(k=1, accuracy=0.35)],
-            targets_with_at_least=[
-                SolvedCount(n_valid=1, count=120),
-                SolvedCount(n_valid=5, count=60),
-            ],
-        ),
-    ]
-
-    # 2. act
-    tokens, counts = extract_targets_with_n_routes(results, n_routes=5)
-
-    # 3. assert
-    assert len(tokens) == 2
-    assert len(counts) == 2
-    np.testing.assert_array_equal(tokens, np.array([1000, 2000]))
-    np.testing.assert_array_equal(counts, np.array([50, 60]))
-
-
-@pytest.mark.unit
-def test_extract_targets_with_n_routes_missing_n():
-    """extract_targets_with_n_routes should skip results without requested n."""
-    # 1. arrange
-    results = [
-        EvalResult(
-            eval_name="test",
-            tokens=1000,
-            top_k=[TopK(k=1, accuracy=0.25)],
-            targets_with_at_least=[
-                SolvedCount(n_valid=1, count=100),
-                # no n=5
-            ],
-        ),
-        EvalResult(
-            eval_name="test",
-            tokens=2000,
-            top_k=[TopK(k=1, accuracy=0.35)],
-            targets_with_at_least=[
-                SolvedCount(n_valid=1, count=120),
-                SolvedCount(n_valid=5, count=60),
-            ],
-        ),
-    ]
-
-    # 2. act
-    tokens, counts = extract_targets_with_n_routes(results, n_routes=5)
-
-    # 3. assert
-    # should only include the second result
-    assert len(tokens) == 1
-    assert tokens[0] == 2000
+    assert isinstance(result, TimeSeriesData)
+    assert isinstance(result.tokens, np.ndarray)
+    assert isinstance(result.values, np.ndarray)
+    assert isinstance(result.ci_lower, np.ndarray)
+    assert isinstance(result.ci_upper, np.ndarray)
