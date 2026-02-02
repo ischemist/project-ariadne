@@ -219,7 +219,7 @@ def train(
     if config.checkpoint.save_every_n_tokens:
         next_save_token = get_next_milestone(training_state.tokens_processed, config.checkpoint.save_every_n_tokens)
     else:
-        next_save_token = float("inf")  # type:ignore
+        next_save_token = float("inf")
 
     tokens_this_step = 0
     routes_this_step = 0

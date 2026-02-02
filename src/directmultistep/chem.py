@@ -34,7 +34,7 @@ def canonicalize_smiles(smiles: str, remove_mapping: bool = False) -> SmilesStr:
             logger.debug(f"RDKit failed to parse SMILES: '{smiles}'")
             raise InvalidSmilesError(f"Invalid SMILES string: {smiles}")
         if remove_mapping:
-            for atom in mol.GetAtoms():  # type: ignore
+            for atom in mol.GetAtoms():
                 atom.SetAtomMapNum(0)
 
         # we do a round trip to sanitize and be EXTRA sure.

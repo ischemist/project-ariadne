@@ -196,7 +196,7 @@ class SparseMoE(nn.Module):
 
         # 5. process tokens expert by expert on the smaller, active set
         tokens_per_expert = torch.bincount(active_sorted_expert_ids, minlength=E)
-        tokens_split_by_expert = active_permuted_tokens.split(tokens_per_expert.tolist())  # type:ignore
+        tokens_split_by_expert = active_permuted_tokens.split(tokens_per_expert.tolist())
 
         expert_outputs = []
         for i in range(E):

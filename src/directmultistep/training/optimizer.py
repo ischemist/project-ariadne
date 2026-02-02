@@ -82,9 +82,9 @@ class Muon(torch.optim.Optimizer):
         super().__init__(param_groups, {})
 
     @torch.no_grad()
-    def step(self, closure=None):  # type:ignore
+    def step(self, closure=None):
         if closure is not None:
-            with torch.enable_grad():  # type: ignore
+            with torch.enable_grad():
                 closure()
 
         for group in self.param_groups:

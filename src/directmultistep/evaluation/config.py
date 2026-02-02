@@ -173,7 +173,7 @@ class EvalConfig(BaseModel):
     eval_name_prefix: str  # e.g., "mkt-cnv-160"
 
     # configure which checkpoint(s) to run
-    checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)  # type: ignore
+    checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)
 
     prompt_mode: PromptMode = PromptMode.T
 

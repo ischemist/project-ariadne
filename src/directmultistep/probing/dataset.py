@@ -155,5 +155,9 @@ def load_dataset(
             f"mean {labels_array.mean():.2f} ± {labels_array.std():.2f}"
         )
 
-    info = DatasetInfo(**info_dict)
+    info = DatasetInfo(
+        n_molecules=len(smiles_list),
+        task_type=task_type,
+        **{k: v for k, v in info_dict.items() if k not in ("n_molecules", "task_type")},
+    )
     return smiles_list, labels_array, drug_ids, info

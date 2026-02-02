@@ -156,7 +156,7 @@ def toy_training_components(toy_config):
     model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
 
     # partition parameters and create the hybrid optimizer
-    param_groups = partition_parameters(model)  # type:ignore
+    param_groups = partition_parameters(model)
     opt_config = toy_config.optimizer
     for group in param_groups:
         if group["use_muon"]:
