@@ -53,7 +53,7 @@ data/analysis/plots/**/*.md
 data/processed/**/*.pt
 data/processed/**/*.sexpr.gz
 data/processed/**/*.sexpr.lengths
-
+data/logbooks/**/probing/**
 data/processed/enamine
 
 slurm-scripts/

@@ -18,6 +18,6 @@ repos:
 
       - id: ty
         name: ty (type checker)
-        entry: ty
+        entry: ty check
         language: python
         types: [python]
