@@ -124,10 +124,9 @@ def extract_features(config: ProbingConfig, *, smiles_list: list[str], labels: l
 
     # track skipped molecules (same across all layers)
     skipped_indices: set[int] = set()
-    n_batches = (len(smiles_list) + config.extraction.batch_size - 1) // config.extraction.batch_size
 
     # extract features for each layer with progress bar
-    for layer_progress, layer_idx in enumerate(
+    for _layer_progress, layer_idx in enumerate(
         tqdm(layers_to_extract, desc="Extracting features", unit="layer"), start=1
     ):
         layer_name = "final" if layer_idx == -1 else str(layer_idx)
@@ -167,7 +166,7 @@ def extract_features(config: ProbingConfig, *, smiles_list: list[str], labels: l
     if skipped_indices:
         logger.warning(f"Skipped {len(skipped_indices)} molecules due to errors")
         smiles_list = [s for i, s in enumerate(smiles_list) if i not in skipped_indices]
-        labels = [l for i, l in enumerate(labels) if i not in skipped_indices]
+        labels = [label for i, label in enumerate(labels) if i not in skipped_indices]
         drug_ids = [d for i, d in enumerate(drug_ids) if i not in skipped_indices]
 
     # save metadata
