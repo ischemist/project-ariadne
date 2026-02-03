@@ -113,12 +113,12 @@ def collect_rollouts(
     # simple implementation assumes N fits in vram. if not, loop chunks.
     with torch.no_grad():
         # Old Policy
-        old_logits_NLV, _, _ = policy_model(padded_trajectories_NL[:, :-1])
+        old_logits_NLV, _, _, _ = policy_model(padded_trajectories_NL[:, :-1])
         old_log_probs_NL = F.log_softmax(old_logits_NLV, dim=-1)
         old_log_probs_NL = torch.gather(old_log_probs_NL, 2, labels_NL.unsqueeze(-1)).squeeze(-1)
 
         # Reference Model
-        ref_logits_NLV, _, _ = reference_model(padded_trajectories_NL[:, :-1])
+        ref_logits_NLV, _, _, _ = reference_model(padded_trajectories_NL[:, :-1])
         ref_log_probs_NL = F.log_softmax(ref_logits_NLV, dim=-1)
         ref_log_probs_NL = torch.gather(ref_log_probs_NL, 2, labels_NL.unsqueeze(-1)).squeeze(-1)
 
@@ -228,7 +228,7 @@ def train_grpo(
                 ref_log_probs_NL = batch["ref_log_probs_NL"]
                 advantages_N = batch["advantages_N"]
 
-                logits_NLV, _, _ = policy_model(input_ids_NL[:, :-1])
+                logits_NLV, _, _, _ = policy_model(input_ids_NL[:, :-1])
                 new_log_probs_NL = F.log_softmax(logits_NLV, dim=-1)
 
                 # Gather log probs of the taken actions

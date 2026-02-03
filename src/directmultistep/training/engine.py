@@ -73,7 +73,7 @@ def _get_logits_and_labels(
     prompt_lengths_B = batch["prompt_lengths"]
 
     # forward pass
-    logits_BLV, _, aux_outputs = model(
+    logits_BLV, _, aux_outputs, _ = model(
         input_ids_BL=input_ids_BL[:, :-1],
         padding_mask_BL=attention_mask_BL[:, :-1],
         prompt_lengths_B=prompt_lengths_B,

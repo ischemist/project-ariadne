@@ -155,7 +155,7 @@ def generate_golden_decoder_tensors() -> None:
         vanilla_model = Decoder(**vanilla_config)  # type: ignore
         vanilla_model.eval()  # use eval mode for consistency
         with torch.no_grad():
-            logits_BLV, _, _ = vanilla_model(input_ids_BL, padding_mask_BL)
+            logits_BLV, _, _, _ = vanilla_model(input_ids_BL, padding_mask_BL)
 
         torch.save(logits_BLV, output_path / f"decoder_logits{suffix}.pt")
         print(f"  -> saved vanilla decoder logits to {output_path / f'decoder_logits{suffix}.pt'}")
@@ -167,7 +167,7 @@ def generate_golden_decoder_tensors() -> None:
         moe_model = Decoder(**moe_config)  # type: ignore
         moe_model.eval()
         with torch.no_grad():
-            moe_logits_BLV, _, _ = moe_model(input_ids_BL, padding_mask_BL)
+            moe_logits_BLV, _, _, _ = moe_model(input_ids_BL, padding_mask_BL)
 
         torch.save(moe_logits_BLV, output_path / f"moe_decoder_logits{suffix}.pt")
         print(f"  -> saved moe decoder logits to {output_path / 'moe_decoder_logits.pt'}")
@@ -187,7 +187,7 @@ def generate_golden_dms_tensors() -> None:
     input_tensor = torch.randint(0, config.vocab_dim, (batch_size, seq_len), dtype=torch.long)
 
     with torch.no_grad():
-        output_tensor, _, _ = model(input_tensor)
+        output_tensor, _, _, _ = model(input_tensor)
 
     state_dict = model.state_dict()
     prefix = "dms_v2"

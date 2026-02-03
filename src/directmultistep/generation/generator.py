@@ -86,7 +86,7 @@ class Generator:
                 prompt_lengths_B=prompt_lengths_for_model,
                 use_cache=True,
             )
-            next_logits_BLV, past_key_values, _ = outputs
+            next_logits_BLV, past_key_values, _, _ = outputs
 
             # 3. handle the first expansion step manually
             next_log_probs_BV = torch.log_softmax(next_logits_BLV[:, -1, :], dim=-1)
@@ -132,7 +132,7 @@ class Generator:
                     prompt_lengths_B=prompt_lengths_N,
                     use_cache=True,
                 )
-                next_logits_N1V, past_key_values, _ = outputs
+                next_logits_N1V, past_key_values, _, _ = outputs
 
                 # get results from scorer
                 process_outputs = scorer.process(

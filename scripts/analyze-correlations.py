@@ -2,8 +2,8 @@
 analyze correlation between model embeddings and molecular properties.
 
 usage:
-    uv run scripts/analyze-correlations.py --config data/analysis/probing/dili-probe.yaml
-    uv run scripts/analyze-correlations.py --config data/analysis/probing/dili-probe.yaml --model mlp
+    uv run --extra analysis scripts/analyze-correlations.py --config data/analysis/probing/dili-probe.yaml
+    uv run --extra analysis scripts/analyze-correlations.py --config data/analysis/probing/dili-probe.yaml --model mlp
 
 this script loads extracted features and fits classifiers/regressors to
 test if the model has emergent properties for predicting molecular properties.
