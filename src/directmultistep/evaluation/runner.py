@@ -17,7 +17,6 @@ from tqdm import tqdm
 
 from directmultistep.evaluation.config import EvalConfig
 from directmultistep.evaluation.spec_generator import generate_specs_from_benchmark
-from directmultistep.evaluation.utils import format_token_count
 from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
 
@@ -47,7 +46,7 @@ class Evaluator:
         self.checkpoint_path = checkpoint_path
         self.token_count = token_count
         self.device = device
-        self.retrocast_model_name = f"{config.model_name_prefix}-{format_token_count(token_count)}"
+        self.retrocast_model_name = config.model_name(token_count)
         self.force_recalculate = force_recalculate
 
         # retrocast directory layout setup
