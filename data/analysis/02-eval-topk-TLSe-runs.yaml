@@ -107,6 +107,14 @@ runs:
         "rc-mkt-cnv-160-prompt=TSd",
         "rc-mkt-cnv-160-prompt=TLSd",
       ]
+  - name: "r2-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=TLSd",
+      ]
 
 plots:
   - # first plot definition - top-1 accuracy across different eval sets
