@@ -184,8 +184,8 @@ class EvalConfig(BaseModel):
 
     @property
     def eval_name(self) -> str:
-        """generates a unique name for the run, e.g., 'mkt-cnv-160-prompt=TLSd'"""
-        return f"{self.eval_name_prefix}-prompt={self.prompt_mode.value}"
+        """generates a unique name for the run, e.g., 'mkt-cnv-160-prompt=TLSd-beam=50'"""
+        return f"{self.eval_name_prefix}-prompt={self.prompt_mode.value}-beam={self.beam_search.beam_size}"
 
     @property
     def retrocast_export_root(self) -> Path:
