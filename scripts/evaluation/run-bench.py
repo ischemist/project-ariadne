@@ -35,6 +35,7 @@ def main() -> None:
         choices=[m.value for m in PromptMode],
         help="override the prompt mode defined in the config file (e.g., 'T', 'TL', 'TLSd').",
     )
+    parser.add_argument("--beam", type=int, default=None, help="override beam_size in the config (e.g., --beam 10).")
     parser.add_argument(
         "--recalculate", action="store_true", help="force recalculation of metrics even if results exist."
     )
@@ -59,6 +60,10 @@ def main() -> None:
             # this ensures any computed fields in EvalConfig (like eval_name/output_dir)
             # are generated correctly using the new prompt mode.
             config_dict["prompt_mode"] = args.prompt
+
+        if args.beam is not None:
+            console.log(f"[yellow]overriding[/] beam_size to: [bold]{args.beam}[/bold]")
+            config_dict.setdefault("beam_search", {})["beam_size"] = args.beam
 
         config = EvalConfig.model_validate(config_dict)
 
