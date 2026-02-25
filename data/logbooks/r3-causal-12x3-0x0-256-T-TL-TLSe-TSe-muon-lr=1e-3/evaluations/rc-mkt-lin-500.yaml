@@ -4,7 +4,9 @@ eval_name_prefix: rc-mkt-lin-500
 benchmark_path: data/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz
 stock_path: data/retrocast/1-benchmarks/stocks/buyables-stock.csv.gz
 checkpoints:
-  mode: latest
+  mode: interval
+  token_interval: 0.300e9
+  reverse: true
 beam_search:
   beam_size: 50
   max_new_tokens: 1200
