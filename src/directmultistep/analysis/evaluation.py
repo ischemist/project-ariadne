@@ -46,15 +46,17 @@ def load_all_evaluation_data(runs: list[dict[str, Any]], logbook_dir: Path) -> l
     for run_config in runs:
         run_name = run_config["name"]
         display_name = run_config.get("display_name", run_name)
+        beam = run_config["beam"]
         run_dir = logbook_dir / run_name
 
         for eval_name in run_config.get("eval_names", []):
             try:
-                snapshots = load_evaluation_snapshots(run_dir, eval_name)
+                snapshots = load_evaluation_snapshots(run_dir, eval_name, beam)
                 all_runs_data.append(
                     {
                         "name": display_name,
                         "eval_name": eval_name,
+                        "beam_size": beam,
                         "snapshots": snapshots,
                     }
                 )
@@ -97,6 +99,7 @@ def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[st
     for run in runs_data:
         display_name = run["name"]
         eval_name = run["eval_name"]
+        beam_size = run["beam_size"]
         snapshots = run["snapshots"]
 
         # assign color based on display_name order
@@ -118,11 +121,11 @@ def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[st
             if len(ts.tokens) == 0:
                 continue
 
-            # trace name uses model_name_prefix
+            # trace name uses model_name_prefix and beam size
             if metric_type == "top_k":
-                trace_name = f"{model_prefix} Top-{param}"
+                trace_name = f"{model_prefix} Top-{param} beam={beam_size}"
             else:
-                trace_name = f"{model_prefix} Solved>={param}"
+                trace_name = f"{model_prefix} Solved>={param} beam={beam_size}"
 
             # 1. Plot the Confidence Interval Band (transparent, no legend)
             # we do this by plotting upper bound (invisible) then lower bound (filled to next)

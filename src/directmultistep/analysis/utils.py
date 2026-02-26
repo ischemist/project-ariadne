@@ -26,6 +26,7 @@ class EvalSnapshot(BaseModel):
     token_count: int
     checkpoint_path: str
     model_name_prefix: str
+    beam_size: int
 
     # from statistics.json.gz
     stats: ModelStatistics
@@ -249,13 +250,14 @@ def load_rl_metrics(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
     return data
 
 
-def load_evaluation_snapshots(run_dir: Path, eval_name: str) -> list[EvalSnapshot]:
+def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[EvalSnapshot]:
     """
-    traverses the retrocast export directory to find all evaluated checkpoints.
+    traverses the retrocast export directory to find all evaluated checkpoints
+    for a specific beam size.
     uses ariadne_metadata.json to correctly identify token counts.
 
     path strategy:
-    run_dir / evaluations / retrocast_export / 5-results / {eval_name} / ** / ariadne_metadata.json
+    run_dir / evaluations / retrocast_export / 5-results / {eval_name} / *-beam={beam} / * / ariadne_metadata.json
     """
     # construct the search root
     results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / eval_name
@@ -265,8 +267,8 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str) -> list[EvalSnapsho
 
     snapshots: list[EvalSnapshot] = []
 
-    # recursive glob to find all metadata files (handles the nested model/stock folders)
-    for meta_path in results_root.glob("**/ariadne_metadata.json"):
+    # two-level glob: {model_name}-beam={beam}/{stock_name}/ariadne_metadata.json
+    for meta_path in results_root.glob(f"*-beam={beam}/*/ariadne_metadata.json"):
         stats_path = meta_path.parent / "statistics.json.gz"
 
         if not stats_path.exists():
@@ -286,6 +288,7 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str) -> list[EvalSnapsho
                     token_count=meta["token_count"],
                     checkpoint_path=meta["checkpoint_path"],
                     model_name_prefix=meta["model_name_prefix"],
+                    beam_size=beam,
                     stats=model_stats,
                 )
             )

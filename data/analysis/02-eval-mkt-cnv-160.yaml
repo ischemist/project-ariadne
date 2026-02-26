@@ -1,0 +1,68 @@
+runs:
+  - name: "r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=TLSd",
+      ]
+  - name: "r3-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=TLSd",
+      ]
+  - name: "r3-causal-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=TLSd",
+      ]
+  - name: "r3-causal-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=TLSd",
+      ]
+  - name: "r3-causal-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=TLSd",
+      ]
+  - name: "r2-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=TLSd",
+      ]
+
+plots:
+  - # first plot definition - top-1 accuracy across different eval sets
+    output_filename: "mkt-cnv-160-top-1"
+    title: "Model Performance (Top-1)"
+    x_axis_scale: "linear" # "log" or "linear"
+    metric_type: "top_k"
+    top_k_metrics: [1]
+
+  - # second plot definition - top-50 accuracy across different eval sets
+    output_filename: "mkt-cnv-160-top-10"
+    title: "Model Performance (Top-10)"
+    x_axis_scale: "linear"
+    metric_type: "top_k"
+    top_k_metrics: [10]
+
+summary:
+  milestones_b: [0.5, 1, 2, 4, 6, "best"] # token counts in billions, plus "best"
+  top_k_to_report: [1, 10] # which k to include in the summary tables
