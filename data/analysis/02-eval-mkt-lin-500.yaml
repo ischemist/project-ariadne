@@ -17,6 +17,15 @@ runs:
         "rc-mkt-lin-500-prompt=TSd",
         "rc-mkt-lin-500-prompt=TLSd",
       ]
+  - name: "r3-causal-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
+    eval_names:
+      [
+        "rc-mkt-lin-500-prompt=T",
+        "rc-mkt-lin-500-prompt=TL",
+        "rc-mkt-lin-500-prompt=TSd",
+        "rc-mkt-lin-500-prompt=TLSd",
+      ]
 
 plots:
   - # first plot definition - top-1 accuracy across different eval sets

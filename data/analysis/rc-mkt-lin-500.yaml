@@ -1,0 +1,129 @@
+benchmark: mkt-lin-500
+stock: buyables-stock
+top_k: 10
+x_axis: cost
+output_dir: /Users/morgunov/Developer/ischemist/project-ariadne/data/analysis/plots
+output_file: mkt-lin-500-pareto
+
+groups:
+  - id: ariadne-1-preview
+    color: "#7c3aed"
+
+sources:
+  - root: /Users/morgunov/Developer/ischemist/project-procrustes/data/retrocast
+    models:
+      - name: aizynthfinder-retro-star
+        hourly_cost: 0.1785
+        legend: AiZynthFinder RetroStar
+        short: AZF RS
+        color: "#f4845f"
+
+      - name: aizynthfinder-mcts
+        hourly_cost: 0.1785
+        legend: AiZynthFinder MCTS
+        short: AZF MCTS
+        color: "#f7b267"
+
+      - name: aizynthfinder-retro-star-high
+        hourly_cost: 0.1785
+        legend: AiZynthFinder RetroStar (High)
+        short: AZF RS H
+        color: "#f27059"
+
+      - name: aizynthfinder-mcts-high
+        hourly_cost: 0.1785
+        legend: AiZynthFinder MCTS (High)
+        short: AZF MCTS H
+        color: "#f79d65"
+
+      - name: retro-star-high
+        hourly_cost: 0.1785
+        legend: RetroStar (High)
+        short: RS H
+        color: "#9f85ff"
+
+      - name: syntheseus-retro0-local-retro
+        hourly_cost: 0.1785
+        legend: Syntheseus Retro0
+        short: Synth R0
+        color: "#d6d2d2"
+
+      - name: dms-explorer-xl
+        hourly_cost: 1.29
+        legend: DMS Explorer XL
+        short: DMS XL
+        color: "#5eaff2"
+
+      - name: askcos
+        hourly_cost: 0.714
+        legend: ASKCOS
+        short: ASKCOS
+        color: "#fe7295"
+
+      - name: synplanner-1.3.2-mcts-val
+        hourly_cost: 0.1785
+        legend: SynPlanner MCTS Val
+        short: SP Val
+        color: "#e377c2"
+
+      - name: synplanner-1.3.2-mcts-rollout
+        hourly_cost: 0.1785
+        legend: SynPlanner MCTS Rollout
+        short: SP Rollout
+        color: "#f06292"
+
+      - name: synplanner-1.3.2-nmcs
+        hourly_cost: 0.1785
+        legend: SynPlanner NMCS
+        short: SP NMCS
+        color: "#f48fb1"
+
+  - root: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export
+    models:
+      - name: r3-causal-12x3-19.9B-beam=50
+        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-lin-500-prompt=T/r3-causal-12x3-19.9B-beam=50/buyables-stock/statistics.json.gz
+        hourly_cost: 1.29
+        group: ariadne-1-preview
+        legend: "Ariadne-1-Preview (beam 50)"
+        short: "Ari-1-Pre<br>beam 50"
+        color: "#7c3aed"
+
+      - name: r3-causal-24x3-19.0B-beam=50
+        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-lin-500-prompt=T/r3-causal-24x3-19.0B-beam=50/buyables-stock/statistics.json.gz
+        hourly_cost: 1.29
+        group: ariadne-2-preview
+        legend: "Ariadne-2-Preview (beam 50)"
+        short: "Ari-2-Pre<br>beam 50"
+        color: "#7c3aed"
+
+      - name: r3-causal-12x3-19.9B-beam=1
+        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-lin-500-prompt=T/r3-causal-12x3-19.9B-beam=1/buyables-stock/statistics.json.gz
+        hourly_cost: 1.29
+        group: ariadne-1-preview
+        legend: "Ariadne-1-Preview (beam 1)"
+        short: "Ari-1-Pre<br>beam 1"
+        color: "#7c3aed"
+
+      - name: r3-causal-12x3-19.9B-beam=5
+        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-lin-500-prompt=T/r3-causal-12x3-19.9B-beam=5/buyables-stock/statistics.json.gz
+        hourly_cost: 1.29
+        group: ariadne-1-preview
+        legend: "Ariadne-1-Preview (beam 5)"
+        short: "Ari-1-Pre<br>beam 5"
+        color: "#7c3aed"
+
+      - name: r3-causal-12x3-19.9B-beam=10
+        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-lin-500-prompt=T/r3-causal-12x3-19.9B-beam=10/buyables-stock/statistics.json.gz
+        hourly_cost: 1.29
+        group: ariadne-1-preview
+        legend: "Ariadne-1-Preview (beam 10)"
+        short: "Ari-1-Pre<br>beam 10"
+        color: "#7c3aed"
+
+      - name: r3-causal-12x3-19.9B-beam=25
+        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-lin-500-prompt=T/r3-causal-12x3-19.9B-beam=25/buyables-stock/statistics.json.gz
+        hourly_cost: 1.29
+        group: ariadne-1-preview
+        legend: "Ariadne-1-Preview (beam 25)"
+        short: "Ari-1-Pre<br>beam 25"
+        color: "#7c3aed"

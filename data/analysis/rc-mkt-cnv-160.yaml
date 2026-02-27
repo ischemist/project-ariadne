@@ -1,8 +1,9 @@
 benchmark: mkt-cnv-160
 stock: buyables-stock
 top_k: 10
-x_axis: cost
-output_dir: ../data/retrocast/6-comparisons/mkt-cnv-160
+x_axis: time
+output_dir: /Users/morgunov/Developer/ischemist/project-ariadne/data/analysis/plots
+output_file: mkt-cnv-160-pareto
 
 groups:
   - id: ariadne-1-preview
@@ -85,6 +86,14 @@ sources:
         group: ariadne-1-preview
         legend: "Ariadne-1-Preview (beam 50)"
         short: "Ari-1-Pre<br>beam 50"
+        color: "#7c3aed"
+
+      - name: r3-causal-24x3-17.4B
+        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-cnv-160-prompt=T/r3-causal-24x3-17.4B/buyables-stock/statistics.json.gz
+        hourly_cost: 1.29
+        group: ariadne-2-preview
+        legend: "Ariadne-2-Preview (beam 50)"
+        short: "Ari-2-Pre<br>beam 50"
         color: "#7c3aed"
 
       - name: r3-causal-12x3-19.9B-beam=1

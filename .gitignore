@@ -49,6 +49,7 @@ data/logbooks/g1-runs/
 data/analysis/plots/**/*.html
 data/analysis/plots/**/*.csv
 data/analysis/plots/**/*.md
+data/analysis/plots/**/*.pdf
 
 data/processed/**/*.pt
 data/processed/**/*.sexpr.gz
