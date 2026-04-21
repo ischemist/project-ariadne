@@ -1,7 +1,7 @@
 benchmark: mkt-cnv-160
 stock: buyables-stock
 top_k: 10
-x_axis: time
+x_axis: cost
 output_dir: /Users/morgunov/Developer/ischemist/project-ariadne/data/analysis/plots
 output_file: mkt-cnv-160-pareto
 
@@ -85,39 +85,39 @@ sources:
         hourly_cost: 1.29
         group: ariadne-1-preview
         legend: "Ariadne-1-Preview (beam 50)"
-        short: "Ari-1-Pre<br>beam 50"
+        short: "Ari-1<br>B50"
         color: "#7c3aed"
 
-      - name: r3-causal-24x3-17.4B
-        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-cnv-160-prompt=T/r3-causal-24x3-17.4B/buyables-stock/statistics.json.gz
-        hourly_cost: 1.29
-        group: ariadne-2-preview
-        legend: "Ariadne-2-Preview (beam 50)"
-        short: "Ari-2-Pre<br>beam 50"
-        color: "#7c3aed"
+      # - name: r3-causal-24x3-17.4B
+      #   statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-cnv-160-prompt=T/r3-causal-24x3-17.4B/buyables-stock/statistics.json.gz
+      #   hourly_cost: 1.29
+      #   group: ariadne-2-preview
+      #   legend: "Ariadne-2-Preview (beam 50)"
+      #   short: "Ari-2-Pre<br>beam 50"
+      #   color: "#7c3aed"
 
-      - name: r3-causal-12x3-19.9B-beam=1
-        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-cnv-160-prompt=T/r3-causal-12x3-19.9B-beam=1/buyables-stock/statistics.json.gz
-        hourly_cost: 1.29
-        group: ariadne-1-preview
-        legend: "Ariadne-1-Preview (beam 1)"
-        short: "Ari-1-Pre<br>beam 1"
-        color: "#7c3aed"
+      # - name: r3-causal-12x3-19.9B-beam=1
+      #   statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-cnv-160-prompt=T/r3-causal-12x3-19.9B-beam=1/buyables-stock/statistics.json.gz
+      #   hourly_cost: 1.29
+      #   group: ariadne-1-preview
+      #   legend: "Ariadne-1-Preview (beam 1)"
+      #   short: "Ari-1-Pre<br>beam 1"
+      #   color: "#7c3aed"
 
-      - name: r3-causal-12x3-19.9B-beam=5
-        statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-cnv-160-prompt=T/r3-causal-12x3-19.9B-beam=5/buyables-stock/statistics.json.gz
-        hourly_cost: 1.29
-        group: ariadne-1-preview
-        legend: "Ariadne-1-Preview (beam 5)"
-        short: "Ari-1-Pre<br>beam 5"
-        color: "#7c3aed"
+      # - name: r3-causal-12x3-19.9B-beam=5
+      #   statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-cnv-160-prompt=T/r3-causal-12x3-19.9B-beam=5/buyables-stock/statistics.json.gz
+      #   hourly_cost: 1.29
+      #   group: ariadne-1-preview
+      #   legend: "Ariadne-1-Preview (beam 5)"
+      #   short: "Ari-1-Pre<br>beam 5"
+      #   color: "#7c3aed"
 
       - name: r3-causal-12x3-19.9B-beam=10
         statistics: /Users/morgunov/Developer/ischemist/project-ariadne/data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/retrocast_export/5-results/rc-mkt-cnv-160-prompt=T/r3-causal-12x3-19.9B-beam=10/buyables-stock/statistics.json.gz
         hourly_cost: 1.29
         group: ariadne-1-preview
         legend: "Ariadne-1-Preview (beam 10)"
-        short: "Ari-1-Pre<br>beam 10"
+        short: "Ari-1<br>B10"
         color: "#7c3aed"
 
       - name: r3-causal-12x3-19.9B-beam=25
@@ -125,5 +125,5 @@ sources:
         hourly_cost: 1.29
         group: ariadne-1-preview
         legend: "Ariadne-1-Preview (beam 25)"
-        short: "Ari-1-Pre<br>beam 25"
+        short: "Ari-1<br>B25"
         color: "#7c3aed"

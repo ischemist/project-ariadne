@@ -2,7 +2,7 @@ from collections import defaultdict
 
 import torch
 
-from directmultistep.data.prompt import SynthesisSpec
+from directmultistep.evaluation.spec_generator import SpecWithMeta
 
 torch._dynamo.config.cache_size_limit = 1024
 
@@ -22,26 +22,28 @@ def format_token_count(n: int) -> str:
 
 
 def create_balanced_batches(
-    specs: list[SynthesisSpec],
+    specs: list[SpecWithMeta],
     batch_size: int,
-) -> list[list[SynthesisSpec]]:
+) -> list[list[SpecWithMeta]]:
     """
-    creates balanced batches of synthesis specifications for fair benchmarking.
+    creates balanced batches of synthesis specifications for efficient inference.
 
-    specs are grouped by their expected generation complexity to minimize variance
-    within batches. this ensures fair comparison when benchmarking batch vs sequential inference.
+    specs are grouped by the route_length hint (index 2 of SpecWithMeta) to minimize
+    padding waste within batches. the hint reflects the depth of the primary reference
+    route and is a better complexity proxy than SMILES length, even in prompt modes
+    that do not condition on route length (e.g. T mode).
 
     grouping strategy:
-    1. specs WITH route_length specified: grouped by exact route_length value
-    2. specs WITHOUT route_length: grouped by SMILES length (proxy for complexity)
-    3. specs with/without route_length are never mixed in the same batch
+    1. specs WITH a route_length hint: grouped by exact hint value
+    2. specs WITHOUT a hint (None): grouped by SMILES length as fallback proxy
+    3. the two groups are never mixed in the same batch
 
     args:
-        specs: list of synthesis specifications to batch
+        specs: list of SpecWithMeta tuples (spec, target_id, route_length_hint)
         batch_size: maximum number of specs per batch
 
     returns:
-        list of batches, where each batch is a list of specs with similar complexity
+        list of batches, where each batch is a list of SpecWithMeta with similar complexity
 
     raises:
         ValueError: if batch_size <= 0
@@ -52,28 +54,24 @@ def create_balanced_batches(
     if not specs:
         return []
 
-    # separate specs by whether they have route_length specified
-    specs_with_length: dict[int, list[SynthesisSpec]] = defaultdict(list)
-    specs_without_length: dict[int, list[SynthesisSpec]] = defaultdict(list)
+    # separate specs by whether they have a route_length hint
+    specs_with_hint: dict[int, list[SpecWithMeta]] = defaultdict(list)
+    specs_without_hint: dict[int, list[SpecWithMeta]] = defaultdict(list)
 
-    for spec in specs:
-        if spec.route_length is not None:
-            # group by exact route_length
-            specs_with_length[spec.route_length].append(spec)
+    for item in specs:
+        spec, _, hint = item
+        if hint is not None:
+            specs_with_hint[hint].append(item)
         else:
-            # group by SMILES length as complexity proxy
-            smiles_length = len(spec.target)
-            specs_without_length[smiles_length].append(spec)
+            specs_without_hint[len(spec.target)].append(item)
 
-    # create batches from each group
-    batches: list[list[SynthesisSpec]] = []
+    batches: list[list[SpecWithMeta]] = []
 
-    # process specs with route_length first, then those without
-    for group_dict in [specs_with_length, specs_without_length]:
+    # process specs with hint first (better complexity signal), then fallback group
+    for group_dict in [specs_with_hint, specs_without_hint]:
         for key in sorted(group_dict.keys()):
-            group_specs = group_dict[key]
-            # split group into batches of size batch_size
-            for i in range(0, len(group_specs), batch_size):
-                batches.append(group_specs[i : i + batch_size])
+            group = group_dict[key]
+            for i in range(0, len(group), batch_size):
+                batches.append(group[i : i + batch_size])
 
     return batches

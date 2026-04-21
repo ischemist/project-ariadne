@@ -114,8 +114,8 @@ def test_evaluator_init_sets_retrocast_model_name(mock_eval_setup: tuple[EvalCon
     )
 
     # 3. assert - model name formatted correctly
-    # token_count=1000 should format to "1K"
-    assert evaluator.retrocast_model_name == "dms-test-1K"
+    # token_count=1000 should format to "1K" and include beam size in the export name
+    assert evaluator.retrocast_model_name == config.model_name(token_count)
 
 
 @pytest.mark.contract

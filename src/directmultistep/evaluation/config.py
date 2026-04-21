@@ -60,6 +60,7 @@ class BeamSearchConfig(BaseModel):
     beam_size: int = Field(..., gt=0)
     max_new_tokens: int = Field(..., gt=0)
     length_penalty: float = 0.5
+    batch_size: int = Field(1, gt=0)
 
 
 # --- selection logic ---
