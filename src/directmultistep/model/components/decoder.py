@@ -181,7 +181,8 @@ class Decoder(nn.Module):
         past_key_values: list[tuple[Tensor, Tensor]] | None = None,
         use_cache: bool = False,
         prompt_lengths_B: Tensor | None = None,
-    ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None, list[Tensor]]:
+        return_layer_states: int | None = None,
+    ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None, list[Tensor], Tensor | None]:
         B, L = input_ids_BL.shape
         device = input_ids_BL.device
 
@@ -227,6 +228,8 @@ class Decoder(nn.Module):
 
         present_key_values: list[tuple[Tensor, Tensor]] = []
         aux_outputs: list[Tensor] = []
+        hidden_states_to_return: Tensor | None = None
+
         for i, layer in enumerate(self.layers):
             past_kv_for_layer = past_key_values[i] if past_key_values is not None else None
             # layer returns x, kv_cache, and optional aux_data
@@ -240,8 +243,17 @@ class Decoder(nn.Module):
             if aux_data is not None:
                 aux_outputs.append(aux_data)
 
+            # check if we should return hidden states from this layer
+            if return_layer_states is not None and return_layer_states == i:
+                hidden_states_to_return = x_BLD.clone()
+
         x_BLD = self.final_ln(x_BLD)
+
+        # check if we should return final hidden states (after final_ln, before lm_head)
+        if return_layer_states == -1:
+            hidden_states_to_return = x_BLD.clone()
+
         logits_BLV = self.lm_head(x_BLD)
 
         output_cache = present_key_values if use_cache else None
-        return cast(Tensor, logits_BLV), output_cache, aux_outputs
+        return cast(Tensor, logits_BLV), output_cache, aux_outputs, hidden_states_to_return

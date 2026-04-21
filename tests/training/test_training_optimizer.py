@@ -35,7 +35,7 @@ def test_partition_parameters():
     model = SimpleModel()
 
     # 2. act
-    param_groups = partition_parameters(model)  # type:ignore
+    param_groups = partition_parameters(model)
 
     # 3. assert
     muon_group = next(g for g in param_groups if g["use_muon"])

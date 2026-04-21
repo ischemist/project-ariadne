@@ -105,7 +105,7 @@ def test_decoder_forward_contract_no_padding(decoder_config: dict, dummy_input: 
     V = decoder_config["vocab_dim"]
 
     # 2. act
-    logits_BLV, cache, aux = model(input_ids_BL, padding_mask_BL=None, use_cache=False)
+    logits_BLV, cache, aux, _ = model(input_ids_BL, padding_mask_BL=None, use_cache=False)
 
     # 3. assert
     assert logits_BLV.shape == (B, L, V)
@@ -123,7 +123,7 @@ def test_decoder_forward_contract_with_padding(decoder_config: dict, dummy_input
     V = decoder_config["vocab_dim"]
 
     # 2. act
-    logits_BLV, cache, aux = model(input_ids_BL, padding_mask_BL=padding_mask_BL, use_cache=False)
+    logits_BLV, cache, aux, _ = model(input_ids_BL, padding_mask_BL=padding_mask_BL, use_cache=False)
 
     # 3. assert
     assert logits_BLV.shape == (B, L, V)
@@ -149,7 +149,7 @@ def test_decoder_forward_with_kv_cache_contract(decoder_config: dict):
     ]
 
     # 2. act
-    logits_BLV, present_cache, aux = model(input_ids_BL, past_key_values=past_key_values, use_cache=True)
+    logits_BLV, present_cache, aux, _ = model(input_ids_BL, past_key_values=past_key_values, use_cache=True)
 
     # 3. assert
     assert logits_BLV.shape == (B, L_new, V)
@@ -253,7 +253,7 @@ def test_decoder_forward_with_prefix_lm_contract(decoder_config: dict, dummy_inp
     prompt_lengths_B = torch.tensor([3, 5], dtype=torch.long)
 
     # 2. act
-    logits_BLV, cache, aux = model(
+    logits_BLV, cache, aux, _ = model(
         input_ids_BL, padding_mask_BL=padding_mask_BL, use_cache=False, prompt_lengths_B=prompt_lengths_B
     )
 
@@ -280,7 +280,7 @@ def test_decoder_forward_without_prefix_lm_ignores_prompt_lengths(
     prompt_lengths_B = torch.tensor([3, 5], dtype=torch.long)
 
     # 2. act
-    logits_BLV, cache, aux = model(
+    logits_BLV, cache, aux, _ = model(
         input_ids_BL, padding_mask_BL=padding_mask_BL, use_cache=False, prompt_lengths_B=prompt_lengths_B
     )
 
@@ -307,7 +307,7 @@ def test_decoder_prefix_lm_mask_shape_with_batch(decoder_config: dict):
     prompt_lengths_B = torch.tensor([2, 5, 8], dtype=torch.long)
 
     # 2. act
-    logits_BLV, _, _ = model(input_ids_BL, prompt_lengths_B=prompt_lengths_B, use_cache=False)
+    logits_BLV, _, _, _ = model(input_ids_BL, prompt_lengths_B=prompt_lengths_B, use_cache=False)
 
     # 3. assert
     # verify output shapes are correct with varying prompt lengths
@@ -363,8 +363,8 @@ def test_decoder_prefix_lm_without_prompt_lengths_matches_causal():
 
     # 2. act
     with torch.no_grad():
-        logits_with_prefix_BLV, _, _ = model_with_prefix_lm(input_ids_BL, prompt_lengths_B=None)
-        logits_without_prefix_BLV, _, _ = model_without_prefix_lm(input_ids_BL, prompt_lengths_B=None)
+        logits_with_prefix_BLV, _, _, _ = model_with_prefix_lm(input_ids_BL, prompt_lengths_B=None)
+        logits_without_prefix_BLV, _, _, _ = model_without_prefix_lm(input_ids_BL, prompt_lengths_B=None)
 
     # 3. assert
     assert torch.allclose(logits_with_prefix_BLV, logits_without_prefix_BLV, atol=1e-6), (
@@ -393,7 +393,7 @@ def test_decoder_numerical_regression(
     expected_logits_BLV = torch.load(golden_path)
 
     # 2. act
-    actual_logits_BLV, _, _ = model(input_ids_BL, padding_mask_BL)
+    actual_logits_BLV, _, _, _ = model(input_ids_BL, padding_mask_BL)
 
     # 3. assert
     assert torch.allclose(actual_logits_BLV, expected_logits_BLV, atol=1e-6), (
@@ -423,7 +423,7 @@ def test_moe_decoder_numerical_regression(
     expected_logits_BLV = torch.load(golden_path)
 
     # 2. act
-    actual_logits_BLV, _, _ = model(input_ids_BL, padding_mask_BL)
+    actual_logits_BLV, _, _, _ = model(input_ids_BL, padding_mask_BL)
 
     # 3. assert
     assert torch.allclose(actual_logits_BLV, expected_logits_BLV, atol=1e-6), (
@@ -449,7 +449,7 @@ def test_decoder_kv_cache_numerical_equivalence(model_config_fixture: str, reque
 
     # 2. act (no cache)
     with torch.no_grad():
-        logits_no_cache_BLV, _, _ = model(input_ids_BL)
+        logits_no_cache_BLV, _, _, _ = model(input_ids_BL)
 
     # 2. act (with cache, token by token)
     logits_with_cache_list = []
@@ -457,7 +457,7 @@ def test_decoder_kv_cache_numerical_equivalence(model_config_fixture: str, reque
     with torch.no_grad():
         for i in range(input_ids_BL.shape[1]):
             token_t = input_ids_BL[:, i : i + 1]
-            logits_t, past_kv, _ = model(token_t, past_key_values=past_kv, use_cache=True)
+            logits_t, past_kv, _, _ = model(token_t, past_key_values=past_kv, use_cache=True)
             logits_with_cache_list.append(logits_t)
 
     logits_with_cache_BLV = torch.cat(logits_with_cache_list, dim=1)

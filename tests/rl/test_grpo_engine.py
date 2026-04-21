@@ -136,10 +136,10 @@ def mock_tiny_model():
             self.proj = nn.Linear(d_model, vocab_size)
 
         def forward(self, input_ids):
-            # Return logits, hidden_states, aux_loss (matching expected signature)
+            # Return logits, cache, aux_outputs, hidden_states (matching Decoder.forward)
             x = self.embed(input_ids)
             logits = self.proj(x)
-            return logits, x, torch.tensor(0.0)
+            return logits, None, [], x
 
     model = TinyModel()
     model.train()
@@ -280,10 +280,10 @@ def test_train_grpo_executes_without_crashing(
             self.proj = nn.Linear(d_model, vocab_size)
 
         def forward(self, input_ids):
-            # Return logits, hidden_states, aux_loss (matching expected signature)
+            # Return logits, cache, aux_outputs, hidden_states (matching Decoder.forward)
             x = self.embed(input_ids)
             logits = self.proj(x)
-            return logits, x, torch.tensor(0.0)
+            return logits, None, [], x
 
     policy_model = TinyModel()
     policy_model.train()
@@ -405,7 +405,7 @@ def test_collect_rollouts_populates_buffer(
         def forward(self, input_ids):
             x = self.embed(input_ids)
             logits = self.proj(x)
-            return logits, x, torch.tensor(0.0)
+            return logits, None, [], x
 
     policy_model = TinyModel()
     reference_model = TinyModel()

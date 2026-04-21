@@ -7,11 +7,17 @@ from directmultistep.logging import logger
 
 console = Console()
 
+# (spec, target_id, route_length_hint)
+# route_length_hint is always the primary-route depth when available, regardless of
+# prompt mode. it is used purely for batching complexity grouping and never written
+# into the prompt (spec.route_length controls that separately).
+type SpecWithMeta = tuple[SynthesisSpec, str, int | None]
+
 
 def generate_specs_from_benchmark(
     benchmark: BenchmarkSet,
     prompt_mode: PromptMode,
-) -> list[tuple[SynthesisSpec, str]]:
+) -> list[SpecWithMeta]:
     """
     generates a list of synthesis specifications from a retrocast benchmark.
 
@@ -23,27 +29,32 @@ def generate_specs_from_benchmark(
         prompt_mode: the type of prompt to generate ('t', 'tl', 'ts', 'tls').
 
     returns:
-        a list of tuples, where each tuple contains:
+        a list of SpecWithMeta tuples, where each tuple contains:
         - a `SynthesisSpec` object for the model.
         - the original `target_id` from the benchmark for result tracking.
+        - the route length hint from the primary route (for batching complexity
+          grouping), or None if no primary route exists. this value is never
+          written into the prompt; spec.route_length controls that separately.
     """
-    specs_with_ids: list[tuple[SynthesisSpec, str]] = []
+    specs_with_ids: list[SpecWithMeta] = []
     skipped_count = 0
 
     for target_bm in benchmark.targets.values():
         target_id = target_bm.id
 
-        if prompt_mode.requires_length or prompt_mode.sm_strategy != SmStrategy.NONE:
-            if not target_bm.primary_route:
-                skipped_count += 1
-                continue
-
-            # convert to dms representation once if needed for route info
+        # always build dms_route when a primary route is available so we can
+        # extract route_length as a batching hint even in T/TS modes.
+        if target_bm.primary_route:
             dms_route = RouteNode.from_retrocast_route(target_bm.primary_route)
             route_len = dms_route.route_length
         else:
             dms_route = None
             route_len = None
+
+        # modes that condition on route info require a primary route to exist.
+        if (prompt_mode.requires_length or prompt_mode.sm_strategy != SmStrategy.NONE) and dms_route is None:
+            skipped_count += 1
+            continue
 
         # determine the list of sm lists to iterate over.
         # for most modes, this is just a list with one element.
@@ -66,7 +77,7 @@ def generate_specs_from_benchmark(
                 route_length=route_len if prompt_mode.requires_length else None,
                 required_sms=sms_to_require,
             )
-            specs_with_ids.append((spec, target_id))
+            specs_with_ids.append((spec, target_id, route_len))
 
     if skipped_count > 0:
         logger.warning(

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.representation import RouteNode
@@ -21,7 +21,7 @@ from directmultistep.exceptions import RouteParsingError
 from directmultistep.types import SmilesStr
 
 
-class SmStrategy(str, Enum):
+class SmStrategy(StrEnum):
     """defines how starting materials are used in a prompt."""
 
     NONE = "none"  # no starting materials
@@ -48,7 +48,7 @@ class PromptVariation:
         return "-".join(parts)
 
 
-class PromptMode(str, Enum):
+class PromptMode(StrEnum):
     """defines the different prompt conditioning modes for evaluation."""
 
     T = "T"

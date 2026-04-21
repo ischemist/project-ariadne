@@ -73,7 +73,7 @@ def _get_logits_and_labels(
     prompt_lengths_B = batch["prompt_lengths"]
 
     # forward pass
-    logits_BLV, _, aux_outputs = model(
+    logits_BLV, _, aux_outputs, _ = model(
         input_ids_BL=input_ids_BL[:, :-1],
         padding_mask_BL=attention_mask_BL[:, :-1],
         prompt_lengths_B=prompt_lengths_B,
@@ -117,7 +117,7 @@ def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) ->
     prompt_lengths_B = batch["prompt_lengths"]
 
     # forward pass using the attention mask
-    logits_BLV, _, aux_outputs = model(
+    logits_BLV, _, aux_outputs, _ = model(
         input_ids_BL=input_ids_BL[:, :-1],
         padding_mask_BL=attention_mask_BL[:, :-1],
         prompt_lengths_B=prompt_lengths_B,
@@ -219,7 +219,7 @@ def train(
     if config.checkpoint.save_every_n_tokens:
         next_save_token = get_next_milestone(training_state.tokens_processed, config.checkpoint.save_every_n_tokens)
     else:
-        next_save_token = float("inf")  # type:ignore
+        next_save_token = float("inf")
 
     tokens_this_step = 0
     routes_this_step = 0

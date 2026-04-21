@@ -165,11 +165,13 @@ def main() -> None:
         print("-" * 40)
 
         # create balanced batches
-        batches = create_balanced_batches(all_specs, batch_size)
-        print(f"  created {len(batches)} balanced batches")
+        specs_with_meta = [(spec, f"spec-{i}", spec.route_length) for i, spec in enumerate(all_specs)]
+        batches = create_balanced_batches(specs_with_meta, batch_size)
+        batch_specs = [[spec for spec, _, _ in batch] for batch in batches]
+        print(f"  created {len(batch_specs)} balanced batches")
 
         # benchmark batched
-        batch_time = benchmark_batched(planner=planner, batches=batches)
+        batch_time = benchmark_batched(planner=planner, batches=batch_specs)
         speedup = seq_time / batch_time if batch_time > 0 else 0
         throughput_batch = len(all_specs) / batch_time if batch_time > 0 else 0
 
@@ -181,7 +183,7 @@ def main() -> None:
         results.append(
             {
                 "batch_size": batch_size,
-                "n_batches": len(batches),
+                "n_batches": len(batch_specs),
                 "batched_time": batch_time,
                 "speedup": speedup,
                 "throughput_batched": throughput_batch,

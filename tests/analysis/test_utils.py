@@ -665,6 +665,8 @@ def _create_eval_dir(
     tmp_path: Path,
     eval_name: str,
     checkpoints: list[dict],
+    beam: int = 50,
+    stock_name: str = "test-stock",
 ) -> Path:
     """create the evaluation directory structure for testing.
 
@@ -688,8 +690,8 @@ def _create_eval_dir(
     results_root.mkdir(parents=True)
 
     for cp in checkpoints:
-        cp_dir = results_root / cp["name"]
-        cp_dir.mkdir()
+        cp_dir = results_root / f"{cp['name']}-beam={beam}" / stock_name
+        cp_dir.mkdir(parents=True)
 
         # write ariadne_metadata.json
         if cp.get("metadata_valid", True):
@@ -745,7 +747,7 @@ def test_load_evaluation_snapshots_success(tmp_path: Path):
     )
 
     # 2. act
-    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval", beam=50)
 
     # 3. assert
     assert len(snapshots) == 2
@@ -767,7 +769,7 @@ def test_load_evaluation_snapshots_missing_results_dir(tmp_path: Path):
 
     # 2 & 3. act & assert
     with pytest.raises(FileNotFoundError, match="evaluation results not found"):
-        load_evaluation_snapshots(run_dir, "nonexistent_eval")
+        load_evaluation_snapshots(run_dir, "nonexistent_eval", beam=50)
 
 
 @pytest.mark.unit
@@ -782,7 +784,7 @@ def test_load_evaluation_snapshots_no_valid_snapshots(tmp_path: Path):
 
     # 2 & 3. act & assert
     with pytest.raises(ValueError, match="no valid snapshots found"):
-        load_evaluation_snapshots(run_dir, "test_eval")
+        load_evaluation_snapshots(run_dir, "test_eval", beam=50)
 
 
 @pytest.mark.unit
@@ -812,7 +814,7 @@ def test_load_evaluation_snapshots_skips_missing_stats(tmp_path: Path):
     )
 
     # 2. act
-    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval", beam=50)
 
     # 3. assert
     assert len(snapshots) == 1
@@ -847,7 +849,7 @@ def test_load_evaluation_snapshots_skips_malformed_json(tmp_path: Path):
     )
 
     # 2. act
-    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval", beam=50)
 
     # 3. assert
     assert len(snapshots) == 1
@@ -882,7 +884,7 @@ def test_load_evaluation_snapshots_skips_missing_keys(tmp_path: Path):
     )
 
     # 2. act
-    snapshots = load_evaluation_snapshots(run_dir, "test_eval")
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval", beam=50)
 
     # 3. assert
     assert len(snapshots) == 1
@@ -901,12 +903,14 @@ def test_extract_metric_series_top_k():
             token_count=1000,
             checkpoint_path="/cp1",
             model_name_prefix="m1",
+            beam_size=50,
             stats=_make_model_statistics(top_k_values={1: 0.5, 10: 0.8}),
         ),
         EvalSnapshot(
             token_count=2000,
             checkpoint_path="/cp2",
             model_name_prefix="m2",
+            beam_size=50,
             stats=_make_model_statistics(top_k_values={1: 0.6, 10: 0.85}),
         ),
     ]
@@ -932,12 +936,14 @@ def test_extract_metric_series_solvability_overall():
             token_count=1000,
             checkpoint_path="/cp1",
             model_name_prefix="m1",
+            beam_size=50,
             stats=_make_model_statistics(solvability_overall=0.9),
         ),
         EvalSnapshot(
             token_count=2000,
             checkpoint_path="/cp2",
             model_name_prefix="m2",
+            beam_size=50,
             stats=_make_model_statistics(solvability_overall=0.95),
         ),
     ]
@@ -959,12 +965,14 @@ def test_extract_metric_series_solvability_by_group():
             token_count=1000,
             checkpoint_path="/cp1",
             model_name_prefix="m1",
+            beam_size=50,
             stats=_make_model_statistics(solvability_by_group={"3": 0.7, "5": 0.8}),
         ),
         EvalSnapshot(
             token_count=2000,
             checkpoint_path="/cp2",
             model_name_prefix="m2",
+            beam_size=50,
             stats=_make_model_statistics(solvability_by_group={"3": 0.75, "5": 0.85}),
         ),
     ]
@@ -986,12 +994,14 @@ def test_extract_metric_series_top_k_missing_k():
             token_count=1000,
             checkpoint_path="/cp1",
             model_name_prefix="m1",
+            beam_size=50,
             stats=_make_model_statistics(top_k_values={1: 0.5}),  # no k=10
         ),
         EvalSnapshot(
             token_count=2000,
             checkpoint_path="/cp2",
             model_name_prefix="m2",
+            beam_size=50,
             stats=_make_model_statistics(top_k_values={1: 0.6, 10: 0.85}),  # has k=10
         ),
     ]
@@ -1014,6 +1024,7 @@ def test_extract_metric_series_top_k_no_param_raises():
             token_count=1000,
             checkpoint_path="/cp1",
             model_name_prefix="m1",
+            beam_size=50,
             stats=_make_model_statistics(),
         ),
     ]
@@ -1048,6 +1059,7 @@ def test_extract_metric_series_returns_numpy_arrays():
             token_count=1000,
             checkpoint_path="/cp1",
             model_name_prefix="m1",
+            beam_size=50,
             stats=_make_model_statistics(),
         ),
     ]

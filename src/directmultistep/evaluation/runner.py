@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 import retrocast.io
@@ -17,7 +18,7 @@ from tqdm import tqdm
 
 from directmultistep.evaluation.config import EvalConfig
 from directmultistep.evaluation.spec_generator import generate_specs_from_benchmark
-from directmultistep.evaluation.utils import format_token_count
+from directmultistep.evaluation.utils import create_balanced_batches
 from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
 
@@ -47,7 +48,7 @@ class Evaluator:
         self.checkpoint_path = checkpoint_path
         self.token_count = token_count
         self.device = device
-        self.retrocast_model_name = f"{config.model_name_prefix}-{format_token_count(token_count)}"
+        self.retrocast_model_name = config.model_name(token_count)
         self.force_recalculate = force_recalculate
 
         # retrocast directory layout setup
@@ -123,32 +124,62 @@ class Evaluator:
         specs = generate_specs_from_benchmark(benchmark, self.config.prompt_mode)
 
         # 4. filter out what we've already done
-        queue = [(s, tid) for s, tid in specs if tid not in results]
+        queue = [(s, tid, hint) for s, tid, hint in specs if tid not in results]
 
         if not queue:
             console.log("all targets already processed in partial file.")
         else:
             planner = SynthesisPlanner(self.checkpoint_path, self.model_config, device=self.device)
 
-            console.log(f"running inference on [cyan]{len(queue)}[/] remaining targets...")
+            batch_size = self.config.beam_search.batch_size
+            console.log(
+                f"running inference on [cyan]{len(queue)}[/] remaining targets "
+                f"(batch_size=[bold]{batch_size}[/bold])..."
+            )
 
+            batches = create_balanced_batches(queue, batch_size)
             save_interval = 50
+            n_processed = 0
+            next_save_at = save_interval
 
-            with tqdm(queue, desc="inference") as pbar:
-                for i, (spec, tid) in enumerate(pbar):
-                    # predict
-                    with timer.measure(tid):
-                        routes = planner.predict(
-                            specification=spec,
-                            beam_size=self.config.beam_search.beam_size,
-                            max_new_tokens=self.config.beam_search.max_new_tokens,
-                            length_penalty=self.config.beam_search.length_penalty,
-                        )
-                    results[tid] = [r.to_dict() for r in routes]
+            with tqdm(total=len(queue), desc="inference", unit="mol") as pbar:
+                for batch in batches:
+                    batch_specs = [item[0] for item in batch]
+                    batch_ids = [item[1] for item in batch]
 
-                    # periodic save (batched IO)
-                    if (i + 1) % save_interval == 0:
+                    t_wall_start = time.perf_counter()
+                    t_cpu_start = time.process_time()
+
+                    batch_routes = planner.batch_predict(
+                        specifications=batch_specs,
+                        beam_size=self.config.beam_search.beam_size,
+                        max_new_tokens=self.config.beam_search.max_new_tokens,
+                        length_penalty=self.config.beam_search.length_penalty,
+                    )
+
+                    t_wall_end = time.perf_counter()
+                    t_cpu_end = time.process_time()
+
+                    # distribute batch time evenly across targets
+                    n = len(batch_ids)
+                    wall_per = (t_wall_end - t_wall_start) / n
+                    cpu_per = (t_cpu_end - t_cpu_start) / n
+                    for tid in batch_ids:
+                        timer.wall_times[tid] = wall_per
+                        timer.cpu_times[tid] = cpu_per
+
+                    for tid, routes in zip(batch_ids, batch_routes, strict=True):
+                        results[tid] = [r.to_dict() for r in routes]
+
+                    n_processed += n
+                    pbar.update(n)
+
+                    # periodic save
+                    if n_processed >= next_save_at:
                         retrocast.io.save_json_gz(results, out_path)
+                        while next_save_at <= n_processed:
+                            next_save_at += save_interval
+
             # final save
             retrocast.io.save_json_gz(results, out_path)
             save_execution_stats(timer.to_model(), stats_path)

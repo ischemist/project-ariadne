@@ -78,9 +78,9 @@ class TestGenerator:
 
             new_cache_len = cache_len + L
             dummy_cache = torch.ones((B, 2, new_cache_len, 4), device=device)
-            return logits, [(dummy_cache, dummy_cache), (dummy_cache, dummy_cache)], []
+            return logits, [(dummy_cache, dummy_cache), (dummy_cache, dummy_cache)], [], None
 
-        generator.model.forward = biased_forward  # type: ignore
+        generator.model.forward = biased_forward
         prompt_ids_BL = torch.tensor([[10, 11]], dtype=torch.long)
 
         # act
@@ -135,9 +135,9 @@ class TestGenerator:
 
             new_cache_len = cache_len + seq_len
             dummy_cache = torch.ones((batch_size, 2, new_cache_len, 4), device=device)
-            return logits, [(dummy_cache, dummy_cache)], []
+            return logits, [(dummy_cache, dummy_cache)], [], None
 
-        generator.model.forward = async_forward  # type: ignore
+        generator.model.forward = async_forward
         prompt_ids_BL = torch.tensor([[10], [20]], dtype=torch.long)  # B=2, L=1
 
         # act

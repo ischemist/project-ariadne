@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, FilePath, field_validator, model_validator
 
 from directmultistep.data.prompt import PromptMode
+from directmultistep.evaluation.utils import format_token_count
 
 
 class CheckpointInfo(BaseModel):
@@ -59,6 +60,7 @@ class BeamSearchConfig(BaseModel):
     beam_size: int = Field(..., gt=0)
     max_new_tokens: int = Field(..., gt=0)
     length_penalty: float = 0.5
+    batch_size: int = Field(1, gt=0)
 
 
 # --- selection logic ---
@@ -173,7 +175,7 @@ class EvalConfig(BaseModel):
     eval_name_prefix: str  # e.g., "mkt-cnv-160"
 
     # configure which checkpoint(s) to run
-    checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)  # type: ignore
+    checkpoints: CheckpointSelectionConfig = Field(default_factory=CheckpointSelectionConfig)
 
     prompt_mode: PromptMode = PromptMode.T
 
@@ -184,8 +186,12 @@ class EvalConfig(BaseModel):
 
     @property
     def eval_name(self) -> str:
-        """generates a unique name for the run, e.g., 'mkt-cnv-160-prompt=TLSd'"""
+        """generates a unique benchmark name for the run, e.g., 'mkt-cnv-160-prompt=TLSd'"""
         return f"{self.eval_name_prefix}-prompt={self.prompt_mode.value}"
+
+    def model_name(self, token_count: int) -> str:
+        """generates the model name for retrocast exports, e.g., 'r3-causal-12x3-160.0B-beam=50'"""
+        return f"{self.model_name_prefix}-{format_token_count(token_count)}-beam={self.beam_search.beam_size}"
 
     @property
     def retrocast_export_root(self) -> Path:

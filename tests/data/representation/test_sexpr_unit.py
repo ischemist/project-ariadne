@@ -490,7 +490,7 @@ class TestFromSExprTree:
         # 2. Act & 3. Assert
         with pytest.raises(RouteParsingError, match="expected \\(mol ...\\) list for molecule"):
             # a type ignore is fine here bc we're explicitly testing bad input
-            RouteNode._parse_molecule_tree(tree)  # type: ignore
+            RouteNode._parse_molecule_tree(tree)
 
 
 class TestSExprRoundTrip:
