@@ -21,11 +21,12 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import KFold, StratifiedKFold
+from sklearn.model_selection import KFold
 
 from directmultistep.chem import smiles_to_morgan_fingerprint
 from directmultistep.logging import logger
 from directmultistep.probing.config import ProbingConfig
+from directmultistep.probing.cross_validation import make_stratified_kfold, summarize_fold_metrics
 
 console = Console()
 
@@ -64,7 +65,10 @@ def _smiles_to_ecfp4(
         else:
             failed_count += 1
 
-    fingerprints_array = np.array(fingerprints, dtype=np.float32)
+    if fingerprints:
+        fingerprints_array = np.array(fingerprints, dtype=np.float32)
+    else:
+        fingerprints_array = np.empty((0, n_bits), dtype=np.float32)
 
     logger.info(f"Successfully generated {len(fingerprints)} fingerprints")
     if failed_count > 0:
@@ -79,7 +83,11 @@ def _evaluate_classification(
     config: ProbingConfig,
 ) -> dict:
     """perform k-fold CV for classification."""
-    skf = StratifiedKFold(n_splits=config.analysis.cv_folds, shuffle=True, random_state=config.analysis.random_state)
+    skf = make_stratified_kfold(
+        y,
+        requested_splits=config.analysis.cv_folds,
+        random_state=config.analysis.random_state,
+    )
     fold_results = []
 
     for fold_idx, (train_idx, val_idx) in enumerate(skf.split(X, y)):
@@ -97,6 +105,7 @@ def _evaluate_classification(
         # calculate metrics for this fold
         fold_result = {
             "fold": fold_idx + 1,
+            "n_val": len(val_idx),
             "auroc": float(roc_auc_score(y_val, y_pred_proba)),
             "accuracy": float(accuracy_score(y_val, y_pred_class)),
             "precision": float(precision_score(y_val, y_pred_class, zero_division=0)),
@@ -106,18 +115,7 @@ def _evaluate_classification(
         fold_results.append(fold_result)
 
     # aggregate metrics
-    mean_metrics = {
-        "auroc": float(np.mean([r["auroc"] for r in fold_results])),
-        "auroc_std": float(np.std([r["auroc"] for r in fold_results])),
-        "accuracy": float(np.mean([r["accuracy"] for r in fold_results])),
-        "accuracy_std": float(np.std([r["accuracy"] for r in fold_results])),
-        "precision": float(np.mean([r["precision"] for r in fold_results])),
-        "precision_std": float(np.std([r["precision"] for r in fold_results])),
-        "recall": float(np.mean([r["recall"] for r in fold_results])),
-        "recall_std": float(np.std([r["recall"] for r in fold_results])),
-        "f1_score": float(np.mean([r["f1_score"] for r in fold_results])),
-        "f1_score_std": float(np.std([r["f1_score"] for r in fold_results])),
-    }
+    mean_metrics = summarize_fold_metrics(fold_results, ["auroc", "accuracy", "precision", "recall", "f1_score"])
 
     return {
         "fold_results": fold_results,
@@ -148,6 +146,7 @@ def _evaluate_regression(
         # calculate metrics for this fold
         fold_result = {
             "fold": fold_idx + 1,
+            "n_val": len(val_idx),
             "r_squared": float(r2_score(y_val, y_pred)),
             "rmse": float(np.sqrt(mean_squared_error(y_val, y_pred))),
             "mae": float(mean_absolute_error(y_val, y_pred)),
@@ -156,16 +155,7 @@ def _evaluate_regression(
         fold_results.append(fold_result)
 
     # aggregate metrics
-    mean_metrics = {
-        "r_squared": float(np.mean([r["r_squared"] for r in fold_results])),
-        "r_squared_std": float(np.std([r["r_squared"] for r in fold_results])),
-        "rmse": float(np.mean([r["rmse"] for r in fold_results])),
-        "rmse_std": float(np.std([r["rmse"] for r in fold_results])),
-        "mae": float(np.mean([r["mae"] for r in fold_results])),
-        "mae_std": float(np.std([r["mae"] for r in fold_results])),
-        "mse": float(np.mean([r["mse"] for r in fold_results])),
-        "mse_std": float(np.std([r["mse"] for r in fold_results])),
-    }
+    mean_metrics = summarize_fold_metrics(fold_results, ["r_squared", "rmse", "mae", "mse"])
 
     return {
         "fold_results": fold_results,

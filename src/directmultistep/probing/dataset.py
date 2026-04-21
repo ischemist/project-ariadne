@@ -82,12 +82,11 @@ def load_dataset(
             if task_type == "classification":
                 # handle both "0"/"1" and "0.0"/"1.0" formats
                 label_float = float(label_str)
-                label_int = int(label_float)
-                if label_int not in (0, 1):
+                if label_float not in (0.0, 1.0):
                     logger.warning(f"Skipping molecule {drug_id} with invalid binary label: {label_str}")
                     skipped_invalid += 1
                     continue
-                label = label_int
+                label = int(label_float)
             else:  # regression
                 label = float(label_str)
         except ValueError:

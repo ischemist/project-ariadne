@@ -89,7 +89,7 @@ class ToyModel(nn.Module):
         x = self.tok_embedding(input_ids_BL)
         x = self.mlp(x)
         logits = self.lm_head(x)
-        return logits, None, []
+        return logits, None, [], None
 
 
 # ---- fixtures ----

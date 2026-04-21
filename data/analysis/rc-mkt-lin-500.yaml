@@ -8,6 +8,8 @@ output_file: mkt-lin-500-pareto
 groups:
   - id: ariadne-1-preview
     color: "#7c3aed"
+  - id: ariadne-2-preview
+    color: "#7c3aed"
 
 sources:
   - root: /Users/morgunov/Developer/ischemist/project-procrustes/data/retrocast

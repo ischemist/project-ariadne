@@ -51,7 +51,7 @@ class DummyModel(nn.Module):
         # attention_mask is needed for the first call
         padding_mask_BL: Tensor | None = None,  # unused but part of signature
         prompt_lengths_B: Tensor | None = None,  # unused but part of signature
-    ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None, list[Tensor]]:
+    ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None, list[Tensor], None]:
         B, L = input_ids_BL.shape
         # get the number of tokens already in the cache
         cache_len = past_key_values[0][0].shape[2] if past_key_values is not None else 0
@@ -69,7 +69,7 @@ class DummyModel(nn.Module):
         dummy_cache_tensor = torch.ones((B, 2, new_cache_len, 4), device=self.device)
         # 2 layers of cache
         updated_cache = [(dummy_cache_tensor, dummy_cache_tensor), (dummy_cache_tensor, dummy_cache_tensor)]
-        return logits, updated_cache, []
+        return logits, updated_cache, [], None
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 """
 usage:
-    uv run --extra viz scripts/analysis/evaluation/plot-top-k-curves.py --config 02-eval-topk-TLSe-runs
+    uv run --extra viz scripts/analysis/evaluation/plot-top-k-curves.py --config 02-eval-mkt-cnv-160
 """
 
 import argparse

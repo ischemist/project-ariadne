@@ -140,6 +140,7 @@ class Evaluator:
             batches = create_balanced_batches(queue, batch_size)
             save_interval = 50
             n_processed = 0
+            next_save_at = save_interval
 
             with tqdm(total=len(queue), desc="inference", unit="mol") as pbar:
                 for batch in batches:
@@ -174,8 +175,10 @@ class Evaluator:
                     pbar.update(n)
 
                     # periodic save
-                    if n_processed % save_interval < n:
+                    if n_processed >= next_save_at:
                         retrocast.io.save_json_gz(results, out_path)
+                        while next_save_at <= n_processed:
+                            next_save_at += save_interval
 
             # final save
             retrocast.io.save_json_gz(results, out_path)

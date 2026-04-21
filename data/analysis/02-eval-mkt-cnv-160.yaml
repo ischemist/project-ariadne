@@ -1,5 +1,6 @@
 runs:
   - name: "r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
     eval_names:
       [
         "rc-mkt-cnv-160-prompt=T",
@@ -8,6 +9,7 @@ runs:
         "rc-mkt-cnv-160-prompt=TLSd",
       ]
   - name: "r3-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
     eval_names:
       [
         "rc-mkt-cnv-160-prompt=T",
@@ -16,6 +18,7 @@ runs:
         "rc-mkt-cnv-160-prompt=TLSd",
       ]
   - name: "r3-causal-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
     eval_names:
       [
         "rc-mkt-cnv-160-prompt=T",
@@ -24,6 +27,7 @@ runs:
         "rc-mkt-cnv-160-prompt=TLSd",
       ]
   - name: "r3-causal-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
     eval_names:
       [
         "rc-mkt-cnv-160-prompt=T",
@@ -32,6 +36,7 @@ runs:
         "rc-mkt-cnv-160-prompt=TLSd",
       ]
   - name: "r3-causal-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
     eval_names:
       [
         "rc-mkt-cnv-160-prompt=T",
@@ -40,6 +45,7 @@ runs:
         "rc-mkt-cnv-160-prompt=TLSd",
       ]
   - name: "r2-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
     eval_names:
       [
         "rc-mkt-cnv-160-prompt=T",

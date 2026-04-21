@@ -17,10 +17,39 @@ from directmultistep.model.components.decoder import Decoder
 type Tensor = torch.Tensor
 
 
+class TargetTokenSpan:
+    """indices for the `(target SMILES)` prompt segment."""
+
+    def __init__(
+        self,
+        *,
+        open_paren_idx: int,
+        target_keyword_idx: int,
+        token_start: int,
+        token_end: int,
+        close_paren_idx: int,
+    ) -> None:
+        self.open_paren_idx = open_paren_idx
+        self.target_keyword_idx = target_keyword_idx
+        self.token_start = token_start
+        self.token_end = token_end
+        self.close_paren_idx = close_paren_idx
+
+    def shifted(self, offset: int) -> TargetTokenSpan:
+        """shift all indices by a left-padding offset."""
+        return TargetTokenSpan(
+            open_paren_idx=self.open_paren_idx + offset,
+            target_keyword_idx=self.target_keyword_idx + offset,
+            token_start=self.token_start + offset,
+            token_end=self.token_end + offset,
+            close_paren_idx=self.close_paren_idx + offset,
+        )
+
+
 def locate_target_tokens(
     prompt: str,
     tokenizer: SExpressionTokenizer,
-) -> tuple[int, int]:
+) -> TargetTokenSpan:
     """
     locate the start and end indices of the target SMILES tokens in a prompt.
 
@@ -32,15 +61,14 @@ def locate_target_tokens(
         tokenizer: tokenizer instance for encoding
 
     returns:
-        tuple of (start_idx, end_idx) where:
-        - start_idx: position of first SMILES token
-        - end_idx: position of last SMILES token (inclusive)
+        TargetTokenSpan with the indices for the surrounding prompt structure and
+        the SMILES token range.
 
     example:
         prompt = "<sos> (target CCO)"
         # tokens: ['<sos>', '(', 'target', 'C', 'C', 'O', ')']
         # indices:    0      1      2       3    4    5    6
-        returns (3, 5)  # SMILES tokens are at positions 3-5
+        returns token_start=3, token_end=5  # SMILES tokens are at positions 3-5
     """
     tokens = tokenizer.encode(prompt, add_special_tokens=False)
     token_strings = [tokenizer.decode([t]) for t in tokens]
@@ -67,13 +95,18 @@ def locate_target_tokens(
     if start_idx > end_idx:
         raise ValueError(f"empty SMILES in prompt: '{prompt}'")
 
-    return start_idx, end_idx
+    return TargetTokenSpan(
+        open_paren_idx=paren_idx,
+        target_keyword_idx=target_idx,
+        token_start=start_idx,
+        token_end=end_idx,
+        close_paren_idx=close_paren_idx,
+    )
 
 
 def apply_pooling(
     hidden_states_BLD: Tensor,
-    token_start: int,
-    token_end: int,
+    span: TargetTokenSpan,
     pooling: str,
     sos_idx: int = 0,
 ) -> Tensor:
@@ -92,25 +125,22 @@ def apply_pooling(
     """
     if pooling == "last":
         # last token of target SMILES
-        return hidden_states_BLD[:, token_end, :]
+        return hidden_states_BLD[:, span.token_end, :]
     elif pooling == "close_paren":
         # the closing parenthesis token after the smiles
-        return hidden_states_BLD[:, token_end + 1, :]
+        return hidden_states_BLD[:, span.close_paren_idx, :]
     elif pooling == "first":
         # first token of target SMILES
-        return hidden_states_BLD[:, token_start, :]
+        return hidden_states_BLD[:, span.token_start, :]
     elif pooling == "mean":
         # average over all target SMILES tokens
-        return hidden_states_BLD[:, token_start : token_end + 1, :].mean(dim=1)
+        return hidden_states_BLD[:, span.token_start : span.token_end + 1, :].mean(dim=1)
     elif pooling == "sos":
         # the <sos> token (global sequence representation)
         return hidden_states_BLD[:, sos_idx, :]
     elif pooling == "target_prompt":
         # average over entire "(target SMILES)" including parentheses and keyword
-        # this is typically from '(' to ')' inclusive
-        paren_start = token_start - 2  # '(' is 2 positions before first SMILES token
-        paren_end = token_end + 1  # ')' is 1 position after last SMILES token
-        return hidden_states_BLD[:, paren_start : paren_end + 1, :].mean(dim=1)
+        return hidden_states_BLD[:, span.open_paren_idx : span.close_paren_idx + 1, :].mean(dim=1)
     else:
         raise ValueError(f"unknown pooling strategy: {pooling}")
 
@@ -176,9 +206,7 @@ def extract_embeddings_batch(
     # adjust token positions to account for left padding
     max_len = padded_input_ids_BL.shape[1]
     padding_amounts = max_len - prompt_lengths
-    adjusted_ranges = [
-        (start + pad.item(), end + pad.item()) for (start, end), pad in zip(token_ranges, padding_amounts, strict=False)
-    ]
+    adjusted_ranges = [span.shifted(pad.item()) for span, pad in zip(token_ranges, padding_amounts, strict=False)]
 
     # run forward pass with layer state extraction
     # note: model is in bfloat16, so we need to handle CPU vs GPU differently
@@ -192,7 +220,7 @@ def extract_embeddings_batch(
             )
     else:
         # on CUDA, use bfloat16 autocast
-        with torch.autocast(device_type=device, dtype=torch.bfloat16):
+        with torch.autocast(device_type=device.split(":")[0], dtype=torch.bfloat16):
             _, _, _, hidden_states_BLD = model.forward(
                 input_ids_BL=padded_input_ids_BL,
                 padding_mask_BL=attention_mask_BL,
@@ -205,12 +233,11 @@ def extract_embeddings_batch(
     # extract embeddings for each sample based on pooling strategy
     embeddings_list = []
     for i in range(batch_size):
-        start, end = adjusted_ranges[i]
+        span = adjusted_ranges[i]
         sos_idx = padding_amounts[i].item()  # <sos> is at the start after padding
         embedding = apply_pooling(
             hidden_states_BLD[i : i + 1],
-            token_start=start,
-            token_end=end,
+            span=span,
             pooling=pooling,
             sos_idx=sos_idx,
         )

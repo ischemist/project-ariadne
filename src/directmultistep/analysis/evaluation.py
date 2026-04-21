@@ -46,11 +46,11 @@ def load_all_evaluation_data(runs: list[dict[str, Any]], logbook_dir: Path) -> l
     for run_config in runs:
         run_name = run_config["name"]
         display_name = run_config.get("display_name", run_name)
-        beam = run_config["beam"]
         run_dir = logbook_dir / run_name
 
         for eval_name in run_config.get("eval_names", []):
             try:
+                beam = int(run_config.get("beam", 50))
                 snapshots = load_evaluation_snapshots(run_dir, eval_name, beam)
                 all_runs_data.append(
                     {
