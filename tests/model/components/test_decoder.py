@@ -1,5 +1,7 @@
 # tests/test_decoder.py
+from collections.abc import Callable
 from pathlib import Path
+from typing import NoReturn, cast
 
 import pytest
 import torch
@@ -8,6 +10,12 @@ import torch.nn as nn
 from directmultistep.model.components.decoder import Decoder, MoETransformerBlock, TransformerBlock
 
 type Tensor = torch.Tensor
+
+
+def _skip_test(reason: str) -> NoReturn:
+    # ty currently mis-types pytest's public skip/fail helpers.
+    cast(Callable[[str], NoReturn], pytest.skip)(reason)
+
 
 # note: per Your Grand Testing Philosophy, there are no `@pytest.mark.unit` tests
 # in this file. the smallest testable components are `nn.Module` subclasses, which
@@ -388,7 +396,7 @@ def test_decoder_numerical_regression(
     suffix = "_abs_pos" if use_abs_pos else ""
     golden_path = golden_tensors_path / f"decoder_logits{suffix}.pt"
     if not golden_path.exists():
-        raise pytest.skip.Exception(msg=f"golden tensor not found at {golden_path}, run generation script")
+        _skip_test(f"golden tensor not found at {golden_path}, run generation script")
 
     expected_logits_BLV = torch.load(golden_path)
 
@@ -418,7 +426,7 @@ def test_moe_decoder_numerical_regression(
     suffix = "_abs_pos" if use_abs_pos else ""
     golden_path = golden_tensors_path / f"moe_decoder_logits{suffix}.pt"
     if not golden_path.exists():
-        raise pytest.skip.Exception(msg=f"golden moe tensor not found at {golden_path}, run generation script")
+        _skip_test(f"golden moe tensor not found at {golden_path}, run generation script")
 
     expected_logits_BLV = torch.load(golden_path)
 
