@@ -116,10 +116,8 @@ def load_dataset(
     if skipped_invalid > 0:
         logger.warning(f"Skipped {skipped_invalid} molecules with invalid data")
 
-    # build dataset info
-    info_dict = {
-        "n_molecules": len(smiles_list),
-        "task_type": task_type,
+    # keep the dynamic metadata homogeneous so type checkers can follow updates.
+    extra_info: dict[str, int | float] = {
         "skipped_salts": skipped_salts,
         "skipped_invalid": skipped_invalid,
     }
@@ -127,7 +125,7 @@ def load_dataset(
     if task_type == "classification":
         n_positive = int(labels_array.sum())
         n_negative = len(labels_array) - n_positive
-        info_dict.update(
+        extra_info.update(
             {
                 "n_positive": n_positive,
                 "n_negative": n_negative,
@@ -140,7 +138,7 @@ def load_dataset(
             f"{n_negative} negative"
         )
     else:  # regression
-        info_dict.update(
+        extra_info.update(
             {
                 "label_min": float(labels_array.min()),
                 "label_max": float(labels_array.max()),
@@ -157,6 +155,6 @@ def load_dataset(
     info = DatasetInfo(
         n_molecules=len(smiles_list),
         task_type=task_type,
-        **{k: v for k, v in info_dict.items() if k not in ("n_molecules", "task_type")},
+        **extra_info,
     )
     return smiles_list, labels_array, drug_ids, info
