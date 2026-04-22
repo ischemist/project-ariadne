@@ -29,7 +29,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> $GITHUB_PATH
 
       - name: Run ruff (linter)
-        run: uvx ruff check
+        run: uvx ruff@0.15.11 check
 
       - name: Run ruff (formatter)
-        run: uvx ruff format --check
+        run: uvx ruff@0.15.11 format --check

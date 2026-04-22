@@ -388,7 +388,7 @@ def test_decoder_numerical_regression(
     suffix = "_abs_pos" if use_abs_pos else ""
     golden_path = golden_tensors_path / f"decoder_logits{suffix}.pt"
     if not golden_path.exists():
-        pytest.skip(f"golden tensor not found at {golden_path}, run generation script")
+        raise pytest.skip.Exception(msg=f"golden tensor not found at {golden_path}, run generation script")
 
     expected_logits_BLV = torch.load(golden_path)
 
@@ -418,7 +418,7 @@ def test_moe_decoder_numerical_regression(
     suffix = "_abs_pos" if use_abs_pos else ""
     golden_path = golden_tensors_path / f"moe_decoder_logits{suffix}.pt"
     if not golden_path.exists():
-        pytest.skip(f"golden moe tensor not found at {golden_path}, run generation script")
+        raise pytest.skip.Exception(msg=f"golden moe tensor not found at {golden_path}, run generation script")
 
     expected_logits_BLV = torch.load(golden_path)
 

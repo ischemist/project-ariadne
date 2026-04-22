@@ -174,7 +174,7 @@ def test_dropout_is_active_during_training(attention_module):
     # 1. Arrange
     # this test relies on dropout being non-zero.
     if attention_module.dropout.p == 0.0:
-        pytest.skip("dropout is zero, can't test its state-dependent behavior.")
+        raise pytest.skip.Exception(msg="dropout is zero, can't test its state-dependent behavior.")
 
     x = torch.randn(BATCH_SIZE_B, SEQ_LEN_T, MODEL_DIM_D)
 
@@ -215,7 +215,7 @@ def test_numerical_output_is_stable_without_rope(attention_module, golden_tensor
 
     golden_file = golden_tensors_path / "attention_golden.pt"
     if not golden_file.exists():
-        pytest.fail(f"golden file not found: {golden_file}. run the generation script.")
+        raise pytest.fail.Exception(msg=f"golden file not found: {golden_file}. run the generation script.")
 
     data = torch.load(golden_file)
     input_tensor = data["input"]
@@ -243,7 +243,7 @@ def test_numerical_output_is_stable_with_rope(attention_module_with_rope, golden
 
     golden_file = golden_tensors_path / "attention_rope_golden.pt"
     if not golden_file.exists():
-        pytest.fail(f"golden file not found: {golden_file}. run the generation script.")
+        raise pytest.fail.Exception(msg=f"golden file not found: {golden_file}. run the generation script.")
 
     data = torch.load(golden_file)
     input_tensor = data["input"]

@@ -34,9 +34,9 @@ dev = [
   "pytest-cov>=7.0.0",
   "pytest-mock>=3.15.1",
   "pytest-sugar>=1.1.1",
-  "ruff>=0.13.2",
+  "ruff>=0.15.11",
   "scikit-learn>=1.8.0",
-  "ty>=0.0.9",
+  "ty>=0.0.32",
   "types-pyyaml>=6.0.12.20250915",
 ]
 
