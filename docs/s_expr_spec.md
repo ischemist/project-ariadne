@@ -2,19 +2,9 @@
 
 this document specifies the `dms-sexpr` format used to represent promptable retrosynthesis problems and multistep synthesis routes in `directmultistep`.
 
-`v2.1` is the canonical wrapper-based revision of the format. it keeps the main ontological improvements of `v2.0` and adds one more important cleanup:
+`v2.1` is the canonical wrapper-based format.
 
-- the full training or generation sample is now a single rooted s-expression
-
-this matters because earlier versions effectively represented a sequence of adjacent sibling expressions such as:
-
-```text
-<sos> (target ...) (route_length ...) (reaction ...) <eos>
-```
-
-even when those strings were colloquially described as "an s-expression", they were not actually one rooted tree. parsing code handled this by wrapping the content in a synthetic `(root ...)` node internally.
-
-`v2.1` removes that mismatch by making the canonical form:
+the full training or generation sample is one rooted s-expression:
 
 ```text
 <sos> (task (spec ...) (route ...)) <eos>
@@ -22,8 +12,7 @@ even when those strings were colloquially described as "an s-expression", they w
 
 the goals of `v2.1` are:
 
-- fix prompt/route self-consistency
-- make the top level a real tree
+- keep prompt and route content under one explicit root
 - keep object type explicit
 - keep structural role explicit
 - treat stock membership as a relation, not ontology
@@ -43,8 +32,6 @@ examples:
 
 - `(mol CCO)`
 - `(blob pharm_00017)`
-
-this replaces older flat forms such as `(target CCO)`.
 
 ### 1.2 structural role should be explicit
 
@@ -73,15 +60,15 @@ therefore `v2.1` uses stock-relative relations such as `(in_stock buyables)` ins
 
 in standard retrosynthesis they usually coincide:
 
-- the query is a target molecule
+- the query is the requested molecule
 - the route root is the same molecule
 
 but future settings may not preserve this identity. for example:
 
 - the query may be a learned pharmacophore blob
-- the model may invent a molecular target and then generate a route to it
+- the model may invent a molecular route root and then generate a route to it
 
-for this reason `v2.1` uses `query` rather than `target`.
+for this reason `v2.1` uses `query` for the prompt object.
 
 ### 1.5 the full sample should be a real rooted tree
 
@@ -89,7 +76,7 @@ top-level wrappers are not just cosmetic.
 
 they make it easier to:
 
-- parse the full object without synthetic wrapper hacks
+- parse the full object without out-of-band context
 - apply constrained decoding over named subtrees
 - attach verifier- or rl-relevant logic to partial structures
 - add future siblings such as `(self_report ...)` without muddling prompt fields with outputs
@@ -316,12 +303,7 @@ example:
 (required_leaves (mol OC1=CC=CC=C1C(=O)O) (mol CC(=O)Cl))
 ```
 
-this replaces the older `required_sms` field.
-
-why the rename:
-
-- the old name mixed chemical intuition with structural meaning
-- what is actually being constrained is leaf membership in the route tree
+what is being constrained is leaf membership in the route tree.
 
 why the contents are `(mol ...)` rather than `(leaf ...)`:
 
@@ -335,8 +317,6 @@ it is not intended to enumerate large inventories with thousands of molecules.
 ### 4.7 `route_depth`
 
 `route_depth` is the maximum root-to-leaf depth of the route tree.
-
-this replaces the older `route_length` name, which was ambiguous.
 
 example:
 
@@ -398,7 +378,7 @@ important:
 
 it is not part of the minimal core representation and should not be emitted unless:
 
-- the prediction target is explicitly defined
+- the prediction object is explicitly defined
 - supervision exists
 - calibration is evaluated separately
 
@@ -414,7 +394,7 @@ this field is kept outside `spec` and outside `route` because it is neither an i
 
 ## 5. examples
 
-### 5.1 standard target-only training sequence
+### 5.1 standard query-only training sequence
 
 ```text
 <sos>
@@ -589,332 +569,19 @@ any tokenizer implementing `v2.1` must support:
 - object keywords: `blob`
 - bucket values: `short`, `medium`, `long`
 
-tokenizers used during migration may also need to retain legacy tokens from `v1.x` and `v2.0-alpha` style prompt strings.
-
 ---
 
-## 9. migration plan
-
-this section describes how to move from the earlier sibling-form prompt format to `v2.1` without breaking the historical record or silently corrupting training/evaluation pipelines.
-
-## 9.1 legacy issues being fixed
-
-the main issues in older formats were:
-
-1. prompt metadata was not fully self-consistent
-   - flat forms such as `(target CCO)` coexisted conceptually with typed route nodes such as `(mol CCO)`
-2. the metadata field `required_sms` mixed payloads and structural roles
-   - it used `leaf` in prompt metadata even though `leaf` is a route role
-3. `route_length` was ambiguous
-   - it actually meant route-tree depth, not total executed steps
-4. the old `target` name assumed the prompt object and route root are always the same entity type
-5. the full sample was not actually one rooted tree
-   - it was a sequence of sibling expressions
-   - parsing code compensated by injecting a synthetic `(root ...)` wrapper
-
-## 9.2 field and wrapper mapping
-
-the canonical mapping is:
-
-| legacy | `v2.1` |
-| --- | --- |
-| `<sos> (target X) (reaction ...) <eos>` | `<sos> (task (spec (query (mol X))) (route (reaction ...))) <eos>` |
-| `(target X)` | `(query (mol X))` |
-| `(route_length N)` | `(route_depth N)` |
-| `(required_sms (leaf A) (leaf B))` | `(required_leaves (mol A) (mol B))` |
-| route tree `(leaf (mol X))` | unchanged inside `(route ...)` |
-| route tree `(reaction (mol X) (children ...))` | unchanged inside `(route ...)` |
-
-new wrappers introduced in `v2.1`:
-
-- `task`
-- `spec`
-- `route`
-
-new optional fields retained or introduced in `v2.x`:
-
-- `stock`
-- `route_steps`
-- `depth_class`
-- `steps_class`
-- `in_stock`
-- `blob`
-- reserved `self_report`
-
-## 9.3 compatibility policy
-
-recommended policy:
-
-### read path
-
-the parser should accept all historical forms during migration:
-
-- legacy sibling forms with no top-level wrapper
-- legacy `target`
-- legacy `route_length`
-- legacy `required_sms`
-- canonical `v2.1` wrapper-based forms
-
-recommended internal strategy:
-
-- parse historical sibling-form content by wrapping it in a temporary synthetic container
-- normalize immediately into one canonical internal representation
-
-specifically, the parser should accept:
-
-- `target` and `query`
-- `route_length` and `route_depth`
-- `required_sms` and `required_leaves`
-- legacy required-molecule payloads written as:
-  - `(leaf SMILES)`
-  - `(leaf (mol SMILES))`
-  - `(mol SMILES)`
-
-### write path
-
-all newly generated sequences, prompts, manifests, and docs should be written in canonical `v2.1` form only.
-
-this "read old, write new" policy avoids silently perpetuating legacy forms.
-
-## 9.4 staged implementation plan
-
-### phase 1: documentation and parser aliases
-
-goal:
-
-- make the wrapper-based spec explicit
-- make parsing robust to both historical and canonical forms
-
-required work:
-
-1. update `docs/s_expr_spec.md`
-2. update prompt parsing code to accept:
-   - wrapper-based `task/spec/route`
-   - legacy sibling-form prompt content
-   - `target` and `query`
-   - `route_length` and `route_depth`
-   - `required_sms` and `required_leaves`
-3. update prompt parsing code so required-leaf payloads can be read from:
-   - legacy `(leaf SMILES)`
-   - legacy `(leaf (mol SMILES))`
-   - canonical `(mol SMILES)`
-4. update full-generation parsing so it can read:
-   - canonical `(task (spec ...) (route ...))`
-   - historical sibling form by temporary compatibility wrapping
-
-recommended rule:
-
-- canonicalize all accepted legacy forms internally into one `SynthesisSpec` plus one `RouteNode`
-
-### phase 2: canonical prompt writer update
-
-goal:
-
-- emit only `v2.1` strings from library code
-
-required work:
-
-1. update `SynthesisSpec._build_prefix()` or equivalent writer logic to emit:
-   - `(task (spec (query (mol ...)) ... )`
-2. update generation prompt construction to emit:
-   - `(task (spec ...) (route (reaction (mol ...) (children`
-3. update training-sequence construction to emit:
-   - full wrapper-based samples with `task/spec/route`
-4. preserve route-tree serialization inside the `route` wrapper:
-   - `(leaf (mol ...))`
-   - `(reaction (mol ...) (children ...))`
-5. optionally add support for:
-   - `stock`
-   - `route_steps`
-   - `depth_class`
-   - `steps_class`
-
-recommended sequencing:
-
-- do not couple this step to speculative `blob` plumbing
-- reserve the grammar now, implement non-molecular query binding later
-
-### phase 3: parser simplification after migration
-
-goal:
-
-- stop relying on synthetic top-level wrapper hacks for new data
-
-required work:
-
-1. make canonical parser paths expect a rooted `task`
-2. preserve sibling-form compatibility only as a legacy branch
-3. isolate legacy handling in one well-labeled compatibility function
-
-recommended policy:
-
-- all new training, evaluation, and generation code should operate on rooted `task` objects
-- only archival parsing paths should still accept sibling-form top levels
-
-### phase 4: dataset regeneration
-
-goal:
-
-- rebuild training and evaluation corpora in canonical `v2.1` form
-
-required work:
-
-1. regenerate train sequences
-2. regenerate evaluation prompt files
-3. regenerate manifests with explicit format version tags
-4. version benchmark subsets and prompt files so old and new corpora are not confused
-
-important:
-
-- old checkpoints trained with old token streams should be treated as legacy artifacts
-- they may still be useful for historical analysis, but they are not directly comparable token-by-token to `v2.1` checkpoints
-
-recommended manifest additions:
-
-- `sexpr_version`
-- `top_level_wrapper_style`
-- `prompt_fields`
-- bucketization policy for `depth_class` and `steps_class` if used
-
-### phase 5: tokenizer and checkpoint boundary
-
-goal:
-
-- make the vocabulary boundary explicit
-
-required work:
-
-1. decide whether to:
-   - extend the existing vocabulary in place, or
-   - create a new vocabulary version for `v2.1`
-2. if a new vocabulary version is created, update:
-   - tokenizer configs
-   - model configs
-   - training scripts
-   - model-card docs
-
-recommended policy:
-
-- create a new vocabulary version for `v2.1`
-
-reason:
-
-- it makes the checkpoint boundary explicit
-- it avoids pretending old and new token streams are interchangeable
-- wrapper tokens such as `task`, `spec`, and `route` materially change the serialization
-
-### phase 6: tests and fixtures
-
-goal:
-
-- ensure both historical compatibility and canonical `v2.1` behavior
-
-required work:
-
-1. update unit tests for prompt serialization
-2. add parser tests for legacy aliases
-3. add round-trip tests for canonical `v2.1`
-4. add tests for:
-   - `task`
-   - `spec`
-   - `route`
-   - `query (mol ...)`
-   - `required_leaves`
-   - `stock`
-   - `route_steps`
-   - optional `in_stock`
-5. update any golden examples or testing fixtures that hard-code old prompt strings
-
-### phase 7: evaluation and export hygiene
-
-goal:
-
-- avoid mixing wrapper styles and prompt versions in evaluation artifacts
-
-required work:
-
-1. store spec version and wrapper style in evaluation configs or manifests
-2. ensure benchmark exporters write canonical `v2.1`
-3. preserve the ability to evaluate old checkpoints on old prompt files where necessary
-
-recommended policy:
-
-- historical models may continue to use legacy prompts for archival comparisons
-- all new paper results should clearly state the prompt/spec version used
-
-## 9.5 migration risks
-
-the main risks are:
-
-### silent token-stream drift
-
-if wrappers and field names are changed without explicit versioning, training curves and checkpoint comparisons become hard to interpret.
-
-mitigation:
-
-- version the vocabulary
-- version the corpora
-- version the manifests
-
-### accidental semantic drift in `required_leaves`
-
-moving from `(leaf ...)` to `(mol ...)` in prompt metadata is the correct ontology, but parser code that assumes `leaf` in prompt constraints must be updated carefully.
-
-mitigation:
-
-- add alias tests
-- keep route-tree `leaf` nodes unchanged
-
-### partial migration to wrappers
-
-the worst intermediate state is a half-migrated system where some code assumes rooted `task` and some code still emits sibling-form metadata.
-
-mitigation:
-
-- make writers canonical first
-- isolate legacy parsing in one compatibility branch
-- tag manifests with wrapper style explicitly
-
-### overclaiming what stock fields solve
-
-`stock` and `in_stock` make the representation cleaner, but they do not magically solve arbitrary large-inventory control.
-
-mitigation:
-
-- state clearly in docs and papers that large custom inventories still need external machinery
-
-### conflating `route_depth` and `route_steps`
-
-these are distinct and should remain so.
-
-mitigation:
-
-- document both explicitly
-- keep names unambiguous
-
-## 9.6 recommended rollout summary
-
-the recommended rollout is:
-
-1. parser accepts both legacy sibling forms and canonical rooted forms
-2. writers emit only canonical `v2.1`
-3. corpora and vocabularies are regenerated with explicit versioning
-4. new models are trained only on canonical `v2.1`
-5. legacy models are preserved as historical baselines, not silently mixed with new runs
-
----
-
-## 10. summary
+## 9. summary
 
 `v2.1` makes the format explicit without making it baroque.
 
 the key decisions are:
 
-- `query` replaces `target`
+- `query` names the prompt object
 - typed objects are explicit
 - route-tree `leaf` stays
-- `required_leaves` replaces `required_sms`
-- `route_depth` replaces `route_length`
+- `required_leaves` constrains route leaves
+- `route_depth` is maximum root-to-leaf reaction depth
 - `route_steps` is introduced as a separate concept
 - `stock` and `in_stock` are stock-relative context, not ontology
 - `blob` is reserved as a future query object type
