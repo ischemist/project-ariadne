@@ -62,3 +62,4 @@ slurm-scripts/
 data/retrocast/SHA256SUMS
 data/retrocast/**/*.hdf5
 data/retrocast/**/*.gz
+data/logbooks/archive
