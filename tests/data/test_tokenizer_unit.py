@@ -1,14 +1,14 @@
 import pytest
 
-from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import TokenizationError
+from tests.vocab import make_v21_vocab_config
 
 
 @pytest.fixture
 def sexpr_tokenizer():
     tokenizer = SExpressionTokenizer()
-    tokenizer.set_vocab(load_vocab_config("v2_1_sexp_dms"))
+    tokenizer.set_vocab(make_v21_vocab_config())
     return tokenizer
 
 

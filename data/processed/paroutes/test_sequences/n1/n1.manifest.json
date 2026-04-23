@@ -4,29 +4,29 @@
   "source_route_count": 10000,
   "files": [
     {
-      "key": "query",
-      "filename": "n1-query.sexpr.gz",
+      "key": "target",
+      "filename": "n1-target.sexpr.gz",
       "sequence_count": 10000,
       "file_sha256": "0e76c45a3ed2fc8aabcc138c8424e1653c0fa238f4fe0fa2f846114e44207acd",
       "content_hash_sha256": "a6bd7b740f009fe15d88d49ae287de095323af097572e79e74daa9c91591abe9"
     },
     {
-      "key": "query-depth",
-      "filename": "n1-query-depth.sexpr.gz",
+      "key": "target-length",
+      "filename": "n1-target-length.sexpr.gz",
       "sequence_count": 10000,
       "file_sha256": "f7bc27ab64d094ab999a4725549e34a206f7f6974658c05537e731039f1f9da2",
       "content_hash_sha256": "774487545480260b58480ab209e93264f825bca9e64b584e72a2873808ef6776"
     },
     {
-      "key": "query-leaves-deepest",
-      "filename": "n1-query-leaves-deepest.sexpr.gz",
+      "key": "target-sm-deepest",
+      "filename": "n1-target-sm-deepest.sexpr.gz",
       "sequence_count": 10000,
       "file_sha256": "f717ed5322c789c2f903e501c5d77bcbc9774e7b405c8107a1473543f278c301",
       "content_hash_sha256": "da6b04b8a7a40c76b6ac5ad0270b035124dd45a278c329632da3971d0e9f7f97"
     },
     {
-      "key": "query-depth-leaves-deepest",
-      "filename": "n1-query-depth-leaves-deepest.sexpr.gz",
+      "key": "target-length-sm-deepest",
+      "filename": "n1-target-length-sm-deepest.sexpr.gz",
       "sequence_count": 10000,
       "file_sha256": "ecd40d3ee5bf966866e2de553b185aaecbc64a13ca7a39daeed676ac7d6e9058",
       "content_hash_sha256": "96fc197803c036defc0fc5db00fb1d18dea2616bc3ecf7c5162eb6437e7550ab"

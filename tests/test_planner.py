@@ -10,6 +10,7 @@ from directmultistep.model import create_model
 from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
 from directmultistep.types import SmilesStr
+from tests.vocab import make_v21_vocab_config
 
 
 def _generation(*, query: str, route: str, spec_fields: str = "") -> str:
@@ -35,12 +36,13 @@ def mock_dependencies(tmp_path: Path):
         patch("directmultistep.planner.load_model_for_inference") as mock_load_model,
         patch("directmultistep.planner.Generator") as mock_generator_cls,
         patch("directmultistep.planner.SExpressionTokenizer") as mock_tokenizer_cls,
-        # patch("directmultistep.planner.load_vocab_config") as mock_load_vocab,
+        patch("directmultistep.planner.load_vocab_config") as mock_load_vocab,
     ):
         # configure mocks
         mock_model = MagicMock()
         mock_model.device = torch.device("cpu")
         mock_load_model.return_value = mock_model
+        mock_load_vocab.return_value = make_v21_vocab_config()
 
         mock_generator_instance = MagicMock()
         mock_generator_cls.return_value = mock_generator_instance
@@ -215,12 +217,13 @@ def tiny_planner(tiny_model_config: ModelConfig, tmp_path_factory: pytest.TempPa
     save_safetensors(model.state_dict(), checkpoint_dir / "model.safetensors")
 
     # 2. create planner (which loads the checkpoint)
-    planner = SynthesisPlanner(
-        checkpoint_path=checkpoint_dir,
-        model_config=tiny_model_config,
-        vocab_version="v2_1_sexp_dms",
-        device="cpu",
-    )
+    with patch("directmultistep.planner.load_vocab_config", return_value=make_v21_vocab_config()):
+        planner = SynthesisPlanner(
+            checkpoint_path=checkpoint_dir,
+            model_config=tiny_model_config,
+            vocab_version="v2_1_sexp_dms",
+            device="cpu",
+        )
 
     return planner
 
