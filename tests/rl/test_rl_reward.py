@@ -23,6 +23,13 @@ from directmultistep.types import SmilesStr
 # Helper constant for the mock path
 PARSE_FN_PATH = "directmultistep.rl.reward._parse_generation_to_route"
 
+
+def _generation(query: str = "R", route: str | None = None) -> str:
+    if route is None:
+        route = f"(leaf (mol {query}))"
+    return f"<sos> (task (spec (query (mol {query}))) (route {route})) <eos>"
+
+
 # =============================================================================
 # Unit Tests - Binary Reward (_calculate_binary_reward)
 # =============================================================================
@@ -34,7 +41,7 @@ def test_binary_reward_single_leaf_in_stock(reward_binary_simple, route_node_sin
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_single_leaf_A
-        generations = ["<sos> (target A) (leaf (mol A)) <eos>"]
+        generations = [_generation("A")]
 
         # Act
         rewards = reward_binary_simple(generations)
@@ -50,7 +57,7 @@ def test_binary_reward_single_leaf_out_of_stock(reward_binary_simple, route_node
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_single_leaf_D
-        generations = ["<sos> (target D) (leaf (mol D)) <eos>"]
+        generations = [_generation("D")]
 
         # Act
         rewards = reward_binary_simple(generations)
@@ -66,7 +73,7 @@ def test_binary_reward_1step_all_in_stock(reward_binary_simple, route_node_1step
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_1step_all_in_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_binary_simple(generations)
@@ -82,7 +89,7 @@ def test_binary_reward_1step_partial_stock(reward_binary_simple, route_node_1ste
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_1step_partial_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_binary_simple(generations)
@@ -98,7 +105,7 @@ def test_binary_reward_1step_none_in_stock(reward_binary_simple, route_node_1ste
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_1step_none_in_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_binary_simple(generations)
@@ -114,7 +121,7 @@ def test_binary_reward_2step_all_in_stock(reward_binary_simple, route_node_2step
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_2step_all_in_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_binary_simple(generations)
@@ -130,7 +137,7 @@ def test_binary_reward_2step_partial_stock(reward_binary_simple, route_node_2ste
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_2step_partial_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_binary_simple(generations)
@@ -165,7 +172,7 @@ def test_shaped_reward_single_leaf_in_stock(reward_shaped_simple, route_node_sin
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_single_leaf_A
-        generations = ["<sos> (target A) (leaf (mol A)) <eos>"]
+        generations = [_generation("A")]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -181,7 +188,7 @@ def test_shaped_reward_single_leaf_out_of_stock(reward_shaped_simple, route_node
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_single_leaf_D
-        generations = ["<sos> (target D) (leaf (mol D)) <eos>"]
+        generations = [_generation("D")]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -197,7 +204,7 @@ def test_shaped_reward_1step_all_in_stock(reward_shaped_simple, route_node_1step
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_1step_all_in_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -213,7 +220,7 @@ def test_shaped_reward_1step_partial_stock(reward_shaped_simple, route_node_1ste
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_1step_partial_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -229,7 +236,7 @@ def test_shaped_reward_1step_none_in_stock(reward_shaped_simple, route_node_1ste
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_1step_none_in_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -246,7 +253,7 @@ def test_shaped_reward_1step_three_leaves_partial(reward_shaped_simple):
     route = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol B)) (leaf (mol D))))")
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -262,7 +269,7 @@ def test_shaped_reward_2step_all_in_stock(reward_shaped_simple, route_node_2step
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_2step_all_in_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -278,7 +285,7 @@ def test_shaped_reward_2step_partial_stock(reward_shaped_simple, route_node_2ste
     # Arrange
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route_node_2step_partial_stock
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -299,7 +306,7 @@ def test_shaped_reward_3step_complex(reward_shaped_simple):
     )
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -346,7 +353,7 @@ def test_shaped_reward_duplicate_leaves(reward_shaped_simple):
     route = RouteNode.from_s_expr("(reaction (mol R) (children (leaf (mol A)) (leaf (mol A)) (leaf (mol B))))")
     with patch(PARSE_FN_PATH) as mock_parse:
         mock_parse.return_value = route
-        generations = ["<sos> (target R) (reaction ...) <eos>"]
+        generations = [_generation()]
 
         # Act
         rewards = reward_shaped_simple(generations)
@@ -767,7 +774,7 @@ def test_real_smiles_canonicalization_integration(reward_binary_real):
     # Arrange - OCC (non-canonical) should canonicalize to CCO
     # CC and O are in stock, so this should work
     route = "(reaction (mol OCC) (children (leaf (mol CC)) (leaf (mol O))))"
-    generations = [f"<sos> (target OCC) {route} <eos>"]
+    generations = [_generation(query="OCC", route=route)]
 
     # Act
     rewards = reward_binary_real(generations)

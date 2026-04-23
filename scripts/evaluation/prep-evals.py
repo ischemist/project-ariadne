@@ -11,10 +11,10 @@ import yaml
 
 # this seems like a reasonable place to define your standard eval sets
 EVAL_TARGETS = {
-    "n1-50-T": "data/processed/paroutes/test_sequences/n1-50/n1-50-target.sexpr.gz",
-    "n1-50-TL": "data/processed/paroutes/test_sequences/n1-50/n1-50-target-length.sexpr.gz",
-    "n1-50-TSd": "data/processed/paroutes/test_sequences/n1-50/n1-50-target-sm-deepest.sexpr.gz",
-    "n1-50-TLSd": "data/processed/paroutes/test_sequences/n1-50/n1-50-target-length-sm-deepest.sexpr.gz",
+    "n1-50-T": "data/processed/paroutes/test_sequences/n1-50/n1-50-query.sexpr.gz",
+    "n1-50-TL": "data/processed/paroutes/test_sequences/n1-50/n1-50-query-depth.sexpr.gz",
+    "n1-50-TSd": "data/processed/paroutes/test_sequences/n1-50/n1-50-query-leaves-deepest.sexpr.gz",
+    "n1-50-TLSd": "data/processed/paroutes/test_sequences/n1-50/n1-50-query-depth-leaves-deepest.sexpr.gz",
 }
 
 # base directory of the project

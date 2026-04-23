@@ -31,7 +31,7 @@ TEST_DATA_PATH = (
     / "paroutes"
     / "test_sequences"
     / "n1-50"
-    / "n1-50-target-length-sm-deepest.sexpr.gz"
+    / "n1-50-query-depth-leaves-deepest.sexpr.gz"
 )
 OUTPUT_DIR = BASE_DIR / "data" / "analysis"
 
@@ -59,7 +59,7 @@ def load_planner() -> SynthesisPlanner:
     planner = SynthesisPlanner(
         checkpoint_path=checkpoint_path,
         model_config=model_config,
-        vocab_version="v2_sexp_dms",
+        vocab_version="v2_1_sexp_dms",
         device="cuda:0",
     )
     print("planner loaded successfully.\n")
@@ -165,7 +165,7 @@ def main() -> None:
         print("-" * 40)
 
         # create balanced batches
-        specs_with_meta = [(spec, f"spec-{i}", spec.route_length) for i, spec in enumerate(all_specs)]
+        specs_with_meta = [(spec, f"spec-{i}", spec.route_depth) for i, spec in enumerate(all_specs)]
         batches = create_balanced_batches(specs_with_meta, batch_size)
         batch_specs = [[spec for spec, _, _ in batch] for batch in batches]
         print(f"  created {len(batch_specs)} balanced batches")

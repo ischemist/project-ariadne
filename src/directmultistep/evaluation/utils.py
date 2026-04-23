@@ -28,18 +28,18 @@ def create_balanced_batches(
     """
     creates balanced batches of synthesis specifications for efficient inference.
 
-    specs are grouped by the route_length hint (index 2 of SpecWithMeta) to minimize
+    specs are grouped by the route_depth hint (index 2 of SpecWithMeta) to minimize
     padding waste within batches. the hint reflects the depth of the primary reference
     route and is a better complexity proxy than SMILES length, even in prompt modes
     that do not condition on route length (e.g. T mode).
 
     grouping strategy:
-    1. specs WITH a route_length hint: grouped by exact hint value
+    1. specs WITH a route_depth hint: grouped by exact hint value
     2. specs WITHOUT a hint (None): grouped by SMILES length as fallback proxy
     3. the two groups are never mixed in the same batch
 
     args:
-        specs: list of SpecWithMeta tuples (spec, target_id, route_length_hint)
+        specs: list of SpecWithMeta tuples (spec, target_id, route_depth_hint)
         batch_size: maximum number of specs per batch
 
     returns:
@@ -54,7 +54,7 @@ def create_balanced_batches(
     if not specs:
         return []
 
-    # separate specs by whether they have a route_length hint
+    # separate specs by whether they have a route_depth hint
     specs_with_hint: dict[int, list[SpecWithMeta]] = defaultdict(list)
     specs_without_hint: dict[int, list[SpecWithMeta]] = defaultdict(list)
 
@@ -63,7 +63,7 @@ def create_balanced_batches(
         if hint is not None:
             specs_with_hint[hint].append(item)
         else:
-            specs_without_hint[len(spec.target)].append(item)
+            specs_without_hint[len(spec.query)].append(item)
 
     batches: list[list[SpecWithMeta]] = []
 

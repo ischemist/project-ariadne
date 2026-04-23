@@ -18,7 +18,7 @@ class RouteNode:
 ### Properties
 
 - `starting_materials`: List of leaf node SMILES
-- `route_length`: Tree depth (number of reaction steps)
+- `route_depth`: Tree depth (number of reaction steps)
 
 ## Parsing Pipeline
 
@@ -61,7 +61,7 @@ route = RouteNode.from_s_expr(
 
 # Access properties
 route.starting_materials  # ["CC", "O"]
-route.route_length        # 1
+route.route_depth         # 1
 
 # Convert back
 route.to_s_expr()  # "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"

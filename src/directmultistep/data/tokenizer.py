@@ -1,6 +1,5 @@
 """tokenizers for converting RouteNode objects into sequences of integers."""
 
-import re
 from abc import ABC, abstractmethod
 
 from directmultistep.configs import VocabConfig
@@ -129,43 +128,54 @@ class PromptAwareTokenizer(Tokenizer, ABC):
 
 
 class SExpressionTokenizer(PromptAwareTokenizer):
-    """tokenizer for the v2 s-expression format."""
+    """tokenizer for the wrapper-based s-expression format."""
 
     STRUCTURAL_TOKENS: set[str] = {
         "(",
         ")",
+        "task",
+        "spec",
+        "route",
         "leaf",
         "reaction",
         "mol",
+        "blob",
         "children",
-        "target",
-        "route_length",
-        "required_sms",
+        "query",
+        "stock",
+        "route_depth",
+        "route_steps",
+        "depth_class",
+        "steps_class",
+        "required_leaves",
+        "in_stock",
+        "short",
+        "medium",
+        "long",
     }
 
     sos_token: str = "<sos>"
     eos_token: str = "<eos>"
     pad_token: str = "<pad>"
-    prompt_delimiter: tuple[str, str] = ("(", "reaction")
+    prompt_delimiter: tuple[str, str] = ("(", "route")
 
     def find_prompt_end_index(self, token_ids: list[int]) -> int:
         """
         finds the index that marks the end of the prompt.
-        the prompt ends right before the `(reaction ...` part begins.
+        the prompt ends right before the route subtree begins.
         """
         if self.vocab is None or self.inv_vocab is None:
             raise TokenizationError("vocabulary not set. call set_vocab() before using this method.")
 
         try:
-            lparen_id = self.vocab[self.prompt_delimiter[0]]
-            reaction_id = self.vocab[self.prompt_delimiter[1]]
+            left_delimiter_id = self.vocab[self.prompt_delimiter[0]]
+            right_delimiter_id = self.vocab[self.prompt_delimiter[1]]
         except KeyError as e:
-            # if delimiter isn't in vocab, something is very wrong.
             raise TokenizationError(f"prompt delimiter tokens '{self.prompt_delimiter}' not in vocabulary.") from e
 
         for i in range(len(token_ids) - 1):
-            if token_ids[i] == lparen_id and token_ids[i + 1] == reaction_id:
-                return i  # the index of the opening parenthesis of the reaction
+            if token_ids[i] == left_delimiter_id and token_ids[i + 1] == right_delimiter_id:
+                return i
         return len(token_ids)  # if not found, the whole thing is a prompt
 
     def tokenize(self, route_str: str) -> list[str]:
@@ -186,29 +196,11 @@ class SExpressionTokenizer(PromptAwareTokenizer):
         return " ".join(tokens)
 
 
-class LegacyDictTokenizer(Tokenizer):
-    """tokenizer for the v1 stringified dict format."""
-
-    sos_token: str = "<SOS>"
-    eos_token: str = "?"
-    pad_token: str = " "
-
-    _pattern = re.compile(r"('smiles':|'children':|\[|\]|{|}|.)")
-
-    def tokenize(self, route_str: str) -> list[str]:
-        """splits a legacy dict string into its idiosyncratic tokens."""
-        return self._pattern.findall(route_str)
-
-    def detokenize(self, tokens: list[str]) -> str:
-        """reconstructs a legacy dict string by simple concatenation."""
-        return "".join(tokens)
-
-
 if __name__ == "__main__":
     from directmultistep.data.io import load_vocab_config
 
-    tokenizer = LegacyDictTokenizer()
-    ps = "{'smiles':'CCO','children':[{'smiles':'CC'}]}"
+    tokenizer = SExpressionTokenizer()
+    ps = "(task (spec (query (mol CCO))) (route (leaf (mol CCO))))"
 
     tokens = tokenizer.tokenize(ps)
     print(tokens)
@@ -216,6 +208,6 @@ if __name__ == "__main__":
     reconstructed_str = tokenizer.detokenize(tokens)
     print(reconstructed_str)
 
-    tokenizer.set_vocab(load_vocab_config("v1_dms"))
+    tokenizer.set_vocab(load_vocab_config("v2_1_sexp_dms"))
     token_ids = tokenizer.encode(ps)
     print(token_ids)

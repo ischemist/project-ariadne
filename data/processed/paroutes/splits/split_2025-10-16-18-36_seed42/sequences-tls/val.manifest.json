@@ -4,19 +4,19 @@
   "source_route_count": 3274,
   "files": [
     {
-      "filename": "val-target.sexpr.gz",
+      "filename": "val-query.sexpr.gz",
       "sequence_count": 3274
     },
     {
-      "filename": "val-target-length.sexpr.gz",
+      "filename": "val-query-depth.sexpr.gz",
       "sequence_count": 3274
     },
     {
-      "filename": "val-target-sm.sexpr.gz",
+      "filename": "val-query-leaves-combined.sexpr.gz",
       "sequence_count": 3274
     },
     {
-      "filename": "val-target-length-sm.sexpr.gz",
+      "filename": "val-query-depth-leaves-combined.sexpr.gz",
       "sequence_count": 3274
     }
   ]

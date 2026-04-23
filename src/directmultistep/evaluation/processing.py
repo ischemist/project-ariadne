@@ -23,7 +23,7 @@ def filter_and_deduplicate_beam(
             parsed_spec, route = parsed_result.spec, parsed_result.route.canonicalize()
 
             # 2. validate against spec
-            if parsed_spec.target != spec.target:
+            if parsed_spec.query != spec.query:
                 continue
             is_valid_for_spec, _ = spec.validate_route(route)
             if not is_valid_for_spec:

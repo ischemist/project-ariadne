@@ -1,0 +1,81 @@
+version: 2.1
+description: Vocabulary for rooted v2.1 synthesis task S-expressions
+special_tokens:
+- <sos>
+- <eos>
+- <pad>
+vocab:
+  <sos>: 0
+  <eos>: 1
+  <pad>: 2
+  (: 3
+  ): 4
+  task: 5
+  spec: 6
+  route: 7
+  children: 8
+  leaf: 9
+  reaction: 10
+  mol: 11
+  query: 12
+  stock: 13
+  route_depth: 14
+  route_steps: 15
+  depth_class: 16
+  steps_class: 17
+  required_leaves: 18
+  in_stock: 19
+  blob: 20
+  short: 21
+  medium: 22
+  long: 23
+  '#': 24
+  +: 25
+  '-': 26
+  /: 27
+  '0': 28
+  '1': 29
+  '2': 30
+  '3': 31
+  '4': 32
+  '5': 33
+  '6': 34
+  '7': 35
+  '8': 36
+  '9': 37
+  '=': 38
+  '@': 39
+  B: 40
+  C: 41
+  F: 42
+  H: 43
+  I: 44
+  K: 45
+  L: 46
+  M: 47
+  N: 48
+  O: 49
+  P: 50
+  S: 51
+  Z: 52
+  '[': 53
+  \: 54
+  ']': 55
+  a: 56
+  c: 57
+  e: 58
+  g: 59
+  i: 60
+  l: 61
+  n: 62
+  o: 63
+  p: 64
+  r: 65
+  s: 66
+  u: 67
+metadata:
+  max_sequence_lengths:
+    query_only: 1164
+    query_leaves: 1199
+    query_depth: 1169
+    query_depth_leaves: 1204

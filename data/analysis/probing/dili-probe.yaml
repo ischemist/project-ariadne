@@ -5,7 +5,7 @@ task_type: classification
 # model checkpoint configuration
 logbook_dir: data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3
 checkpoint_tokens: "19900187746"
-vocab_version: v2_sexp_dms
+vocab_version: v2_1_sexp_dms
 
 # dataset configuration
 dataset:
@@ -16,7 +16,7 @@ dataset:
 # feature extraction configuration
 extraction:
   layers: all  # extract all layers (0 to n-1, plus final)
-  pooling_strategy: target_prompt
+  pooling_strategy: query_prompt
   batch_size: 32
   device: cpu
 

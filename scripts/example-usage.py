@@ -39,18 +39,14 @@ def demonstrate_route_analysis(name: str, route: RouteNode) -> None:
     print(f"Route: {name}")
     print(f"{'=' * 70}")
 
-    print(f"\nTarget molecule: {route.smiles}")
-    print(f"Route length (depth): {route.route_length}")
+    print(f"\nQuery/root molecule: {route.smiles}")
+    print(f"Route depth: {route.route_depth}")
     print(f"Starting materials: {route.starting_materials}")
     print(f"Number of starting materials: {len(route.starting_materials)}")
 
     print("\nS-expression representation:")
     sexpr = route.to_s_expr()
     print(f"  {sexpr[:100]}..." if len(sexpr) > 100 else f"  {sexpr}")
-
-    print("\nDictionary representation (legacy):")
-    dict_repr = route.to_str_dict()
-    print(f"  {dict_repr[:100]}..." if len(dict_repr) > 100 else f"  {dict_repr}")
 
 
 def demonstrate_spec_creation(route: RouteNode) -> SynthesisSpec:
@@ -62,16 +58,16 @@ def demonstrate_spec_creation(route: RouteNode) -> SynthesisSpec:
     spec = infer_spec_from_route(route)
 
     print("\nInferred specification:")
-    print(f"  Target: {spec.target}")
-    print(f"  Route length: {spec.route_length}")
-    print(f"  Required SMs: {spec.required_sms}")
+    print(f"  Query: {spec.query}")
+    print(f"  Route depth: {spec.route_depth}")
+    print(f"  Required leaves: {spec.required_leaves}")
 
-    custom_spec = SynthesisSpec.from_str(target=route.smiles, route_length=route.route_length, required_sms=None)
+    custom_spec = SynthesisSpec.from_str(query=route.smiles, route_depth=route.route_depth, required_leaves=None)
 
     print("\nCustom specification (no SM constraints):")
-    print(f"  Target: {custom_spec.target}")
-    print(f"  Route length: {custom_spec.route_length}")
-    print(f"  Required SMs: {custom_spec.required_sms}")
+    print(f"  Query: {custom_spec.query}")
+    print(f"  Route depth: {custom_spec.route_depth}")
+    print(f"  Required leaves: {custom_spec.required_leaves}")
 
     return spec
 
@@ -110,13 +106,13 @@ def demonstrate_generation_parsing(training_seq: str) -> SynthesisResult:
 
     print("\nParsed result:")
     print("  Specification:")
-    print(f"    Target: {result.spec.target}")
-    print(f"    Route length: {result.spec.route_length}")
-    print(f"    Required SMs: {result.spec.required_sms}")
+    print(f"    Query: {result.spec.query}")
+    print(f"    Route depth: {result.spec.route_depth}")
+    print(f"    Required leaves: {result.spec.required_leaves}")
 
     print("\n  Route:")
-    print(f"    Target: {result.route.smiles}")
-    print(f"    Depth: {result.route.route_length}")
+    print(f"    Query/root: {result.route.smiles}")
+    print(f"    Depth: {result.route.route_depth}")
     print(f"    Starting materials: {result.route.starting_materials}")
 
     print("\n  Validation:")
@@ -141,24 +137,24 @@ def demonstrate_validation() -> None:
     print(f"\nRoute: {route.smiles}")
     print(f"  Uses SMs: {route.starting_materials}")
 
-    spec_valid = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "O"])
+    spec_valid = SynthesisSpec.from_str(query="CCO", required_leaves=["CC", "O"])
 
-    print("\nValidation against spec (required_sms=['CC', 'O']):")
+    print("\nValidation against spec (required_leaves=['CC', 'O']):")
     is_valid, errors = spec_valid.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors if errors else 'None'}")
 
-    spec_invalid = SynthesisSpec.from_str(target="CCO", required_sms=["CC", "CO"])
+    spec_invalid = SynthesisSpec.from_str(query="CCO", required_leaves=["CC", "CO"])
 
-    print("\nValidation against spec (required_sms=['CC', 'CO']):")
+    print("\nValidation against spec (required_leaves=['CC', 'CO']):")
     is_valid, errors = spec_invalid.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors}")
 
-    spec_wrong_length = SynthesisSpec.from_str(target="CCO", route_length=2, required_sms=["CC", "O"])
+    spec_wrong_depth = SynthesisSpec.from_str(query="CCO", route_depth=2, required_leaves=["CC", "O"])
 
-    print("\nValidation against spec (route_length=2):")
-    is_valid, errors = spec_wrong_length.validate_route(route)
+    print("\nValidation against spec (route_depth=2):")
+    is_valid, errors = spec_wrong_depth.validate_route(route)
     print(f"  Valid: {is_valid}")
     print(f"  Errors: {errors}")
 
@@ -170,7 +166,7 @@ def main() -> None:
     print("=" * 70)
 
     tokenizer = SExpressionTokenizer()
-    tokenizer.set_vocab(load_vocab_config("v1_dms"))
+    tokenizer.set_vocab(load_vocab_config("v2_1_sexp_dms"))
 
     routes = load_example_routes()
     print(f"\nLoaded {len(routes)} example routes: {list(routes.keys())}")
@@ -196,6 +192,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-    # route ="<sos> (target O=C(Nn1cnnc1)c1cnc(-c2ccccc2)nc1) (reaction (mol O=C(Nn1cnnc1)c1cnc(-c2ccccc2)nc1) (children (leaf (mol Nn1cnnc1)) (reaction (mol O=C(O)c1cnc(-c2ccccc2)nc1) (children (leaf (mol COC(=O)c1cnc(-c2ccccc2)nc1)))))) <eos>"
-    # obj = RouteNode.from_s_expr(route.replace("<sos>", "").replace("<eos>", ""))
-    # print(obj)

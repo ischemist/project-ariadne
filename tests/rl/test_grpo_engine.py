@@ -179,16 +179,16 @@ def mock_prompt_loader():
         def __init__(self):
             self.specs = [
                 [
-                    SynthesisSpec(target=SmilesStr("CCO")),
-                    SynthesisSpec(target=SmilesStr("CC")),
+                    SynthesisSpec(query=SmilesStr("CCO")),
+                    SynthesisSpec(query=SmilesStr("CC")),
                 ],
                 [
-                    SynthesisSpec(target=SmilesStr("C")),
-                    SynthesisSpec(target=SmilesStr("O")),
+                    SynthesisSpec(query=SmilesStr("C")),
+                    SynthesisSpec(query=SmilesStr("O")),
                 ],
                 [
-                    SynthesisSpec(target=SmilesStr("N")),
-                    SynthesisSpec(target=SmilesStr("CN")),
+                    SynthesisSpec(query=SmilesStr("N")),
+                    SynthesisSpec(query=SmilesStr("CN")),
                 ],
             ]
             self.index = 0
@@ -229,7 +229,7 @@ def mock_tokenizer():
 
     def decode_mock(token_ids):
         # Return a simple s-expression
-        return "<sos> (target CCO) (leaf (mol CCO)) <eos>"
+        return "<sos> (task (spec (query (mol CCO))) (route (leaf (mol CCO)))) <eos>"
 
     tokenizer.encode = MagicMock(side_effect=encode_mock)
     tokenizer.decode = MagicMock(side_effect=decode_mock)
@@ -413,8 +413,8 @@ def test_collect_rollouts_populates_buffer(
 
     buffer = RolloutBuffer()
     prompt_specs = [
-        SynthesisSpec(target=SmilesStr("CCO")),
-        SynthesisSpec(target=SmilesStr("CC")),
+        SynthesisSpec(query=SmilesStr("CCO")),
+        SynthesisSpec(query=SmilesStr("CC")),
     ]
 
     B = len(prompt_specs)

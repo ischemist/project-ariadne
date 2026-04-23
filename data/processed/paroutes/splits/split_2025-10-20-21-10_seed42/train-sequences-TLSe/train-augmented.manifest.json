@@ -10,7 +10,7 @@
       "none"
     ],
     "spec_variations_used": [
-      "target-length-sm-each"
+      "query-depth-leaves-each"
     ]
   },
   "sequence_file": "train-augmented.sexpr.gz",

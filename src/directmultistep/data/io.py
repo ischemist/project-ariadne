@@ -91,4 +91,4 @@ def load_stock(path: Path, skip_header: bool = False) -> set[SmilesStr]:
 
 
 if __name__ == "__main__":
-    print(load_vocab_config("v1_dms"))
+    print(load_vocab_config("v2_1_sexp_dms"))

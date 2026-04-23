@@ -61,7 +61,7 @@ def route_multi_level() -> RouteDict:
 @pytest.fixture
 def tokenizer() -> Tokenizer:
     tokenizer = SExpressionTokenizer()
-    tokenizer.set_vocab(load_vocab_config("v2_sexp_dms"))
+    tokenizer.set_vocab(load_vocab_config("v2_1_sexp_dms"))
     return tokenizer
 
 

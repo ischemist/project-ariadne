@@ -16,7 +16,7 @@ from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.sexpr import Atom, List, SExpr
 from directmultistep.data.sexpr import parse as parse_sexpr
 from directmultistep.exceptions import RouteParsingError
-from directmultistep.types import LegacyRouteDict, RouteDict, SmilesStr
+from directmultistep.types import RouteDict, RouteTreeDict, SmilesStr
 
 
 class PermutationStrategy(Enum):
@@ -155,11 +155,18 @@ class RouteNode:
         return materials
 
     @property
-    def route_length(self) -> int:
-        """Return the length of the synthesis route (depth of the tree)."""
+    def route_depth(self) -> int:
+        """Return the maximum root-to-leaf depth of the route tree."""
         if not self.children:
             return 0
-        return 1 + max(child.route_length for child in self.children)
+        return 1 + max(child.route_depth for child in self.children)
+
+    @property
+    def route_steps(self) -> int:
+        """Return the total number of reaction nodes in the route tree."""
+        if not self.children:
+            return 0
+        return 1 + sum(child.route_steps for child in self.children)
 
     def get_deepest_leaf(self) -> SmilesStr:
         """
@@ -196,13 +203,9 @@ class RouteNode:
         canonical_children = tuple(child.canonicalize() for child in self.children)
         return RouteNode(smiles=canonical_smiles, children=canonical_children)
 
-    def to_str_dict(self) -> str:
-        """Return a string representation of the route as a dictionary."""
-        return str(self.to_dict()).replace(" ", "")
-
-    def to_dict(self) -> LegacyRouteDict:
-        """Return a legacy dictionary representation of the route."""
-        res: LegacyRouteDict = {"smiles": self.smiles}
+    def to_dict(self) -> RouteTreeDict:
+        """Return a recursive dictionary representation of the route."""
+        res: RouteTreeDict = {"smiles": self.smiles}
         if self.children:
             res["children"] = [child.to_dict() for child in self.children]
         return res
@@ -429,7 +432,6 @@ class RouteNode:
 
 
 if __name__ == "__main__":
-    # Example usage
     route_dict = {
         "smiles": "CCO",
         "children": [
@@ -438,6 +440,6 @@ if __name__ == "__main__":
         ],
     }
     route = RouteNode.from_dict(route_dict)
-    print(route.to_str_dict())
+    print(route.to_s_expr())
 
     print(RouteNode.from_s_expr("( leaf ( mol C = O ) )"))

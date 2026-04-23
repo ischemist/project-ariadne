@@ -11,102 +11,120 @@ from __future__ import annotations
 import torch
 from torch.nn.utils.rnn import pad_sequence
 
+from directmultistep.data.prompt import SynthesisSpec
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.model.components.decoder import Decoder
 
 type Tensor = torch.Tensor
 
 
-class TargetTokenSpan:
-    """indices for the `(target SMILES)` prompt segment."""
+class QueryTokenSpan:
+    """indices for the canonical `(query (mol ...))` prompt segment."""
 
     def __init__(
         self,
         *,
-        open_paren_idx: int,
-        target_keyword_idx: int,
+        query_open_paren_idx: int,
+        query_keyword_idx: int,
+        mol_open_paren_idx: int,
+        mol_keyword_idx: int,
         token_start: int,
         token_end: int,
-        close_paren_idx: int,
+        mol_close_paren_idx: int,
+        query_close_paren_idx: int,
     ) -> None:
-        self.open_paren_idx = open_paren_idx
-        self.target_keyword_idx = target_keyword_idx
+        self.query_open_paren_idx = query_open_paren_idx
+        self.query_keyword_idx = query_keyword_idx
+        self.mol_open_paren_idx = mol_open_paren_idx
+        self.mol_keyword_idx = mol_keyword_idx
         self.token_start = token_start
         self.token_end = token_end
-        self.close_paren_idx = close_paren_idx
+        self.mol_close_paren_idx = mol_close_paren_idx
+        self.query_close_paren_idx = query_close_paren_idx
 
-    def shifted(self, offset: int) -> TargetTokenSpan:
+    def shifted(self, offset: int) -> QueryTokenSpan:
         """shift all indices by a left-padding offset."""
-        return TargetTokenSpan(
-            open_paren_idx=self.open_paren_idx + offset,
-            target_keyword_idx=self.target_keyword_idx + offset,
+        return QueryTokenSpan(
+            query_open_paren_idx=self.query_open_paren_idx + offset,
+            query_keyword_idx=self.query_keyword_idx + offset,
+            mol_open_paren_idx=self.mol_open_paren_idx + offset,
+            mol_keyword_idx=self.mol_keyword_idx + offset,
             token_start=self.token_start + offset,
             token_end=self.token_end + offset,
-            close_paren_idx=self.close_paren_idx + offset,
+            mol_close_paren_idx=self.mol_close_paren_idx + offset,
+            query_close_paren_idx=self.query_close_paren_idx + offset,
         )
 
 
-def locate_target_tokens(
+def locate_query_tokens(
     prompt: str,
     tokenizer: SExpressionTokenizer,
-) -> TargetTokenSpan:
+) -> QueryTokenSpan:
     """
-    locate the start and end indices of the target SMILES tokens in a prompt.
+    locate the start and end indices of the query molecule tokens in a prompt.
 
-    for a prompt like "<sos> (target CCO)", this returns the token positions
-    corresponding to the SMILES string only (not including <sos>, parentheses, or 'target').
+    for a prompt like "<sos> (task (spec (query (mol CCO))))", this returns
+    the token positions corresponding to the molecule only.
 
     args:
-        prompt: the full prompt string, e.g., "<sos> (target CCO)"
+        prompt: the full prompt string, e.g., "<sos> (task (spec (query (mol CCO))))"
         tokenizer: tokenizer instance for encoding
 
     returns:
-        TargetTokenSpan with the indices for the surrounding prompt structure and
+        QueryTokenSpan with the indices for the surrounding prompt structure and
         the SMILES token range.
 
     example:
-        prompt = "<sos> (target CCO)"
-        # tokens: ['<sos>', '(', 'target', 'C', 'C', 'O', ')']
-        # indices:    0      1      2       3    4    5    6
-        returns token_start=3, token_end=5  # SMILES tokens are at positions 3-5
+        prompt = "<sos> (task (spec (query (mol CCO))))"
+        # tokens: ['<sos>', '(', 'task', '(', 'spec', '(', 'query', '(', 'mol', 'C', 'C', 'O', ')', ')', ')', ')']
+        returns token_start=9, token_end=11
     """
     tokens = tokenizer.encode(prompt, add_special_tokens=False)
     token_strings = [tokenizer.decode([t]) for t in tokens]
 
-    # find the opening parenthesis and 'target' keyword
+    query_open_paren_idx: int | None = None
+    for idx in range(len(token_strings) - 3):
+        if token_strings[idx : idx + 4] == ["(", "query", "(", "mol"]:
+            query_open_paren_idx = idx
+            break
+
+    if query_open_paren_idx is None:
+        raise ValueError(f"malformed prompt: expected '(query (mol ...))' structure in '{prompt}'")
+
+    query_keyword_idx = query_open_paren_idx + 1
+    mol_open_paren_idx = query_open_paren_idx + 2
+    mol_keyword_idx = query_open_paren_idx + 3
+    start_idx = mol_keyword_idx + 1
+
     try:
-        paren_idx = token_strings.index("(")
-        target_idx = token_strings.index("target", paren_idx)
+        mol_close_paren_idx = token_strings.index(")", start_idx)
     except ValueError as e:
-        raise ValueError(f"malformed prompt: expected '(target ...)' structure in '{prompt}'") from e
+        raise ValueError(f"malformed prompt: missing closing ')' after query mol in '{prompt}'") from e
 
-    # SMILES starts after 'target' keyword
-    start_idx = target_idx + 1
-
-    # find the closing parenthesis to determine where SMILES ends
-    try:
-        close_paren_idx = token_strings.index(")", start_idx)
-    except ValueError as e:
-        raise ValueError(f"malformed prompt: missing closing ')' after target in '{prompt}'") from e
-
-    # SMILES ends just before the closing parenthesis
-    end_idx = close_paren_idx - 1
+    end_idx = mol_close_paren_idx - 1
 
     if start_idx > end_idx:
-        raise ValueError(f"empty SMILES in prompt: '{prompt}'")
+        raise ValueError(f"empty query molecule in prompt: '{prompt}'")
 
-    return TargetTokenSpan(
-        open_paren_idx=paren_idx,
-        target_keyword_idx=target_idx,
+    query_close_paren_idx = mol_close_paren_idx + 1
+    if query_close_paren_idx >= len(token_strings) or token_strings[query_close_paren_idx] != ")":
+        raise ValueError(f"malformed prompt: missing closing ')' after query in '{prompt}'")
+
+    return QueryTokenSpan(
+        query_open_paren_idx=query_open_paren_idx,
+        query_keyword_idx=query_keyword_idx,
+        mol_open_paren_idx=mol_open_paren_idx,
+        mol_keyword_idx=mol_keyword_idx,
         token_start=start_idx,
         token_end=end_idx,
-        close_paren_idx=close_paren_idx,
+        mol_close_paren_idx=mol_close_paren_idx,
+        query_close_paren_idx=query_close_paren_idx,
     )
 
 
 def apply_pooling(
     hidden_states_BLD: Tensor,
-    span: TargetTokenSpan,
+    span: QueryTokenSpan,
     pooling: str,
     sos_idx: int = 0,
 ) -> Tensor:
@@ -115,32 +133,32 @@ def apply_pooling(
 
     args:
         hidden_states_BLD: hidden states tensor, shape (batch, seq_len, hidden_dim)
-        token_start: start index of target tokens (inclusive)
-        token_end: end index of target tokens (inclusive)
-        pooling: pooling strategy - "last", "mean", "first", "sos", "target_prompt"
+        token_start: start index of query molecule tokens (inclusive)
+        token_end: end index of query molecule tokens (inclusive)
+        pooling: pooling strategy - "last", "mean", "first", "sos", "query_prompt"
         sos_idx: index of the <sos> token (default 0)
 
     returns:
         tensor of shape (batch, hidden_dim)
     """
     if pooling == "last":
-        # last token of target SMILES
+        # last token of query molecule
         return hidden_states_BLD[:, span.token_end, :]
     elif pooling == "close_paren":
-        # the closing parenthesis token after the smiles
-        return hidden_states_BLD[:, span.close_paren_idx, :]
+        # the closing parenthesis token after the molecule
+        return hidden_states_BLD[:, span.mol_close_paren_idx, :]
     elif pooling == "first":
-        # first token of target SMILES
+        # first token of query molecule
         return hidden_states_BLD[:, span.token_start, :]
     elif pooling == "mean":
-        # average over all target SMILES tokens
+        # average over all query molecule tokens
         return hidden_states_BLD[:, span.token_start : span.token_end + 1, :].mean(dim=1)
     elif pooling == "sos":
         # the <sos> token (global sequence representation)
         return hidden_states_BLD[:, sos_idx, :]
-    elif pooling == "target_prompt":
-        # average over entire "(target SMILES)" including parentheses and keyword
-        return hidden_states_BLD[:, span.open_paren_idx : span.close_paren_idx + 1, :].mean(dim=1)
+    elif pooling == "query_prompt":
+        # average over the whole `(query (mol ...))` field
+        return hidden_states_BLD[:, span.query_open_paren_idx : span.query_close_paren_idx + 1, :].mean(dim=1)
     else:
         raise ValueError(f"unknown pooling strategy: {pooling}")
 
@@ -159,7 +177,7 @@ def extract_embeddings_batch(
     extract embeddings for a batch of SMILES strings.
 
     this function:
-    1. creates prompts for each SMILES: "<sos> (target SMILES)"
+    1. creates prompts for each SMILES: "<sos> (task (spec (query (mol SMILES))))"
     2. tokenizes and pads the batch
     3. runs a forward pass with the specified layer extraction
     4. applies the specified pooling strategy to get fixed-size embeddings
@@ -169,7 +187,7 @@ def extract_embeddings_batch(
         model: the decoder model (in eval mode)
         tokenizer: tokenizer instance with vocab loaded
         layer_index: which layer to extract from (-1 for final, 0..n-1 for specific layer)
-        pooling: pooling strategy - "last", "mean", "first", "sos", "target_prompt"
+        pooling: pooling strategy - "last", "mean", "first", "sos", "query_prompt"
         device: device to run inference on
         pad_token_id: padding token ID (if None, inferred from tokenizer)
 
@@ -181,13 +199,13 @@ def extract_embeddings_batch(
         pad_token_id = tokenizer.vocab[tokenizer.pad_token]
 
     batch_size = len(smiles_list)
-    prompts = [f"{tokenizer.sos_token} (target {smiles})" for smiles in smiles_list]
+    prompts = [SynthesisSpec.from_str(query=smiles).to_training_prefix() for smiles in smiles_list]
 
     # tokenize all prompts
     encoded_ids = [tokenizer.encode(prompt, add_special_tokens=False) for prompt in prompts]
 
-    # locate target token positions for each prompt (before padding)
-    token_ranges = [locate_target_tokens(prompt, tokenizer) for prompt in prompts]
+    # locate query token positions for each prompt (before padding)
+    token_ranges = [locate_query_tokens(prompt, tokenizer) for prompt in prompts]
 
     # convert to tensors
     prompt_tensors = [torch.tensor(ids, dtype=torch.long, device=device) for ids in encoded_ids]

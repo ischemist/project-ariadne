@@ -13,6 +13,11 @@ from directmultistep.evaluation.processing import filter_and_deduplicate_beam
 from directmultistep.types import SmilesStr
 
 
+def _generation(*, query: str = "CCO", route: str, spec_fields: str = "") -> str:
+    fields = f" {spec_fields}" if spec_fields else ""
+    return f"(task (spec (query (mol {query})){fields}) (route {route}))"
+
+
 @pytest.fixture
 def simple_route() -> RouteNode:
     """a simple one-step route: CCO -> CC + O"""
@@ -23,9 +28,9 @@ def simple_route() -> RouteNode:
 def simple_spec(simple_route: RouteNode) -> SynthesisSpec:
     """spec matching the simple_route."""
     return SynthesisSpec(
-        target=simple_route.smiles,
-        route_length=simple_route.route_length,
-        required_sms=simple_route.starting_materials,
+        query=simple_route.smiles,
+        route_depth=simple_route.route_depth,
+        required_leaves=simple_route.starting_materials,
     )
 
 
@@ -42,7 +47,10 @@ def stock() -> set[SmilesStr]:
 def test_filter_valid_route_passes_through(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     valid_route_sexpr = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
-    generation = f"(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) {valid_route_sexpr}"
+    generation = _generation(
+        route=valid_route_sexpr,
+        spec_fields="(route_depth 1) (required_leaves (mol CC) (mol O))",
+    )
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[generation], spec=simple_spec, stock=stock)
@@ -58,8 +66,8 @@ def test_filter_invalid_syntax_is_filtered(simple_spec: SynthesisSpec, stock: se
     # 1. arrange
     invalid_generations = [
         "not even close to valid",
-        "(target CCO) (reaction (mol CCO) (children",  # unclosed parens
-        "(target CCO)",  # missing route
+        "(task (spec (query (mol CCO))) (route (reaction (mol CCO) (children",  # unclosed parens
+        "(task (spec (query (mol CCO))))",  # missing route
         "",  # empty string
     ]
 
@@ -73,8 +81,10 @@ def test_filter_invalid_syntax_is_filtered(simple_spec: SynthesisSpec, stock: se
 @pytest.mark.unit
 def test_filter_target_mismatch_is_filtered(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
-    # spec expects target=CCO, but generation has target=CCC
-    wrong_target_generation = "(target CCC) (reaction (mol CCC) (children (leaf (mol CC)) (leaf (mol C))))"
+    wrong_target_generation = _generation(
+        query="CCC",
+        route="(reaction (mol CCC) (children (leaf (mol CC)) (leaf (mol C))))",
+    )
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[wrong_target_generation], spec=simple_spec, stock=stock)
@@ -84,11 +94,11 @@ def test_filter_target_mismatch_is_filtered(simple_spec: SynthesisSpec, stock: s
 
 
 @pytest.mark.unit
-def test_filter_route_length_mismatch_is_filtered(stock: set[SmilesStr]):
+def test_filter_route_depth_mismatch_is_filtered(stock: set[SmilesStr]):
     # 1. arrange
-    # spec expects route_length=2, but route has length=1
-    spec_with_length = SynthesisSpec.from_str(target="CCO", route_length=2)
-    one_step_route = "(target CCO) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    # spec expects route_depth=2, but route has length=1
+    spec_with_length = SynthesisSpec.from_str(query="CCO", route_depth=2)
+    one_step_route = _generation(route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))")
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[one_step_route], spec=spec_with_length, stock=stock)
@@ -101,8 +111,8 @@ def test_filter_route_length_mismatch_is_filtered(stock: set[SmilesStr]):
 def test_filter_missing_required_sm_is_filtered(stock: set[SmilesStr]):
     # 1. arrange
     # spec requires N as a starting material, but route uses CC and O
-    spec_with_required_sm = SynthesisSpec.from_str(target="CCO", required_sms=["N"])
-    route_without_n = "(target CCO) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    spec_with_required_sm = SynthesisSpec.from_str(query="CCO", required_leaves=["N"])
+    route_without_n = _generation(route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))")
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[route_without_n], spec=spec_with_required_sm, stock=stock)
@@ -116,7 +126,10 @@ def test_filter_out_of_stock_is_filtered(simple_spec: SynthesisSpec):
     # 1. arrange
     # stock only has CC, but route needs CC and O
     limited_stock = {SmilesStr("CC")}
-    route_needs_o = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    route_needs_o = _generation(
+        route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))",
+        spec_fields="(route_depth 1) (required_leaves (mol CC) (mol O))",
+    )
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[route_needs_o], spec=simple_spec, stock=limited_stock)
@@ -128,7 +141,10 @@ def test_filter_out_of_stock_is_filtered(simple_spec: SynthesisSpec):
 @pytest.mark.unit
 def test_filter_no_stock_skips_stock_validation(simple_spec: SynthesisSpec):
     # 1. arrange
-    route = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    route = _generation(
+        route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))",
+        spec_fields="(route_depth 1) (required_leaves (mol CC) (mol O))",
+    )
 
     # 2. act - no stock provided
     results = filter_and_deduplicate_beam(generations=[route], spec=simple_spec, stock=None)
@@ -140,7 +156,10 @@ def test_filter_no_stock_skips_stock_validation(simple_spec: SynthesisSpec):
 @pytest.mark.unit
 def test_filter_deduplicates_identical_routes(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
-    route = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    route = _generation(
+        route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))",
+        spec_fields="(route_depth 1) (required_leaves (mol CC) (mol O))",
+    )
     duplicate_generations = [route, route, route]
 
     # 2. act
@@ -154,8 +173,14 @@ def test_filter_deduplicates_identical_routes(simple_spec: SynthesisSpec, stock:
 def test_filter_deduplicates_canonically_equivalent_routes(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
     # same route but children in different order (canonicalization should make them equal)
-    route_order_1 = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
-    route_order_2 = "(target CCO) (route_length 1) (required_sms (leaf O) (leaf CC)) (reaction (mol CCO) (children (leaf (mol O)) (leaf (mol CC))))"
+    route_order_1 = _generation(
+        route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))",
+        spec_fields="(route_depth 1) (required_leaves (mol CC) (mol O))",
+    )
+    route_order_2 = _generation(
+        route="(reaction (mol CCO) (children (leaf (mol O)) (leaf (mol CC))))",
+        spec_fields="(route_depth 1) (required_leaves (mol O) (mol CC))",
+    )
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[route_order_1, route_order_2], spec=simple_spec, stock=stock)
@@ -168,11 +193,11 @@ def test_filter_deduplicates_canonically_equivalent_routes(simple_spec: Synthesi
 def test_filter_keeps_distinct_valid_routes(stock: set[SmilesStr]):
     # 1. arrange
     # two different valid routes to the same target
-    spec = SynthesisSpec.from_str(target="CCO")
+    spec = SynthesisSpec.from_str(query="CCO")
 
-    route_1 = "(target CCO) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    route_1 = _generation(route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))")
     # different route structure (hypothetical alternative synthesis)
-    route_2 = "(target CCO) (reaction (mol CCO) (children (leaf (mol C)) (leaf (mol CO))))"
+    route_2 = _generation(route="(reaction (mol CCO) (children (leaf (mol C)) (leaf (mol CO))))")
 
     # extend stock to include all needed materials
     extended_stock = {SmilesStr("CC"), SmilesStr("O"), SmilesStr("C"), SmilesStr("CO")}
@@ -189,8 +214,8 @@ def test_filter_returns_empty_on_all_invalid(simple_spec: SynthesisSpec, stock: 
     # 1. arrange
     all_bad = [
         "garbage",
-        "(target WRONG) (leaf (mol WRONG))",
-        "(target CCO) (reaction (mol CCO) (children",
+        _generation(query="WRONG", route="(leaf (mol WRONG))"),
+        "(task (spec (query (mol CCO))) (route (reaction (mol CCO) (children",
     ]
 
     # 2. act
@@ -203,13 +228,16 @@ def test_filter_returns_empty_on_all_invalid(simple_spec: SynthesisSpec, stock: 
 @pytest.mark.unit
 def test_filter_mixed_valid_and_invalid(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
-    valid_route = "(target CCO) (route_length 1) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    valid_route = _generation(
+        route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))",
+        spec_fields="(route_depth 1) (required_leaves (mol CC) (mol O))",
+    )
     generations = [
         "garbage",
         valid_route,
-        "(target WRONG) (leaf (mol WRONG))",
+        _generation(query="WRONG", route="(leaf (mol WRONG))"),
         valid_route,  # duplicate
-        "(target CCO) (reaction (mol CCO) (children",  # invalid syntax
+        "(task (spec (query (mol CCO))) (route (reaction (mol CCO) (children",  # invalid syntax
     ]
 
     # 2. act
@@ -235,7 +263,9 @@ def test_filter_empty_generations_list(simple_spec: SynthesisSpec, stock: set[Sm
 @pytest.mark.unit
 def test_filter_invalid_smiles_is_filtered(simple_spec: SynthesisSpec, stock: set[SmilesStr]):
     # 1. arrange
-    invalid_smiles_generation = "(target CCO) (reaction (mol CCO) (children (leaf (mol INVALID_SMILES_XYZ))))"
+    invalid_smiles_generation = _generation(
+        route="(reaction (mol CCO) (children (leaf (mol INVALID_SMILES_XYZ))))",
+    )
 
     # 2. act
     results = filter_and_deduplicate_beam(generations=[invalid_smiles_generation], spec=simple_spec, stock=stock)
