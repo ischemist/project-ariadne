@@ -596,10 +596,7 @@ def parse_synthesis_spec(spec_str: str) -> SynthesisSpec:
         content = content[: -len(SExpressionTokenizer.eos_token)].strip()
 
     spec_dict, _ = _parse_generation_components(content)
-    try:
-        return _spec_from_dict(spec_dict)
-    except RouteParsingError as e:
-        raise RouteParsingError("missing required `query` in spec string") from e
+    return _spec_from_dict(spec_dict)
 
 
 if __name__ == "__main__":
@@ -621,7 +618,7 @@ if __name__ == "__main__":
     generation = (
         "<sos> "
         "(task (spec (query (mol CCO)) (required_leaves (mol CC) (mol O))) "
-        "(route (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))) "
+        "(route (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))))) "
         "<eos>"
     )
     result = parse_synthesis_generation(generation)

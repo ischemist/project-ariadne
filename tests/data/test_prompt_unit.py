@@ -283,7 +283,7 @@ class TestPromptParsing:
         spec_str = "(task (spec (route_depth 2)))"
 
         # 2. Act & 3. Assert
-        with pytest.raises(RouteParsingError, match="missing required `query` in spec string"):
+        with pytest.raises(RouteParsingError, match="missing required `query` in generation"):
             parse_synthesis_spec(spec_str)
 
     @pytest.mark.unit

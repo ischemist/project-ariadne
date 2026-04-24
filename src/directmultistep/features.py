@@ -11,7 +11,7 @@ from __future__ import annotations
 import torch
 from torch.nn.utils.rnn import pad_sequence
 
-from directmultistep.data.prompt import SynthesisSpec
+from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_spec
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.model.components.decoder import Decoder
 
@@ -79,8 +79,7 @@ def locate_query_tokens(
         # tokens: ['<sos>', '(', 'task', '(', 'spec', '(', 'query', '(', 'mol', 'C', 'C', 'O', ')', ')', ')', ')']
         returns token_start=9, token_end=11
     """
-    tokens = tokenizer.encode(prompt, add_special_tokens=False)
-    token_strings = [tokenizer.decode([t]) for t in tokens]
+    token_strings = tokenizer.tokenize(prompt)
 
     query_open_paren_idx: int | None = None
     for idx in range(len(token_strings) - 3):
@@ -96,15 +95,18 @@ def locate_query_tokens(
     mol_keyword_idx = query_open_paren_idx + 3
     start_idx = mol_keyword_idx + 1
 
-    try:
-        mol_close_paren_idx = token_strings.index(")", start_idx)
-    except ValueError as e:
-        raise ValueError(f"malformed prompt: missing closing ')' after query mol in '{prompt}'") from e
-
-    end_idx = mol_close_paren_idx - 1
-
-    if start_idx > end_idx:
+    spec = parse_synthesis_spec(prompt)
+    query_tokens = tokenizer.tokenize(spec.query)
+    if not query_tokens:
         raise ValueError(f"empty query molecule in prompt: '{prompt}'")
+
+    end_idx = start_idx + len(query_tokens) - 1
+    if token_strings[start_idx : end_idx + 1] != query_tokens:
+        raise ValueError(f"malformed prompt: query tokens do not match parsed molecule in '{prompt}'")
+
+    mol_close_paren_idx = end_idx + 1
+    if mol_close_paren_idx >= len(token_strings) or token_strings[mol_close_paren_idx] != ")":
+        raise ValueError(f"malformed prompt: missing closing ')' after query mol in '{prompt}'")
 
     query_close_paren_idx = mol_close_paren_idx + 1
     if query_close_paren_idx >= len(token_strings) or token_strings[query_close_paren_idx] != ")":
