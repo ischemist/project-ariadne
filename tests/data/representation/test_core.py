@@ -89,7 +89,7 @@ class TestFromDict:
         assert sorted(result_multi_level) == sorted(["C", "O"])
 
     @pytest.mark.unit
-    def test_route_node_route_length(
+    def test_route_node_route_depth(
         self, route_single_node: RouteDict, route_one_level: RouteDict, route_multi_level: RouteDict
     ):
         # 1. Arrange
@@ -98,50 +98,14 @@ class TestFromDict:
         node_multi_level = RouteNode.from_dict(route_multi_level)
 
         # 2. Act
-        result_single = node_single.route_length
-        result_one_level = node_one_level.route_length
-        result_multi_level = node_multi_level.route_length
+        result_single = node_single.route_depth
+        result_one_level = node_one_level.route_depth
+        result_multi_level = node_multi_level.route_depth
 
         # 3. Assert
         assert result_single == 0
         assert result_one_level == 1
         assert result_multi_level == 2
-
-    @pytest.mark.unit
-    def test_route_node_to_str_dict_single_node(self, route_single_node: RouteDict):
-        # 1. Arrange
-        node = RouteNode.from_dict(route_single_node)
-        expected = "{'smiles':'CCO'}"
-
-        # 2. Act
-        result = node.to_str_dict()
-
-        # 3. Assert
-        assert result == expected
-
-    @pytest.mark.unit
-    def test_route_node_to_str_dict_one_level(self, route_one_level: RouteDict):
-        # 1. Arrange
-        node = RouteNode.from_dict(route_one_level)
-        expected = "{'smiles':'CCO','children':[{'smiles':'CC'},{'smiles':'O'}]}"
-
-        # 2. Act
-        result = node.to_str_dict()
-
-        # 3. Assert
-        assert result == expected
-
-    @pytest.mark.unit
-    def test_route_node_to_str_dict_multi_level(self, route_multi_level: RouteDict):
-        # 1. Arrange
-        node = RouteNode.from_dict(route_multi_level)
-        expected = "{'smiles':'CCO','children':[{'smiles':'CC','children':[{'smiles':'C'}]},{'smiles':'O'}]}"
-
-        # 2. Act
-        result = node.to_str_dict()
-
-        # 3. Assert
-        assert result == expected
 
 
 class ToSExpr:

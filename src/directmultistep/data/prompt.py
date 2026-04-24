@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import cast
 
 from directmultistep.chem import canonicalize_smiles
 from directmultistep.data.representation import RouteNode
@@ -39,12 +40,12 @@ class PromptVariation:
 
     @property
     def key(self) -> str:
-        """generates a descriptive key, e.g., 'target-length-sm-deepest'."""
-        parts = ["target"]
+        """generates a descriptive key, e.g., 'query-depth-leaves-deepest'."""
+        parts = ["query"]
         if self.use_length:
-            parts.append("length")
+            parts.append("depth")
         if self.sm_strategy != SmStrategy.NONE:
-            parts.append(f"sm-{self.sm_strategy.value}")
+            parts.append(f"leaves-{self.sm_strategy.value}")
         return "-".join(parts)
 
 
@@ -93,145 +94,208 @@ PROMPT_VARIATION_REGISTRY: dict[PromptMode, PromptVariation] = {
 }
 
 
+class RouteComplexityBucket(StrEnum):
+    """coarse complexity labels used by the v2.1 prompt spec."""
+
+    SHORT = "short"
+    MEDIUM = "medium"
+    LONG = "long"
+
+
 @dataclass(frozen=True)
 class SynthesisSpec:
     """
     specification for a retrosynthesis problem.
 
     defines the constraints and requirements for generating a synthesis route.
-    uses s-expression format with special tokens from SExpressionTokenizer.
+    uses the rooted `task/spec/route` s-expression format.
     """
 
-    target: SmilesStr
-    route_length: int | None = None
-    required_sms: list[SmilesStr] | None = None
+    query: SmilesStr
+    route_depth: int | None = None
+    required_leaves: list[SmilesStr] | None = None
+    stock: str | None = None
+    route_steps: int | None = None
+    depth_class: RouteComplexityBucket | None = None
+    steps_class: RouteComplexityBucket | None = None
 
     @classmethod
     def from_str(
         cls,
-        target: str,
-        route_length: int | None = None,
-        required_sms: list[str] | None = None,
+        *,
+        query: str,
+        route_depth: int | None = None,
+        required_leaves: list[str] | None = None,
+        stock: str | None = None,
+        route_steps: int | None = None,
+        depth_class: RouteComplexityBucket | str | None = None,
+        steps_class: RouteComplexityBucket | str | None = None,
     ) -> SynthesisSpec:
         """
         create a SynthesisSpec from raw string inputs, with validation.
         """
-        canon_target = canonicalize_smiles(target)
+        canon_query = canonicalize_smiles(query)
 
-        canon_reqs: list[SmilesStr] | None = None
-        if required_sms:
-            canon_reqs = [canonicalize_smiles(sm) for sm in required_sms]
+        canon_required_leaves: list[SmilesStr] | None = None
+        if required_leaves:
+            canon_required_leaves = [canonicalize_smiles(sm) for sm in required_leaves]
         return cls(
-            target=canon_target,
-            route_length=route_length,
-            required_sms=canon_reqs,
+            query=canon_query,
+            route_depth=route_depth,
+            required_leaves=canon_required_leaves,
+            stock=stock,
+            route_steps=route_steps,
+            depth_class=cls._normalize_bucket(depth_class, field_name="depth_class"),
+            steps_class=cls._normalize_bucket(steps_class, field_name="steps_class"),
         )
 
     @classmethod
     def _from_canon_str(
-        cls, target: SmilesStr, route_length: int | None = None, required_sms: list[SmilesStr] | None = None
+        cls,
+        *,
+        query: SmilesStr,
+        route_depth: int | None = None,
+        required_leaves: list[SmilesStr] | None = None,
+        stock: str | None = None,
+        route_steps: int | None = None,
+        depth_class: RouteComplexityBucket | str | None = None,
+        steps_class: RouteComplexityBucket | str | None = None,
     ) -> SynthesisSpec:
         """
         create a SynthesisSpec from canonical string inputs. An internal method for performance when constructing
         spec from canonicalized routes
         """
         return cls(
-            target=target,
-            route_length=route_length,
-            required_sms=required_sms,
+            query=query,
+            route_depth=route_depth,
+            required_leaves=required_leaves,
+            stock=stock,
+            route_steps=route_steps,
+            depth_class=cls._normalize_bucket(depth_class, field_name="depth_class"),
+            steps_class=cls._normalize_bucket(steps_class, field_name="steps_class"),
         )
 
-    def _build_prefix(self, *, include_sos: bool = True) -> str:
-        """build common metadata prefix.
+    @classmethod
+    def _normalize_bucket(
+        cls,
+        bucket: RouteComplexityBucket | str | None,
+        *,
+        field_name: str,
+    ) -> RouteComplexityBucket | None:
+        if bucket is None:
+            return None
+        if isinstance(bucket, RouteComplexityBucket):
+            return bucket
+        try:
+            return RouteComplexityBucket(bucket)
+        except ValueError as e:
+            raise RouteParsingError(f"invalid {field_name}: {bucket}") from e
 
-        args:
-            include_sos: if true, prepend the <sos> token to the prefix.
+    def _build_spec_fields(self) -> list[str]:
+        """build canonical `spec` children."""
+        parts = [f"(query (mol {self.query}))"]
+        if self.stock is not None:
+            parts.append(f"(stock {self.stock})")
+        if self.route_depth is not None:
+            parts.append(f"(route_depth {self.route_depth})")
+        if self.route_steps is not None:
+            parts.append(f"(route_steps {self.route_steps})")
+        if self.depth_class is not None:
+            parts.append(f"(depth_class {self.depth_class.value})")
+        if self.steps_class is not None:
+            parts.append(f"(steps_class {self.steps_class.value})")
+        if self.required_leaves:
+            leaves_str = " ".join(f"(mol {smiles})" for smiles in self.required_leaves)
+            parts.append(f"(required_leaves {leaves_str})")
+        return parts
+
+    def _build_spec_expr(self) -> str:
+        """build the canonical `spec` wrapper."""
+        spec_fields = " ".join(self._build_spec_fields())
+        return f"(spec {spec_fields})"
+
+    def to_training_prefix(self) -> str:
         """
-        parts = []
-        if include_sos:
-            parts.append(SExpressionTokenizer.sos_token)
-        parts.append(f"(target {self.target})")
-        if self.route_length is not None:
-            parts.append(f"(route_length {self.route_length})")
-        if self.required_sms:
-            sms_str = " ".join(f"(leaf {sm})" for sm in self.required_sms)
-            parts.append(f"(required_sms {sms_str})")
-        return " ".join(parts)
+        build the canonical task prefix for training files.
+
+        this returns a rooted task containing only the prompt-side `spec`.
+        """
+        return f"{SExpressionTokenizer.sos_token} (task {self._build_spec_expr()})"
 
     def to_generation_prompt(self, cot_step: str | None = None) -> str:
         """
         build inference prompt for this synthesis problem.
 
         creates a partial sequence that the model will complete:
-        <sos> (target T) [(route_length N)] [(required_sms ...)] (reaction (mol T) (children
+        <sos> (task (spec ...) (route (reaction (mol T) (children
 
         if cot_step is provided, it creates a "chain of thought" prompt that
         prompts the model for that piece of metadata first.
 
         args:
             cot_step: the name of the s-expression field to prompt for,
-                      e.g., "route_length" or "required_sms".
+                      e.g., "route_depth" or "required_leaves".
                       if none, creates the standard generation prompt.
 
 
         the model is expected to complete the children and close all parentheses.
         """
-        prefix = self._build_prefix()
         if cot_step is None:
-            # standard prompt: model completes the children
-            return f"{prefix} (reaction (mol {self.target}) (children "
-        else:
-            # generalized cot prompt: model must first generate the named field
-            return f"{prefix} ({cot_step} "
+            return (
+                f"{SExpressionTokenizer.sos_token} "
+                f"(task {self._build_spec_expr()} (route (reaction (mol {self.query}) (children "
+            )
 
-    def to_training_prefix(self) -> str:
-        """
-        build metadata prefix for training sequences.
-
-        creates the specification portion without the route:
-        <sos> (target T) [(route_length N)] [(required_sms ...)]
-
-        this is combined with the route s-expression to create full training sequences.
-        """
-        return self._build_prefix()
+        parts = [SExpressionTokenizer.sos_token, "(task", "(spec", *self._build_spec_fields(), f"({cot_step}"]
+        return " ".join(parts)
 
     def to_prompt_prefix(self) -> str:
         """
-        build metadata prefix for prompts without SOS token.
-
-        creates the specification portion for inference prompts:
-        (target T) [(route_length N)] [(required_sms ...)]
-
-        useful for creating prompt files for evaluation without special tokens.
+        build a rooted prompt specification without the SOS token.
         """
-        return self._build_prefix(include_sos=False)
+        return f"(task {self._build_spec_expr()})"
 
     def validate_route(self, route: RouteNode) -> tuple[bool, list[str]]:
         """
         validate that a route satisfies this specification.
 
         checks:
-        - target molecule matches route root
-        - route length matches spec (if specified)
-        - all required_sms appear as leaf nodes (if specified)
+        - query molecule matches route root
+        - route depth matches spec (if specified)
+        - route step count matches spec (if specified)
+        - bucket labels match default bucketization (if specified)
+        - all required leaves appear as leaf nodes (if specified)
 
         returns:
             (is_valid, list_of_error_messages)
         """
         errors = []
 
-        if route.smiles != self.target:
-            errors.append(f"route target '{route.smiles}' != spec target '{self.target}'")
+        if route.smiles != self.query:
+            errors.append(f"route root '{route.smiles}' != spec query '{self.query}'")
 
-        if self.route_length is not None and route.route_length != self.route_length:
-            errors.append(f"route length {route.route_length} != spec length {self.route_length}")
+        if self.route_depth is not None and route.route_depth != self.route_depth:
+            errors.append(f"route depth {route.route_depth} != spec depth {self.route_depth}")
 
-        if self.required_sms is not None:
+        if self.route_steps is not None and route.route_steps != self.route_steps:
+            errors.append(f"route steps {route.route_steps} != spec steps {self.route_steps}")
+
+        if self.depth_class is not None and _bucketize_complexity(route.route_depth) != self.depth_class:
+            errors.append(
+                f"route depth class {_bucketize_complexity(route.route_depth).value} != spec depth class {self.depth_class.value}"
+            )
+
+        if self.steps_class is not None and _bucketize_complexity(route.route_steps) != self.steps_class:
+            errors.append(
+                f"route steps class {_bucketize_complexity(route.route_steps).value} != spec steps class {self.steps_class.value}"
+            )
+
+        if self.required_leaves is not None:
             route_sms = set(route.starting_materials)
-            required = set(self.required_sms)
+            required = set(self.required_leaves)
             missing_sms = required - route_sms
             if missing_sms:
-                errors.append(f"route missing required SMs: {missing_sms}")
+                errors.append(f"route missing required leaves: {missing_sms}")
         return (len(errors) == 0, errors)
 
 
@@ -254,7 +318,7 @@ def build_training_sequence(route: RouteNode, spec: SynthesisSpec) -> str:
     build complete training sequence for language model.
 
     combines specification metadata with route structure:
-    <sos> (target T) [(route_length N)] [(required_sms ...)] <route_sexpr> <eos>
+    <sos> (task (spec ...) (route ...)) <eos>
 
     args:
         route: the synthesis route to encode
@@ -263,9 +327,8 @@ def build_training_sequence(route: RouteNode, spec: SynthesisSpec) -> str:
     returns:
         complete training sequence string
     """
-    prefix = spec.to_training_prefix()
-    route_sexpr = route.to_s_expr()
-    return f"{prefix} {route_sexpr} {SExpressionTokenizer.eos_token}"
+    task_expr = f"(task {spec._build_spec_expr()} (route {route.to_s_expr()}))"
+    return f"{SExpressionTokenizer.sos_token} {task_expr} {SExpressionTokenizer.eos_token}"
 
 
 def infer_spec_from_route(route: RouteNode) -> SynthesisSpec:
@@ -273,7 +336,7 @@ def infer_spec_from_route(route: RouteNode) -> SynthesisSpec:
     create a SynthesisSpec from a RouteNode by extracting metadata.
 
     useful for creating training data when specs aren't explicitly provided.
-    extracts target, route length, and starting materials from the route.
+    extracts the query, route depth, and required leaves from the route.
 
     args:
         route: the synthesis route to analyze
@@ -281,11 +344,20 @@ def infer_spec_from_route(route: RouteNode) -> SynthesisSpec:
     returns:
         specification with metadata extracted from route
     """
-    return SynthesisSpec(
-        target=route.smiles,
-        route_length=route.route_length,
-        required_sms=route.starting_materials,
+    return SynthesisSpec._from_canon_str(
+        query=route.smiles,
+        route_depth=route.route_depth,
+        required_leaves=route.starting_materials,
     )
+
+
+def _bucketize_complexity(value: int) -> RouteComplexityBucket:
+    """bucketize an integer route complexity using the default v2.1 policy."""
+    if value <= 3:
+        return RouteComplexityBucket.SHORT
+    if value <= 6:
+        return RouteComplexityBucket.MEDIUM
+    return RouteComplexityBucket.LONG
 
 
 def _extract_smiles(elements: Sequence[SExpr]) -> str:
@@ -299,14 +371,182 @@ def _extract_smiles(elements: Sequence[SExpr]) -> str:
     return "".join(smiles_parts)
 
 
+def _get_keyword(expr: SExpr) -> str | None:
+    """extract the leading keyword from a list expression."""
+    if not isinstance(expr, SExprList) or not expr.elements:
+        return None
+    first_element = expr.elements[0]
+    if not isinstance(first_element, Atom):
+        return None
+    return first_element.value
+
+
+def _find_child_by_keyword(tree: SExprList, keyword: str) -> SExprList | None:
+    """find a direct child list that starts with the requested keyword."""
+    for child in tree.elements[1:]:
+        if isinstance(child, SExprList) and _get_keyword(child) == keyword:
+            return child
+    return None
+
+
+def _parse_identifier_field(field_tree: SExprList, *, field_name: str) -> str:
+    """parse an opaque identifier field such as `(stock buyables)`."""
+    if len(field_tree.elements) < 2 or not isinstance(field_tree.elements[1], Atom):
+        raise RouteParsingError(f"invalid {field_name}: expected opaque identifier")
+    return field_tree.elements[1].value
+
+
+def _parse_integer_field(field_tree: SExprList, *, field_name: str) -> int:
+    """parse an integer-valued prompt field."""
+    if len(field_tree.elements) < 2 or not isinstance(field_tree.elements[1], Atom):
+        raise RouteParsingError(f"invalid {field_name}: expected integer")
+    try:
+        return int(field_tree.elements[1].value)
+    except ValueError as e:
+        raise RouteParsingError(f"invalid {field_name}: {field_tree.elements[1].value}") from e
+
+
+def _parse_query_field(field_tree: SExprList) -> str:
+    """parse the canonical `(query (mol ...))` field."""
+    if len(field_tree.elements) < 2 or not isinstance(field_tree.elements[1], SExprList):
+        raise RouteParsingError("invalid query: expected `(query (mol ...))`")
+
+    object_tree = field_tree.elements[1]
+    object_keyword = _get_keyword(object_tree)
+    if object_keyword != "mol":
+        raise RouteParsingError(f"unsupported query object type: {object_keyword}")
+    return canonicalize_smiles(_extract_smiles(object_tree.elements[1:]))
+
+
+def _parse_required_leaves_field(field_tree: SExprList) -> list[str]:
+    """parse canonical required leaf payloads."""
+    required_leaves: list[str] = []
+    for child in field_tree.elements[1:]:
+        if not isinstance(child, SExprList):
+            continue
+
+        child_keyword = _get_keyword(child)
+        if child_keyword == "mol":
+            required_leaves.append(_extract_smiles(child.elements[1:]))
+
+    return required_leaves
+
+
+def _parse_spec_field(field_tree: SExprList, spec_dict: dict[str, object]) -> None:
+    """parse one prompt-side field into the normalized spec dictionary."""
+    keyword = _get_keyword(field_tree)
+    if keyword is None:
+        return
+
+    if keyword == "query":
+        spec_dict["query"] = _parse_query_field(field_tree)
+    elif keyword == "route_depth":
+        spec_dict["route_depth"] = _parse_integer_field(field_tree, field_name=keyword)
+    elif keyword == "route_steps":
+        spec_dict["route_steps"] = _parse_integer_field(field_tree, field_name=keyword)
+    elif keyword == "stock":
+        spec_dict["stock"] = _parse_identifier_field(field_tree, field_name=keyword)
+    elif keyword == "depth_class":
+        spec_dict["depth_class"] = _parse_identifier_field(field_tree, field_name=keyword)
+    elif keyword == "steps_class":
+        spec_dict["steps_class"] = _parse_identifier_field(field_tree, field_name=keyword)
+    elif keyword == "required_leaves":
+        spec_dict["required_leaves"] = _parse_required_leaves_field(field_tree)
+
+
+def _parse_spec_tree(tree: SExprList) -> dict[str, object]:
+    """parse a canonical `(spec ...)` tree into normalized spec fields."""
+    if _get_keyword(tree) != "spec":
+        raise RouteParsingError("expected `spec` wrapper")
+
+    spec_dict: dict[str, object] = {}
+    for child in tree.elements[1:]:
+        if isinstance(child, SExprList):
+            _parse_spec_field(child, spec_dict)
+    return spec_dict
+
+
+def _parse_route_wrapper(tree: SExprList) -> SExpr:
+    """extract the route node from a canonical `(route node)` wrapper."""
+    if _get_keyword(tree) != "route":
+        raise RouteParsingError("expected `route` wrapper")
+    if len(tree.elements) < 2 or not isinstance(tree.elements[1], SExprList):
+        raise RouteParsingError("route wrapper missing route node")
+    return tree.elements[1]
+
+
+def _parse_task_tree(tree: SExprList) -> tuple[dict[str, object], SExpr | None]:
+    """parse a canonical rooted task."""
+    if _get_keyword(tree) != "task":
+        raise RouteParsingError("expected `task` wrapper")
+
+    spec_tree = _find_child_by_keyword(tree, "spec")
+    if spec_tree is None:
+        raise RouteParsingError("task missing `spec` wrapper")
+
+    route_tree = _find_child_by_keyword(tree, "route")
+    normalized_spec = _parse_spec_tree(spec_tree)
+    normalized_route = _parse_route_wrapper(route_tree) if route_tree is not None else None
+    return normalized_spec, normalized_route
+
+
+def _parse_generation_components(content: str) -> tuple[dict[str, object], SExpr | None]:
+    """parse generation content in canonical top-level form."""
+    tree = parse_sexpr(content)
+
+    if not isinstance(tree, SExprList):  # pragma: no cover
+        raise RouteParsingError("expected list at root")
+
+    root_keyword = _get_keyword(tree)
+    if root_keyword == "task":
+        return _parse_task_tree(tree)
+    if root_keyword == "spec":
+        return _parse_spec_tree(tree), None
+    raise RouteParsingError("expected rooted `task` or `spec` expression")
+
+
+def _spec_from_dict(spec_dict: dict[str, object]) -> SynthesisSpec:
+    """construct a validated spec from normalized parsed fields."""
+    if "query" not in spec_dict:
+        raise RouteParsingError("missing required `query` in generation")
+
+    route_depth = spec_dict.get("route_depth")
+    required_leaves_raw = spec_dict.get("required_leaves")
+    route_steps = spec_dict.get("route_steps")
+    stock = spec_dict.get("stock")
+    depth_class = spec_dict.get("depth_class")
+    steps_class = spec_dict.get("steps_class")
+
+    assert route_depth is None or isinstance(route_depth, int)
+    if required_leaves_raw is not None:
+        if not isinstance(required_leaves_raw, list) or not all(isinstance(item, str) for item in required_leaves_raw):
+            raise RouteParsingError("invalid required_leaves: expected list of strings")
+        required_leaves = cast(list[str], required_leaves_raw)
+    else:
+        required_leaves = None
+    assert route_steps is None or isinstance(route_steps, int)
+    assert stock is None or isinstance(stock, str)
+    assert depth_class is None or isinstance(depth_class, str)
+    assert steps_class is None or isinstance(steps_class, str)
+
+    return SynthesisSpec.from_str(
+        query=str(spec_dict["query"]),
+        route_depth=route_depth,
+        required_leaves=required_leaves,
+        stock=stock,
+        route_steps=route_steps,
+        depth_class=depth_class,
+        steps_class=steps_class,
+    )
+
+
 def parse_synthesis_generation(generation: str) -> SynthesisResult:
     """
     parse and validate model-generated synthesis route.
 
     handles full generation string including:
     - special tokens (<sos>, <eos>)
-    - metadata tags (target, route_length, required_sms)
-    - route structure
+    - canonical rooted `task/spec/route`
 
     args:
         generation: complete model output string
@@ -323,66 +563,11 @@ def parse_synthesis_generation(generation: str) -> SynthesisResult:
     if content.endswith(SExpressionTokenizer.eos_token):
         content = content[: -len(SExpressionTokenizer.eos_token)].strip()
 
-    tree = parse_sexpr(f"(root {content})")
-
-    if not isinstance(tree, SExprList):  # pragma: no cover (unreachable)
-        raise RouteParsingError("expected list at root")
-
-    spec_dict: dict[str, str | int | list[str]] = {}
-    route_tree: SExpr | None = None
-
-    for element in tree.elements[1:]:
-        if not isinstance(element, SExprList) or len(element.elements) == 0:
-            continue
-
-        keyword = element.elements[0]
-        if not isinstance(keyword, Atom):
-            continue
-
-        if keyword.value == "target":
-            if len(element.elements) >= 2:
-                spec_dict["target"] = _extract_smiles(element.elements[1:])
-
-        elif keyword.value == "route_length":
-            if len(element.elements) >= 2 and isinstance(element.elements[1], Atom):
-                try:
-                    spec_dict["route_length"] = int(element.elements[1].value)
-                except ValueError as e:
-                    raise RouteParsingError(f"invalid route_length value: {element.elements[1].value}") from e
-
-        elif keyword.value == "required_sms":
-            sms = []
-            for mol_expr in element.elements[1:]:
-                if (
-                    isinstance(mol_expr, SExprList)
-                    and len(mol_expr.elements) >= 2
-                    and isinstance(mol_expr.elements[0], Atom)
-                    # prior to 2.0.0-alpha.5 required_sms had (mol ), but (leaf ) is more semantically correct
-                    # so checking for (mol ) is backward compatibility
-                    and mol_expr.elements[0].value in {"mol", "leaf"}
-                ):
-                    sms.append(_extract_smiles(mol_expr.elements[1:]))
-            spec_dict["required_sms"] = sms
-
-        elif keyword.value in ("reaction", "leaf"):
-            route_tree = element
-
-    if "target" not in spec_dict:
-        raise RouteParsingError("missing required 'target' in generation")
-
+    spec_dict, route_tree = _parse_generation_components(content)
     if route_tree is None:
         raise RouteParsingError("missing route structure in generation")
 
-    route_length = spec_dict.get("route_length")
-    assert route_length is None or isinstance(route_length, int)
-    required_sms = spec_dict.get("required_sms")
-    assert required_sms is None or isinstance(required_sms, list)
-
-    spec = SynthesisSpec.from_str(
-        target=str(spec_dict["target"]),
-        route_length=route_length,
-        required_sms=required_sms,
-    )
+    spec = _spec_from_dict(spec_dict)
     route = RouteNode.from_s_expr_tree(route_tree)
 
     is_valid, errors = spec.validate_route(route)
@@ -396,7 +581,7 @@ def parse_synthesis_spec(spec_str: str) -> SynthesisSpec:
     into a SynthesisSpec object.
 
     args:
-        spec_str: e.g., "(target CCO) (route_length 3)"
+        spec_str: e.g., "(task (spec (query (mol CCO)) (route_depth 3)))"
 
     returns:
         a validated SynthesisSpec object.
@@ -404,50 +589,14 @@ def parse_synthesis_spec(spec_str: str) -> SynthesisSpec:
     raises:
         RouteParsingError: if the spec is malformed.
     """
-    # wrap in a root list to ensure it's a valid top-level s-expression
-    tree = parse_sexpr(f"(root {spec_str})")
+    content = spec_str.strip()
+    if content.startswith(SExpressionTokenizer.sos_token):
+        content = content[len(SExpressionTokenizer.sos_token) :].strip()
+    if content.endswith(SExpressionTokenizer.eos_token):
+        content = content[: -len(SExpressionTokenizer.eos_token)].strip()
 
-    if not isinstance(tree, SExprList):  # pragma: no cover
-        raise RouteParsingError("expected list at root of spec")
-
-    spec_dict: dict[str, str | int | list[str]] = {}
-    for element in tree.elements[1:]:
-        if not isinstance(element, SExprList) or len(element.elements) < 2:
-            continue
-
-        keyword_atom = element.elements[0]
-        if not isinstance(keyword_atom, Atom):
-            continue
-        keyword = keyword_atom.value
-
-        if keyword == "target":
-            spec_dict["target"] = _extract_smiles(element.elements[1:])
-        elif keyword == "route_length":
-            if isinstance(element.elements[1], Atom):
-                try:
-                    spec_dict["route_length"] = int(element.elements[1].value)
-                except ValueError as e:
-                    raise RouteParsingError(f"invalid route_length: {element.elements[1].value}") from e
-        elif keyword == "required_sms":
-            sms = []
-            for mol_expr in element.elements[1:]:
-                if (
-                    isinstance(mol_expr, SExprList)
-                    and len(mol_expr.elements) >= 2
-                    and isinstance(mol_expr.elements[0], Atom)
-                    and mol_expr.elements[0].value in {"mol", "leaf"}
-                ):
-                    sms.append(_extract_smiles(mol_expr.elements[1:]))
-            spec_dict["required_sms"] = sms
-
-    if "target" not in spec_dict:
-        raise RouteParsingError("missing required 'target' in spec string")
-
-    return SynthesisSpec.from_str(
-        target=str(spec_dict["target"]),
-        route_length=spec_dict.get("route_length"),  # type: ignore
-        required_sms=spec_dict.get("required_sms"),  # type: ignore
-    )
+    spec_dict, _ = _parse_generation_components(content)
+    return _spec_from_dict(spec_dict)
 
 
 if __name__ == "__main__":
@@ -466,7 +615,12 @@ if __name__ == "__main__":
     print(f"Inference prompt:\n{prompt}")
     print()
 
-    generation = "<sos> (target CCO) (required_sms (leaf CC) (leaf O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))) <eos>"
+    generation = (
+        "<sos> "
+        "(task (spec (query (mol CCO)) (required_leaves (mol CC) (mol O))) "
+        "(route (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O)))))) "
+        "<eos>"
+    )
     result = parse_synthesis_generation(generation)
     print("Parsed result:")
     print(f"  Spec: {result.spec}")

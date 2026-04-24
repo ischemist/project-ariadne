@@ -5,7 +5,7 @@ task_type: regression
 # model checkpoint configuration
 logbook_dir: data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3
 checkpoint_tokens: "19900187746"
-vocab_version: v2_sexp_dms
+vocab_version: v2_1_sexp_dms
 
 # dataset configuration
 dataset:

@@ -46,9 +46,9 @@ def create_balanced_batches(
     within batches. this ensures fair comparison when benchmarking batch vs sequential inference.
 
     grouping strategy:
-    1. specs WITH route_length specified: grouped by exact route_length value
-    2. specs WITHOUT route_length: grouped by SMILES length (proxy for complexity)
-    3. specs with/without route_length are never mixed in the same batch
+    1. specs WITH route_depth specified: grouped by exact route_depth value
+    2. specs WITHOUT route_depth: grouped by SMILES length (proxy for complexity)
+    3. specs with/without route_depth are never mixed in the same batch
 
     args:
         specs: list of synthesis specifications to batch
@@ -66,23 +66,23 @@ def create_balanced_batches(
     if not specs:
         return []
 
-    # separate specs by whether they have route_length specified
+    # separate specs by whether they have route_depth specified
     specs_with_length: dict[int, list[SynthesisSpec]] = defaultdict(list)
     specs_without_length: dict[int, list[SynthesisSpec]] = defaultdict(list)
 
     for spec in specs:
-        if spec.route_length is not None:
-            # group by exact route_length
-            specs_with_length[spec.route_length].append(spec)
+        if spec.route_depth is not None:
+            # group by exact route_depth
+            specs_with_length[spec.route_depth].append(spec)
         else:
             # group by SMILES length as complexity proxy
-            smiles_length = len(spec.target)
+            smiles_length = len(spec.query)
             specs_without_length[smiles_length].append(spec)
 
     # create batches from each group
     batches: list[list[SynthesisSpec]] = []
 
-    # process specs with route_length first, then those without
+    # process specs with route_depth first, then those without
     for group_dict in [specs_with_length, specs_without_length]:
         for key in sorted(group_dict.keys()):
             group_specs = group_dict[key]

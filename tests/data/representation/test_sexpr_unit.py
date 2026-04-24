@@ -255,7 +255,7 @@ class TestFromSExpr:
         assert result.children[0].smiles == "O=Cc1cc(-c2ccccc2F)n(S(=O)(=O)c2cccnc2)c1"
         assert result.children[1].smiles == "CN"
         assert len(result.children[0].children) == 2
-        assert result.route_length == 2
+        assert result.route_depth == 2
 
     @pytest.mark.unit
     def test_from_s_expr_invalid_unexpected_tokens_after(self):

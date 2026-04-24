@@ -307,4 +307,4 @@ if __name__ == "__main__":
     from directmultistep.data.tokenizer import SExpressionTokenizer
 
     tokenizer = SExpressionTokenizer()
-    tokenizer.set_vocab(load_vocab_config("v2_sexp_dms"))
+    tokenizer.set_vocab(load_vocab_config("v2_1_sexp_dms"))

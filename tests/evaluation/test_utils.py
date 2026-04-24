@@ -11,9 +11,9 @@ from directmultistep.evaluation.spec_generator import SpecWithMeta
 from directmultistep.evaluation.utils import create_balanced_batches, format_token_count
 
 
-def _meta(smiles: str, route_length: int | None = None, tid: str = "t") -> SpecWithMeta:
-    """helper: build a SpecWithMeta with the given route_length hint."""
-    return (SynthesisSpec.from_str(smiles), tid, route_length)
+def _meta(smiles: str, route_depth: int | None = None, tid: str = "t") -> SpecWithMeta:
+    """helper: build a SpecWithMeta with the given route_depth hint."""
+    return (SynthesisSpec.from_str(query=smiles), tid, route_depth)
 
 
 # --- format_token_count tests ---
@@ -67,14 +67,14 @@ def test_format_token_count_trillions():
 
 @pytest.mark.unit
 def test_create_balanced_batches_groups_by_hint():
-    """items with the same route_length hint should be grouped together."""
+    """items with the same route_depth hint should be grouped together."""
     # 1. arrange
     items = [
-        _meta("CCO", route_length=1),
-        _meta("CCCO", route_length=1),
-        _meta("CCCCO", route_length=2),
-        _meta("CCCCCO", route_length=2),
-        _meta("CCCCCCO", route_length=3),
+        _meta("CCO", route_depth=1),
+        _meta("CCCO", route_depth=1),
+        _meta("CCCCO", route_depth=2),
+        _meta("CCCCCO", route_depth=2),
+        _meta("CCCCCCO", route_depth=3),
     ]
     batch_size = 2
 
@@ -111,18 +111,18 @@ def test_create_balanced_batches_groups_by_smiles_complexity_when_no_hint():
     # 3. assert
     assert len(batches) == 3
     for batch in batches:
-        smiles_lengths = [len(item[0].target) for item in batch]
+        smiles_lengths = [len(item[0].query) for item in batch]
         assert len(set(smiles_lengths)) == 1  # all specs in a batch share the same SMILES length
 
 
 @pytest.mark.unit
-def test_create_balanced_batches_hint_takes_priority_over_spec_route_length():
-    """the hint (index 2) drives grouping, not spec.route_length — even if they differ."""
+def test_create_balanced_batches_hint_takes_priority_over_spec_route_depth():
+    """the hint (index 2) drives grouping, not spec.route_depth — even if they differ."""
     # 1. arrange
-    # spec has route_length=None (T mode), but hint knows the actual depth
-    spec_a = SynthesisSpec.from_str("CCO")
-    spec_b = SynthesisSpec.from_str("CCCO")
-    spec_c = SynthesisSpec.from_str("CCCCO")
+    # spec has route_depth=None (T mode), but hint knows the actual depth
+    spec_a = SynthesisSpec.from_str(query="CCO")
+    spec_b = SynthesisSpec.from_str(query="CCCO")
+    spec_c = SynthesisSpec.from_str(query="CCCCO")
     items: list[SpecWithMeta] = [
         (spec_a, "a", 2),
         (spec_b, "b", 2),
@@ -145,9 +145,9 @@ def test_create_balanced_batches_handles_mixed_hint_and_none():
     """items with and without a hint should be separated into different groups."""
     # 1. arrange
     items = [
-        _meta("CC", route_length=1),
+        _meta("CC", route_depth=1),
         _meta("CCO"),  # no hint
-        _meta("CCCO", route_length=1),
+        _meta("CCCO", route_depth=1),
         _meta("CCCCO"),  # no hint
     ]
     batch_size = 2
@@ -165,7 +165,7 @@ def test_create_balanced_batches_handles_mixed_hint_and_none():
 def test_create_balanced_batches_respects_batch_size():
     """no batch should exceed the specified batch_size."""
     # 1. arrange
-    items = [_meta("C" * i, route_length=1) for i in range(1, 20)]
+    items = [_meta("C" * i, route_depth=1) for i in range(1, 20)]
     batch_size = 4
 
     # 2. act
@@ -194,7 +194,7 @@ def test_create_balanced_batches_empty_list():
 def test_create_balanced_batches_single_spec():
     """single item should return single batch with one element."""
     # 1. arrange
-    items = [_meta("CCO", route_length=1)]
+    items = [_meta("CCO", route_depth=1)]
     batch_size = 4
 
     # 2. act
@@ -211,9 +211,9 @@ def test_create_balanced_batches_batch_size_one():
     """batch_size=1 should create individual batches for each item."""
     # 1. arrange
     items = [
-        _meta("CCO", route_length=1),
-        _meta("CCCO", route_length=1),
-        _meta("CCCCO", route_length=1),
+        _meta("CCO", route_depth=1),
+        _meta("CCCO", route_depth=1),
+        _meta("CCCCO", route_depth=1),
     ]
     batch_size = 1
 
@@ -230,10 +230,10 @@ def test_create_balanced_batches_preserves_all_items():
     """all input items should appear exactly once in output batches."""
     # 1. arrange
     items = [
-        _meta("CCO", route_length=1, tid="a"),
-        _meta("CCCO", route_length=2, tid="b"),
+        _meta("CCO", route_depth=1, tid="a"),
+        _meta("CCCO", route_depth=2, tid="b"),
         _meta("CCCCO", tid="c"),
-        _meta("CCCCCO", route_length=1, tid="d"),
+        _meta("CCCCCO", route_depth=1, tid="d"),
         _meta("CCCCCCO", tid="e"),
     ]
     batch_size = 2

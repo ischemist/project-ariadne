@@ -1,0 +1,1 @@
+"""packaged vocabulary assets."""

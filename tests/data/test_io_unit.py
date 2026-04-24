@@ -40,7 +40,7 @@ vocab:
     with patch("directmultistep.data.io.resources.files") as mock_files:
         mock_file = mock_open(read_data=valid_yaml)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
-        result = load_vocab_config("v1_dms")
+        result = load_vocab_config("v2_1_sexp_dms")
 
     # Assert: Check that the correct config is returned
     assert result == expected_config
@@ -52,8 +52,8 @@ def test_load_vocab_config_file_not_found():
     with patch("directmultistep.data.io.resources.files") as mock_files:
         mock_files.return_value.joinpath.return_value.open.side_effect = FileNotFoundError("File not found")
 
-        with pytest.raises(ConfigurationError, match="vocab config 'v1_dms_vocab.yaml' not found"):
-            load_vocab_config("v1_dms")
+        with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' not found"):
+            load_vocab_config("v2_1_sexp_dms")
 
 
 @pytest.mark.unit
@@ -71,8 +71,8 @@ vocab:
     with patch("directmultistep.data.io.resources.files") as mock_files:
         mock_file = mock_open(read_data=invalid_yaml)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
-        with pytest.raises(ConfigurationError, match="vocab config 'v1_dms_vocab.yaml' is invalid"):
-            load_vocab_config("v1_dms")
+        with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' is invalid"):
+            load_vocab_config("v2_1_sexp_dms")
 
 
 @pytest.mark.unit
@@ -92,8 +92,8 @@ vocab:
     with patch("directmultistep.data.io.resources.files") as mock_files:
         mock_file = mock_open(read_data=yaml_with_invalid_vocab)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
-        with pytest.raises(ConfigurationError, match="vocab config 'v1_dms_vocab.yaml' is invalid"):
-            load_vocab_config("v1_dms")
+        with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' is invalid"):
+            load_vocab_config("v2_1_sexp_dms")
 
 
 # a simple mock fixture for a valid s-expression

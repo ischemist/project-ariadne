@@ -134,7 +134,7 @@ class TestProcessParoutesFile:
             assert len(routes) == 1
 
             route = routes[0]
-            # Should have the canonical target SMILES
+            # Should have the canonical query/root SMILES
             assert route.smiles == "CNc1nc(Nc2cnn3c2N(C)CC3)ncc1C(F)(F)F"
             # Reaction nodes are flattened, so we get 2 reactants directly
             assert len(route.children) == 2

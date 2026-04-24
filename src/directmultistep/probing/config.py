@@ -32,14 +32,14 @@ class ExtractionConfig(BaseModel):
     """configuration for feature extraction from model checkpoints."""
 
     layers: list[int] | Literal["all"]
-    pooling_strategy: str = "target_prompt"
+    pooling_strategy: str = "query_prompt"
     batch_size: int = Field(32, gt=0)
     device: str = "cpu"
 
     @field_validator("pooling_strategy")
     @classmethod
     def validate_pooling(cls, v: str) -> str:
-        valid = {"last", "mean", "first", "sos", "target_prompt"}
+        valid = {"last", "mean", "first", "sos", "query_prompt"}
         if v not in valid:
             raise ValueError(f"pooling_strategy must be one of {valid}, got '{v}'")
         return v
@@ -94,7 +94,7 @@ class ProbingConfig(BaseModel):
 
     logbook_dir: Path
     checkpoint_tokens: str
-    vocab_version: str = "v2_sexp_dms"
+    vocab_version: str = "v2_1_sexp_dms"
 
     dataset: DatasetConfig
     extraction: ExtractionConfig

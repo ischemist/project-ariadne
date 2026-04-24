@@ -7,18 +7,18 @@ SmilesStr = NewType("SmilesStr", str)
 # --- route data structure types ---
 
 
-class LegacyRouteDict(TypedDict, total=False):
+class RouteTreeDict(TypedDict, total=False):
     """
-    a recursive dictionary representing multistep route. Representation used to train v1 of DMS.
+    a recursive dictionary representation of a multistep route.
     """
 
     smiles: str
-    children: list["LegacyRouteDict"]
+    children: list["RouteTreeDict"]
 
 
 class RouteDict(TypedDict, total=True):
     """
-    a typed dictionary representing the raw structure of a synthesis route. Primarily used for typing when loading from raw data before converting to a RouteNode object. Using LegacyRouteDict (w/ total=False) would lead to unnecessary code complexity.
+    a typed dictionary representing raw route input loaded before conversion to a RouteNode.
     """
 
     smiles: str

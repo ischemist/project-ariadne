@@ -2,7 +2,7 @@
 Fixtures for RL module tests.
 
 Naming Convention for Test Molecules:
-- R = Root molecule (synthesis target)
+- R = Query/root molecule
 - L1M1, L1M2 = Leaf at height 1, molecule 1, 2
 - I1M1, I2M1 = Intermediate at height 1, 2, molecule 1
 - Simple letters A, B, C, D for basic tests
@@ -19,6 +19,11 @@ from directmultistep.data.representation import RouteNode
 from directmultistep.rl.buffer import RLExperience
 from directmultistep.rl.reward import StockCheckReward
 from directmultistep.types import SmilesStr
+
+
+def _generation(*, query: str, route: str) -> str:
+    return f"<sos> (task (spec (query (mol {query}))) (route {route})) <eos>"
+
 
 # =============================================================================
 # Stock Fixtures
@@ -137,14 +142,14 @@ def route_node_2step_partial_stock() -> RouteNode:
 
 @pytest.fixture
 def spec_simple() -> SynthesisSpec:
-    """Simple spec for target R."""
-    return SynthesisSpec(target=SmilesStr("R"))
+    """Simple spec for query R."""
+    return SynthesisSpec(query=SmilesStr("R"))
 
 
 @pytest.fixture
 def spec_leaf_A() -> SynthesisSpec:
     """Spec for single leaf A."""
-    return SynthesisSpec(target=SmilesStr("A"))
+    return SynthesisSpec(query=SmilesStr("A"))
 
 
 # =============================================================================
@@ -156,7 +161,7 @@ def spec_leaf_A() -> SynthesisSpec:
 def route_real_1step_ethanol() -> str:
     """Real chemistry: CCO (ethanol) <- CC (ethane) + O (water)."""
     route = "(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
-    return f"<sos> (target CCO) {route} <eos>"
+    return _generation(query="CCO", route=route)
 
 
 @pytest.fixture
@@ -165,14 +170,14 @@ def route_real_2step_multi() -> str:
     route = (
         "(reaction (mol CNO) (children (reaction (mol CO) (children (leaf (mol C)) (leaf (mol O)))) (leaf (mol N))))"
     )
-    return f"<sos> (target CNO) {route} <eos>"
+    return _generation(query="CNO", route=route)
 
 
 @pytest.fixture
 def route_real_invalid_smiles() -> str:
     """Route with invalid SMILES that will fail parsing."""
     route = "(reaction (mol INVALIDSMILES123) (children (leaf (mol C))))"
-    return f"<sos> (target INVALIDSMILES123) {route} <eos>"
+    return _generation(query="INVALIDSMILES123", route=route)
 
 
 # =============================================================================
@@ -185,7 +190,7 @@ def route_real_1step_partial_stock() -> str:
     """Real chemistry: CCN (ethylamine) <- CC (ethane, in stock) + Cl (chlorine, NOT in stock).
     Tests shaped reward with partial stock using real SMILES."""
     route = "(reaction (mol CCN) (children (leaf (mol CC)) (leaf (mol Cl))))"
-    return f"<sos> (target CCN) {route} <eos>"
+    return _generation(query="CCN", route=route)
 
 
 # =============================================================================

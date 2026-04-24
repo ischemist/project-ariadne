@@ -211,25 +211,25 @@ def create_train_val_split(
 
 def create_spec_variations(route: RouteNode, variations: Iterable[PromptVariation]) -> list[SynthesisSpec]:
     """creates multiple conditioning specs for a single route based on the provided variations."""
-    target = route.smiles
-    length = route.route_length
+    query = route.smiles
+    depth = route.route_depth
 
     specs = []
     for var in variations:
-        spec_length = length if var.use_length else None
+        spec_depth = depth if var.use_length else None
 
         # handle different sm strategies
         if var.sm_strategy == SmStrategy.NONE:
-            specs.append(SynthesisSpec._from_canon_str(target=target, route_length=spec_length))
+            specs.append(SynthesisSpec._from_canon_str(query=query, route_depth=spec_depth))
         elif var.sm_strategy == SmStrategy.DEEPEST:
             sms = [route.get_deepest_leaf()]
-            specs.append(SynthesisSpec._from_canon_str(target=target, route_length=spec_length, required_sms=sms))
+            specs.append(SynthesisSpec._from_canon_str(query=query, route_depth=spec_depth, required_leaves=sms))
         elif var.sm_strategy == SmStrategy.EACH:
             for sm in route.starting_materials:
-                specs.append(SynthesisSpec._from_canon_str(target=target, route_length=spec_length, required_sms=[sm]))
+                specs.append(SynthesisSpec._from_canon_str(query=query, route_depth=spec_depth, required_leaves=[sm]))
         elif var.sm_strategy == SmStrategy.COMBINED:
             sms = route.starting_materials
-            specs.append(SynthesisSpec._from_canon_str(target=target, route_length=spec_length, required_sms=sms))
+            specs.append(SynthesisSpec._from_canon_str(query=query, route_depth=spec_depth, required_leaves=sms))
     return specs
 
 

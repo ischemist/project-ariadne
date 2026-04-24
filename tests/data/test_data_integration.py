@@ -6,7 +6,6 @@ These tests verify round-trip conversions and interactions between modules.
 
 import pytest
 
-from directmultistep.data.io import load_vocab_config
 from directmultistep.data.prompt import (
     SynthesisResult,
     build_training_sequence,
@@ -16,12 +15,13 @@ from directmultistep.data.prompt import (
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.types import RouteDict
+from tests.vocab import make_v21_vocab_config
 
 
 @pytest.fixture
 def sexpr_tokenizer():
     tokenizer = SExpressionTokenizer()
-    tokenizer.set_vocab(load_vocab_config("v1_dms"))
+    tokenizer.set_vocab(make_v21_vocab_config())
     return tokenizer
 
 
@@ -102,9 +102,9 @@ def test_routenode_to_spec_to_training_sequence_to_parse_roundtrip(
         assert result.is_valid
         assert result.validation_errors == []
         assert result.route == original_node
-        assert result.spec.target == original_node.smiles
-        assert result.spec.route_length == original_node.route_length
-        assert set(result.spec.required_sms or []) == set(original_node.starting_materials)
+        assert result.spec.query == original_node.smiles
+        assert result.spec.route_depth == original_node.route_depth
+        assert set(result.spec.required_leaves or []) == set(original_node.starting_materials)
 
 
 @pytest.mark.integration
@@ -152,7 +152,7 @@ def test_prompt_inference_to_generation_parsing(
     children_part = route_s_expr[children_start:-1]  # remove the closing )
 
     # Simulate model completion: add children and close the reaction
-    completion = prompt + children_part + f") {SExpressionTokenizer.eos_token}"
+    completion = prompt + children_part + f"))) {SExpressionTokenizer.eos_token}"
 
     # Parse the full generation
     result = parse_synthesis_generation(completion)
@@ -162,9 +162,9 @@ def test_prompt_inference_to_generation_parsing(
     assert result.is_valid
     assert result.validation_errors == []
     assert result.route == original_node
-    assert result.spec.target == spec.target
-    assert result.spec.route_length == spec.route_length
-    assert set(result.spec.required_sms or []) == set(spec.required_sms or [])
+    assert result.spec.query == spec.query
+    assert result.spec.route_depth == spec.route_depth
+    assert set(result.spec.required_leaves or []) == set(spec.required_leaves or [])
 
 
 @pytest.mark.integration
@@ -234,7 +234,7 @@ def test_pharma_routes_roundtrip(
         assert len(parsed_node.starting_materials) == len(original_node.starting_materials), (
             f"Starting materials count mismatch for {route_name}"
         )
-        assert parsed_node.route_length == original_node.route_length, f"Route length mismatch for {route_name}"
+        assert parsed_node.route_depth == original_node.route_depth, f"Route length mismatch for {route_name}"
 
 
 @pytest.mark.integration
@@ -262,8 +262,8 @@ def test_pharma_routes_with_prompts(
         # Verify the result
         assert result.is_valid, f"Validation failed for {route_name}: {result.validation_errors}"
         assert result.route == original_node, f"Route mismatch for {route_name}"
-        assert result.spec.target == original_node.smiles, f"Target mismatch for {route_name}"
-        assert result.spec.route_length == original_node.route_length, f"Route length mismatch for {route_name}"
-        assert set(result.spec.required_sms or []) == set(original_node.starting_materials), (
+        assert result.spec.query == original_node.smiles, f"Target mismatch for {route_name}"
+        assert result.spec.route_depth == original_node.route_depth, f"Route length mismatch for {route_name}"
+        assert set(result.spec.required_leaves or []) == set(original_node.starting_materials), (
             f"Available SMs mismatch for {route_name}"
         )

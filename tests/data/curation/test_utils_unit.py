@@ -25,6 +25,7 @@ from directmultistep.data.curation.utils import (
 )
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.data.representation import RouteNode
+from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import ConfigurationError, VocabularyError
 from directmultistep.types import RouteDict
 
@@ -222,9 +223,9 @@ class TestCreateSpecVariations:
         specs = create_spec_variations(multi_level_route_node, [variation])
         # 3. assert
         assert len(specs) == 1
-        assert specs[0].target == multi_level_route_node.smiles
-        assert specs[0].route_length is None
-        assert specs[0].required_sms is None
+        assert specs[0].query == multi_level_route_node.smiles
+        assert specs[0].route_depth is None
+        assert specs[0].required_leaves is None
 
     def test_sm_strategy_deepest_with_length(self, multi_level_route_node: RouteNode):
         # 1. arrange
@@ -233,8 +234,8 @@ class TestCreateSpecVariations:
         specs = create_spec_variations(multi_level_route_node, [variation])
         # 3. assert
         assert len(specs) == 1
-        assert specs[0].route_length == multi_level_route_node.route_length
-        assert specs[0].required_sms == [multi_level_route_node.get_deepest_leaf()]
+        assert specs[0].route_depth == multi_level_route_node.route_depth
+        assert specs[0].required_leaves == [multi_level_route_node.get_deepest_leaf()]
 
     def test_sm_strategy_each(self, multi_level_route_node: RouteNode):
         # 1. arrange
@@ -244,7 +245,7 @@ class TestCreateSpecVariations:
         specs = create_spec_variations(multi_level_route_node, [variation])
         # 3. assert
         assert len(specs) == len(expected_sms)
-        generated_sms = {s.required_sms[0] for s in specs if s.required_sms}
+        generated_sms = {s.required_leaves[0] for s in specs if s.required_leaves}
         assert generated_sms == set(expected_sms)
 
     def test_sm_strategy_combined(self, multi_level_route_node: RouteNode):
@@ -255,7 +256,7 @@ class TestCreateSpecVariations:
         specs = create_spec_variations(multi_level_route_node, [variation])
         # 3. assert
         assert len(specs) == 1
-        assert set(specs[0].required_sms or []) == set(expected_sms)
+        assert set(specs[0].required_leaves or []) == set(expected_sms)
 
 
 @pytest.mark.unit
@@ -291,7 +292,10 @@ class TestPreGenerateTrainingSequences:
         assert manifest["source_route_count"] == 1
         assert manifest["total_sequences"] == 12
         assert manifest["sequence_file"] == "train_sequences.sexpr.gz"
-        assert set(manifest["augmentation_details"]["spec_variations_used"]) == {"target-sm-each", "target-sm-combined"}
+        assert set(manifest["augmentation_details"]["spec_variations_used"]) == {
+            "query-leaves-each",
+            "query-leaves-combined",
+        }
 
 
 @pytest.mark.unit
@@ -321,8 +325,8 @@ class TestPreGenerateEvaluationSequences:
 
         # 3. assert
         # --- assert file creation and content ---
-        file_tl = output_dir / "eval-target-length.sexpr.gz"
-        file_tse = output_dir / "eval-target-sm-each.sexpr.gz"
+        file_tl = output_dir / "eval-query-depth.sexpr.gz"
+        file_tse = output_dir / "eval-query-leaves-each.sexpr.gz"
         assert file_tl.exists()
         assert file_tse.exists()
 
@@ -343,9 +347,9 @@ class TestPreGenerateEvaluationSequences:
         assert len(manifest["files"]) == 2
 
         file_info = {item["key"]: item for item in manifest["files"]}
-        assert file_info["target-length"]["sequence_count"] == 2
-        assert file_info["target-sm-each"]["sequence_count"] == 4
-        assert file_info["target-length"]["filename"] == "eval-target-length.sexpr.gz"
+        assert file_info["query-depth"]["sequence_count"] == 2
+        assert file_info["query-leaves-each"]["sequence_count"] == 4
+        assert file_info["query-depth"]["filename"] == "eval-query-depth.sexpr.gz"
 
 
 @pytest.mark.unit
@@ -375,8 +379,8 @@ class TestPreGenerateEvaluationPrompts:
 
         # 3. assert
         # --- assert file creation and content ---
-        file_tl = output_dir / "test-target-length.sexpr.gz"
-        file_tse = output_dir / "test-target-sm-each.sexpr.gz"
+        file_tl = output_dir / "test-query-depth.sexpr.gz"
+        file_tse = output_dir / "test-query-leaves-each.sexpr.gz"
         assert file_tl.exists()
         assert file_tse.exists()
 
@@ -410,9 +414,9 @@ class TestPreGenerateEvaluationPrompts:
         assert len(manifest["files"]) == 2
 
         file_info = {item["key"]: item for item in manifest["files"]}
-        assert file_info["target-length"]["prompt_count"] == 2
-        assert file_info["target-sm-each"]["prompt_count"] == 4
-        assert file_info["target-length"]["filename"] == "test-target-length.sexpr.gz"
+        assert file_info["query-depth"]["prompt_count"] == 2
+        assert file_info["query-leaves-each"]["prompt_count"] == 4
+        assert file_info["query-depth"]["filename"] == "test-query-depth.sexpr.gz"
 
 
 @pytest.mark.unit
@@ -432,8 +436,16 @@ class TestCreateVocabularyFromSequences:
         test_dir = tmp_path / "test"
         output_path = tmp_path / "vocab.yml"
 
-        train_seq = "<sos> (target CO) (route_length 1) (required_sms (mol C)) (reaction (mol CO) (children (leaf C) (leaf O))) <eos>"  # 37 tokens
-        test_seq = "<sos> (target N) <pad> <eos>"  # 7 tokens
+        tokenizer = SExpressionTokenizer()
+        train_seq = (
+            "<sos> (task (spec (query (mol CO)) (stock buyables) (route_depth 1) (route_steps 1) "
+            "(depth_class short) (steps_class medium) (required_leaves (mol C) (mol O)) "
+            "(in_stock true) (blob opaque long)) "
+            "(route (reaction (mol CO) (children (leaf (mol C)) (leaf (mol O)))))) <eos>"
+        )
+        test_seq = "<sos> (task (spec (query (mol N)))) <pad> <eos>"
+        expected_train_len = len(tokenizer.tokenize(train_seq))
+        expected_test_len = len(tokenizer.tokenize(test_seq))
         # ensure test_dir/n1 exists for the glob to find the file
         (test_dir / "n1").mkdir(parents=True, exist_ok=True)
         self.create_dummy_seq_file(train_dir / "train.sexpr.gz", [train_seq])
@@ -455,28 +467,24 @@ class TestCreateVocabularyFromSequences:
             vocab_data = yaml.safe_load(f)
 
         assert vocab_data["version"] == 2.1
-        assert vocab_data["metadata"]["max_sequence_length"] == 37
+        assert vocab_data["metadata"]["max_sequence_length"] == max(expected_train_len, expected_test_len)
         vocab = vocab_data["vocab"]
-        expected_tokens = {
-            "<sos>", "<eos>", "<pad>", "(", "children", "leaf", "mol",
-            "reaction", "required_sms", "route_length", "target", ")",
-            "1", "C", "N", "O",
-        }  # fmt:skip
+        expected_tokens = set(tokenizer.tokenize(train_seq)) | set(tokenizer.tokenize(test_seq)) | {tokenizer.pad_token}
         assert set(vocab.keys()) == expected_tokens
 
         # check that torch.save was called for length files
         saved_calls = {c.args[1]: c.args[0] for c in mock_torch_save.call_args_list}
         train_lengths_path = (train_dir / "train.sexpr.gz").with_suffix(".lengths")
         assert train_lengths_path in saved_calls
-        assert saved_calls[train_lengths_path].tolist() == [37]
+        assert saved_calls[train_lengths_path].tolist() == [expected_train_len]
 
         all_lens_tensor = saved_calls[train_dir / "all-seq-lens.pt"]
-        assert sorted(all_lens_tensor.tolist()) == sorted([37, 7])
+        assert sorted(all_lens_tensor.tolist()) == sorted([expected_train_len, expected_test_len])
 
     def test_raises_error_on_missing_special_token(self, tmp_path: Path):
         # 1. arrange
         train_dir = tmp_path / "train"
-        self.create_dummy_seq_file(train_dir / "train.sexpr.gz", ["(target C)"])
+        self.create_dummy_seq_file(train_dir / "train.sexpr.gz", ["(task (spec (query (mol C))))"])
         # 2. act & 3. assert
         with pytest.raises(VocabularyError, match="Special tokens missing.*<sos>.*<eos>"):
             create_vocabulary_from_sequences(

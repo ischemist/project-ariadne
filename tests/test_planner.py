@@ -10,6 +10,12 @@ from directmultistep.model import create_model
 from directmultistep.model.config import ModelConfig
 from directmultistep.planner import SynthesisPlanner
 from directmultistep.types import SmilesStr
+from tests.vocab import make_v21_vocab_config
+
+
+def _generation(*, query: str, route: str, spec_fields: str = "") -> str:
+    fields = f" {spec_fields}" if spec_fields else ""
+    return f"(task (spec (query (mol {query})){fields}) (route {route}))"
 
 
 @pytest.fixture
@@ -30,12 +36,13 @@ def mock_dependencies(tmp_path: Path):
         patch("directmultistep.planner.load_model_for_inference") as mock_load_model,
         patch("directmultistep.planner.Generator") as mock_generator_cls,
         patch("directmultistep.planner.SExpressionTokenizer") as mock_tokenizer_cls,
-        # patch("directmultistep.planner.load_vocab_config") as mock_load_vocab,
+        patch("directmultistep.planner.load_vocab_config") as mock_load_vocab,
     ):
         # configure mocks
         mock_model = MagicMock()
         mock_model.device = torch.device("cpu")
         mock_load_model.return_value = mock_model
+        mock_load_vocab.return_value = make_v21_vocab_config()
 
         mock_generator_instance = MagicMock()
         mock_generator_cls.return_value = mock_generator_instance
@@ -57,7 +64,7 @@ def test_synthesis_planner_init(mock_dependencies):
     model_config_path = mock_dependencies["model_config_path"]
 
     # 2. act
-    planner = SynthesisPlanner(checkpoint_path, model_config_path, vocab_version="v2_sexp_dms")
+    planner = SynthesisPlanner(checkpoint_path, model_config_path, vocab_version="v2_1_sexp_dms")
 
     # 3. assert
     assert planner is not None
@@ -76,7 +83,11 @@ def test_synthesis_planner_predict(mock_dependencies):
     )
 
     # configure mock generator to return one valid and one invalid route
-    valid_full_sequence = "(target CCO) (route_length 1) (required_sms (mol CC) (mol O)) (reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))"
+    valid_full_sequence = _generation(
+        query="CCO",
+        route="(reaction (mol CCO) (children (leaf (mol CC)) (leaf (mol O))))",
+        spec_fields="(route_depth 1) (required_leaves (mol CC) (mol O))",
+    )
     valid_route_tensor = torch.tensor([1, 2, 3])  # dummy tensor
     invalid_syntax_tensor = torch.tensor([4, 5])  # dummy tensor
 
@@ -96,9 +107,9 @@ def test_synthesis_planner_predict(mock_dependencies):
     mock_dependencies["mock_tokenizer"].encode.return_value = [10, 11]
 
     spec = SynthesisSpec(
-        target=SmilesStr("CCO"),
-        route_length=1,
-        required_sms=[SmilesStr("CC"), SmilesStr("O")],
+        query=SmilesStr("CCO"),
+        route_depth=1,
+        required_leaves=[SmilesStr("CC"), SmilesStr("O")],
     )
 
     # 2. act
@@ -126,14 +137,12 @@ def test_synthesis_planner_predict_with_stock(mock_dependencies):
         mock_dependencies["model_config_path"],
     )
 
-    target_smiles = "CCO"  # Use a consistent, valid target for the test
-
-    # Define full, parsable sequences
-    in_stock_full_sequence = (
-        f"(target {target_smiles}) (reaction (mol {target_smiles}) (children (leaf (mol C)) (leaf (mol CO))))"
+    query_smiles = "CCO"
+    in_stock_full_sequence = _generation(
+        query=query_smiles, route=f"(reaction (mol {query_smiles}) (children (leaf (mol C)) (leaf (mol CO))))"
     )
-    out_of_stock_full_sequence = (
-        f"(target {target_smiles}) (reaction (mol {target_smiles}) (children (leaf (mol CC)) (leaf (mol N))))"
+    out_of_stock_full_sequence = _generation(
+        query=query_smiles, route=f"(reaction (mol {query_smiles}) (children (leaf (mol CC)) (leaf (mol N))))"
     )
 
     # Mock generator and tokenizer
@@ -155,7 +164,7 @@ def test_synthesis_planner_predict_with_stock(mock_dependencies):
 
     stock = {SmilesStr("C"), SmilesStr("CO")}  # 'N' and 'CC' are not in stock
 
-    spec = SynthesisSpec(target=SmilesStr(target_smiles), route_length=1)
+    spec = SynthesisSpec(query=SmilesStr(query_smiles), route_depth=1)
 
     # 2. act
     predicted_routes = planner.predict(specification=spec, stock=stock)
@@ -178,7 +187,7 @@ def tiny_model_config() -> ModelConfig:
     small enough to run quickly but large enough to be realistic.
     """
     return ModelConfig(
-        vocab_dim=56,  # match actual v2_sexp_dms vocab size
+        vocab_dim=68,
         hid_dim=32,  # tiny hidden dim
         n_layers=2,  # few layers
         n_heads=2,  # minimal heads
@@ -208,12 +217,13 @@ def tiny_planner(tiny_model_config: ModelConfig, tmp_path_factory: pytest.TempPa
     save_safetensors(model.state_dict(), checkpoint_dir / "model.safetensors")
 
     # 2. create planner (which loads the checkpoint)
-    planner = SynthesisPlanner(
-        checkpoint_path=checkpoint_dir,
-        model_config=tiny_model_config,
-        vocab_version="v2_sexp_dms",
-        device="cpu",
-    )
+    with patch("directmultistep.planner.load_vocab_config", return_value=make_v21_vocab_config()):
+        planner = SynthesisPlanner(
+            checkpoint_path=checkpoint_dir,
+            model_config=tiny_model_config,
+            vocab_version="v2_1_sexp_dms",
+            device="cpu",
+        )
 
     return planner
 
@@ -226,11 +236,11 @@ def test_specs() -> list[SynthesisSpec]:
     """
     return [
         # simple target only
-        SynthesisSpec.from_str(target="CCO"),
+        SynthesisSpec.from_str(query="CCO"),
         # target with route length
-        SynthesisSpec.from_str(target="O=C(C)Oc1ccccc1C(=O)O", route_length=1),
+        SynthesisSpec.from_str(query="O=C(C)Oc1ccccc1C(=O)O", route_depth=1),
         # target with required starting materials
-        SynthesisSpec.from_str(target="CC(=O)OC", required_sms=["CC(=O)O", "CO"]),
+        SynthesisSpec.from_str(query="CC(=O)OC", required_leaves=["CC(=O)O", "CO"]),
     ]
 
 
@@ -319,7 +329,7 @@ def test_batch_predict_matches_sequential_multiple_specs(
 
     for spec_idx, (seq_routes, batch_routes) in enumerate(zip(sequential_results, batched_results, strict=True)):
         assert len(seq_routes) == len(batch_routes), (
-            f"spec {spec_idx} ({specs[spec_idx].target}): "
+            f"spec {spec_idx} ({specs[spec_idx].query}): "
             f"different route counts: sequential={len(seq_routes)}, batched={len(batch_routes)}"
         )
 
@@ -370,8 +380,8 @@ def test_batch_predict_preserves_order(tiny_planner: SynthesisPlanner, test_spec
         if routes:  # if any valid routes were found
             # all routes should have the target matching the spec
             for route in routes:
-                assert route.smiles == spec.target, (
-                    f"result {i}: route target {route.smiles} doesn't match spec target {spec.target}"
+                assert route.smiles == spec.query, (
+                    f"result {i}: route target {route.smiles} doesn't match spec target {spec.query}"
                 )
 
 
@@ -386,7 +396,7 @@ def test_batch_predict_matches_sequential_with_cot_step(
     """
     # 1. Arrange: use first two test specs
     specs = test_specs[:2]
-    cot_step = "route_length"
+    cot_step = "route_depth"
 
     # 2. Act: run sequential predictions with cot_step
     sequential_results: list[list] = []

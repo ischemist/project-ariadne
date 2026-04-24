@@ -22,10 +22,10 @@ def gzipped_sequences_path(tmp_path: Path) -> str:
     """creates a temporary gzipped file with test sequences and returns its Path."""
     # arrange: define content, including an empty line and one with trailing whitespace
     content = [
-        "(target C)",
-        "(target CC) (reaction (mol CC))",
+        "(task (spec (query (mol C))))",
+        "(task (spec (query (mol CC))) (route (leaf (mol CC))))",
         "",  # this line should be skipped
-        "(target CCC)  ",  # this should be stripped
+        "(task (spec (query (mol CCC))))  ",  # this should be stripped
     ]
     raw_text = "\n".join(content)
 
@@ -60,10 +60,10 @@ def uncompressed_sequences_path(tmp_path: Path) -> Path:
     """creates a temporary uncompressed text file and returns its path."""
     # arrange: define content, including an empty line and one with trailing whitespace
     content = [
-        "(target C)",  # line 0
-        "(target CC) (reaction (mol CC))",  # line 1
+        "(task (spec (query (mol C))))",  # line 0
+        "(task (spec (query (mol CC))) (route (leaf (mol CC))))",  # line 1
         "",  # line 2, should be tokenized to empty tensor
-        "(target CCC)  ",  # line 3, should be stripped
+        "(task (spec (query (mol CCC))))  ",  # line 3, should be stripped
     ]
     raw_text = "\n".join(content)
 
@@ -83,9 +83,9 @@ class TestStreamedSequenceDataset:
 
         # expected tokenizations (without special tokens, as per implementation)
         expected_ids = [
-            tokenizer.encode("(target C)", add_special_tokens=False),
-            tokenizer.encode("(target CC) (reaction (mol CC))", add_special_tokens=False),
-            tokenizer.encode("(target CCC)", add_special_tokens=False),  # whitespace stripped
+            tokenizer.encode("(task (spec (query (mol C))))", add_special_tokens=False),
+            tokenizer.encode("(task (spec (query (mol CC))) (route (leaf (mol CC))))", add_special_tokens=False),
+            tokenizer.encode("(task (spec (query (mol CCC))))", add_special_tokens=False),  # whitespace stripped
         ]
 
         # act
@@ -136,8 +136,11 @@ def test_collate_synthesis_routes_padding_and_prompts(tokenizer, bucket_boundari
     """
     # 1. Arrange
     # two sequences, one short, one long, with different prompt lengths
-    seq1_str = "<sos> (target C) (reaction (mol C)) <eos>"
-    seq2_str = "<sos> (target CCO) (route_length 1) (reaction (mol CCO)) <eos>"
+    seq1_str = "<sos> (task (spec (query (mol C))) (route (leaf (mol C)))) <eos>"
+    seq2_str = (
+        "<sos> (task (spec (query (mol CCO)) (route_depth 1)) "
+        "(route (reaction (mol CCO) (children (leaf (mol C)) (leaf (mol O)))))) <eos>"
+    )
 
     ids1 = torch.tensor(tokenizer.encode(seq1_str, add_special_tokens=False))
     ids2 = torch.tensor(tokenizer.encode(seq2_str, add_special_tokens=False))
@@ -322,10 +325,10 @@ class TestIndexedSequenceDataset:
     @pytest.mark.parametrize(
         "idx, expected_text",
         [
-            (0, "(target C)"),
-            (1, "(target CC) (reaction (mol CC))"),
+            (0, "(task (spec (query (mol C))))"),
+            (1, "(task (spec (query (mol CC))) (route (leaf (mol CC))))"),
             (2, ""),
-            (3, "(target CCC)"),  # whitespace should be stripped
+            (3, "(task (spec (query (mol CCC))))"),  # whitespace should be stripped
         ],
     )
     def test_indexed_dataset_getitem_retrieves_correct_data(

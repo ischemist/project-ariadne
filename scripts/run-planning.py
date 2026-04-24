@@ -17,7 +17,7 @@ base_dir = Path(__file__).resolve().parent
 
 def main() -> None:
     """
-    user-facing script to run the synthesis planner on a single target.
+    user-facing script to run the synthesis planner on a single query.
     edit the configuration variables in this function to run a prediction.
     """
     # --- configuration ---
@@ -43,14 +43,14 @@ def main() -> None:
 
     # define the synthesis problem here.
     spec = SynthesisSpec.from_str(
-        # target="O=C=NC(=O)c1cc(F)c(F)c(OCF)c1F",  # aspirin
-        # route_length=5,  # 1,
-        # required_sms=["CC(=O)OC(C)=O"],
-        # target="CC(=O)OC",
-        # target="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
-        # route_length=3,
-        # required_sms=["CCOC(=O)c1ccc(N)cc1"],
-        target="O=S(=O)(NCc1ccnc2ccccc12)c1ccc(Cc2ccccc2)cc1"
+        # query="O=C=NC(=O)c1cc(F)c(F)c(OCF)c1F",
+        # route_depth=5,
+        # required_leaves=["CC(=O)OC(C)=O"],
+        # query="CC(=O)OC",
+        # query="O=C(c1ccc(NS(=O)(=O)c2cccc3cccnc23)cc1)N1CCN(CC2CC2)CC1",
+        # route_depth=3,
+        # required_leaves=["CCOC(=O)c1ccc(N)cc1"],
+        query="O=S(=O)(NCc1ccnc2ccccc12)c1ccc(Cc2ccccc2)cc1"
     )
     # --- end configuration ---
 
@@ -85,7 +85,7 @@ def main() -> None:
 
     # 4. run prediction
     print("\n" + "=" * 50)
-    print(f"planning for target: {spec.target}")
+    print(f"planning for query: {spec.query}")
     print(f"with spec:\n{spec.to_generation_prompt()}")
     print("=" * 50 + "\n")
 
@@ -98,7 +98,7 @@ def main() -> None:
         max_new_tokens=MAX_NEW_TOKENS,
         length_penalty=LENGTH_PENALTY,
         show_pbar=True,
-        cot_step="route_length",
+        cot_step="route_depth",
     )
 
     # 5. display results

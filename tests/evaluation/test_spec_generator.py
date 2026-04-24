@@ -75,7 +75,7 @@ def minimal_benchmark() -> BenchmarkSet:
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_T_target_only(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_T_query_only(minimal_benchmark: BenchmarkSet):
     # 1. arrange
     prompt_mode = PromptMode.T
 
@@ -86,11 +86,11 @@ def test_generate_specs_mode_T_target_only(minimal_benchmark: BenchmarkSet):
     # mode T doesn't require route info, so both targets should produce specs
     assert len(specs_with_ids) == 2
 
-    # check that specs contain only target, no length or required_sms
+    # check that specs contain only query, no route depth or required leaves
     for spec, _target_id, _hint in specs_with_ids:
-        assert spec.target is not None
-        assert spec.route_length is None
-        assert spec.required_sms is None
+        assert spec.query is not None
+        assert spec.route_depth is None
+        assert spec.required_leaves is None
 
 
 @pytest.mark.unit
@@ -122,10 +122,10 @@ def test_generate_specs_mode_TL_includes_length(minimal_benchmark: BenchmarkSet)
 
     spec, target_id, hint = specs_with_ids[0]
     assert target_id == "target-1"
-    assert spec.target == "CCO"
-    assert spec.route_length == 1  # one-step route
-    assert spec.required_sms is None
-    assert hint == 1  # hint matches route_length when mode requires it
+    assert spec.query == "CCO"
+    assert spec.route_depth == 1  # one-step route
+    assert spec.required_leaves is None
+    assert hint == 1  # hint matches route_depth when mode requires it
 
 
 @pytest.mark.unit
@@ -141,9 +141,9 @@ def test_generate_specs_mode_TSd_uses_deepest_sm(minimal_benchmark: BenchmarkSet
 
     spec, target_id, hint = specs_with_ids[0]
     assert target_id == "target-1"
-    assert spec.route_length is None  # TSd doesn't include length in prompt
-    assert spec.required_sms is not None
-    assert len(spec.required_sms) == 1  # only deepest
+    assert spec.route_depth is None  # TSd doesn't include length in prompt
+    assert spec.required_leaves is not None
+    assert len(spec.required_leaves) == 1  # only deepest
     assert hint == 1  # hint is always populated when route is available
 
 
@@ -159,9 +159,9 @@ def test_generate_specs_mode_TLSd_includes_length_and_deepest_sm(minimal_benchma
     assert len(specs_with_ids) == 1
 
     spec, target_id, hint = specs_with_ids[0]
-    assert spec.route_length == 1
-    assert spec.required_sms is not None
-    assert len(spec.required_sms) == 1
+    assert spec.route_depth == 1
+    assert spec.required_leaves is not None
+    assert len(spec.required_leaves) == 1
     assert hint == 1
 
 
@@ -180,13 +180,13 @@ def test_generate_specs_mode_TSe_expands_to_each_sm(minimal_benchmark: Benchmark
     # each spec should have exactly one required_sm
     for spec, target_id, hint in specs_with_ids:
         assert target_id == "target-1"
-        assert spec.target == "CCO"
-        assert spec.required_sms is not None
-        assert len(spec.required_sms) == 1
+        assert spec.query == "CCO"
+        assert spec.required_leaves is not None
+        assert len(spec.required_leaves) == 1
         assert hint == 1
 
-    # the two specs should have different required_sms
-    all_sms = {spec.required_sms[0] for spec, _, _ in specs_with_ids if spec.required_sms is not None}
+    # the two specs should have different required leaves
+    all_sms = {spec.required_leaves[0] for spec, _, _ in specs_with_ids if spec.required_leaves is not None}
     assert all_sms == {"CC", "O"}
 
 
@@ -202,9 +202,9 @@ def test_generate_specs_mode_TLSe_includes_length_and_each_sm(minimal_benchmark:
     assert len(specs_with_ids) == 2
 
     for spec, _, hint in specs_with_ids:
-        assert spec.route_length == 1
-        assert spec.required_sms is not None
-        assert len(spec.required_sms) == 1
+        assert spec.route_depth == 1
+        assert spec.required_leaves is not None
+        assert len(spec.required_leaves) == 1
         assert hint == 1
 
 
@@ -248,7 +248,7 @@ def test_generate_specs_with_real_benchmark_mode_T(real_benchmark: BenchmarkSet)
     # 3. assert
     assert len(specs_with_ids) == 50  # all 50 targets
     for spec, target_id, hint in specs_with_ids:
-        assert spec.target is not None
+        assert spec.query is not None
         assert target_id in real_benchmark.targets
         # real benchmark targets all have routes, so hints should be populated
         assert hint is not None
@@ -268,9 +268,9 @@ def test_generate_specs_with_real_benchmark_mode_TLSe(real_benchmark: BenchmarkS
     assert len(specs_with_ids) >= 50
 
     for spec, target_id, hint in specs_with_ids:
-        assert spec.route_length is not None
-        assert spec.required_sms is not None
-        assert len(spec.required_sms) == 1
+        assert spec.route_depth is not None
+        assert spec.required_leaves is not None
+        assert len(spec.required_leaves) == 1
         assert target_id in real_benchmark.targets
         assert hint is not None
 
@@ -284,11 +284,11 @@ def test_generate_specs_canonical_smiles(real_benchmark: BenchmarkSet):
     specs_with_ids = generate_specs_from_benchmark(real_benchmark, prompt_mode)
 
     # 3. assert
-    # verify that the target SMILES in specs match the benchmark (after canonicalization)
+    # verify that the query SMILES in specs match the benchmark (after canonicalization)
     for spec, target_id, _hint in specs_with_ids:
         benchmark_target = real_benchmark.targets[target_id]
-        # the spec target should be canonical
-        assert spec.target == canonicalize_smiles(benchmark_target.smiles)
+        # the spec query should be canonical
+        assert spec.query == canonicalize_smiles(benchmark_target.smiles)
 
 
 @pytest.mark.unit
@@ -305,12 +305,12 @@ def test_generate_specs_mode_TSc_uses_combined_sms(minimal_benchmark: BenchmarkS
 
     spec, target_id, hint = specs_with_ids[0]
     assert target_id == "target-1"
-    assert spec.target == "CCO"
-    assert spec.route_length is None  # TSc doesn't include length in prompt
-    assert spec.required_sms is not None
+    assert spec.query == "CCO"
+    assert spec.route_depth is None  # TSc doesn't include length in prompt
+    assert spec.required_leaves is not None
     # should contain ALL starting materials (2 in this case: CC and O)
-    assert len(spec.required_sms) == 2
-    assert set(spec.required_sms) == {"CC", "O"}
+    assert len(spec.required_leaves) == 2
+    assert set(spec.required_leaves) == {"CC", "O"}
     assert hint == 1
 
 
@@ -328,12 +328,12 @@ def test_generate_specs_mode_TLSc_includes_length_and_combined_sms(minimal_bench
 
     spec, target_id, hint = specs_with_ids[0]
     assert target_id == "target-1"
-    assert spec.target == "CCO"
-    assert spec.route_length == 1  # TLSc includes length
-    assert spec.required_sms is not None
+    assert spec.query == "CCO"
+    assert spec.route_depth == 1  # TLSc includes length
+    assert spec.required_leaves is not None
     # should contain ALL starting materials (2 in this case: CC and O)
-    assert len(spec.required_sms) == 2
-    assert set(spec.required_sms) == {"CC", "O"}
+    assert len(spec.required_leaves) == 2
+    assert set(spec.required_leaves) == {"CC", "O"}
     assert hint == 1
 
 
@@ -351,8 +351,8 @@ def test_generate_specs_with_real_benchmark_mode_TLSc(real_benchmark: BenchmarkS
 
     for spec, target_id, hint in specs_with_ids:
         assert target_id in real_benchmark.targets
-        assert spec.route_length is not None
-        assert spec.required_sms is not None
+        assert spec.route_depth is not None
+        assert spec.required_leaves is not None
         # each spec should have multiple starting materials (combined, not just 1)
-        assert len(spec.required_sms) >= 1  # at least one SM
+        assert len(spec.required_leaves) >= 1  # at least one SM
         assert hint is not None
