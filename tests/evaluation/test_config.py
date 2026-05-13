@@ -12,6 +12,7 @@ from directmultistep.evaluation.config import (
     _select_closest,
     _select_interval,
 )
+from directmultistep.exceptions import ConfigurationError, FileIOError
 
 
 @pytest.fixture
@@ -759,8 +760,9 @@ def test_apply_bounds_raises_when_no_checkpoints_in_range():
     config = CheckpointSelectionConfig(min_tokens=1e9, max_tokens=2e9)
 
     # 2. act & 3. assert
-    with pytest.raises(ValueError, match="no checkpoints found within bounds"):
+    with pytest.raises(ConfigurationError, match="no checkpoints found within bounds") as exc_info:
         _apply_bounds(available, config)
+    assert exc_info.value.code == "config.checkpoint_bounds_exclude_all"
 
 
 @pytest.mark.unit
@@ -773,8 +775,15 @@ def test_apply_bounds_error_message_shows_available_range():
     config = CheckpointSelectionConfig(min_tokens=1e9, max_tokens=2e9)
 
     # 2. act & 3. assert - error message should include available range
-    with pytest.raises(ValueError, match=r"available range: 100006612 to 500249748"):
+    with pytest.raises(ConfigurationError, match=r"available range: 100006612 to 500249748") as exc_info:
         _apply_bounds(available, config)
+    assert exc_info.value.code == "config.checkpoint_bounds_exclude_all"
+    assert exc_info.value.context == {
+        "min_tokens": 1_000_000_000,
+        "max_tokens": 2_000_000_000,
+        "available_min_tokens": 100_006_612,
+        "available_max_tokens": 500_249_748,
+    }
 
 
 @pytest.mark.unit
@@ -991,8 +1000,10 @@ def test_resolve_checkpoints_fails_on_missing_checkpoints_dir(
     )
 
     # 2. act & 3. assert
-    with pytest.raises(FileNotFoundError, match="checkpoints directory not found"):
+    with pytest.raises(FileIOError, match="checkpoints directory not found") as exc_info:
         config.resolve_checkpoints()
+    assert exc_info.value.code == "io.checkpoints_dir_not_found"
+    assert exc_info.value.context == {"path": str(logbook_dir / "training" / "checkpoints")}
 
 
 @pytest.mark.unit
@@ -1014,8 +1025,10 @@ def test_resolve_checkpoints_fails_on_empty_checkpoints_dir(
     )
 
     # 2. act & 3. assert
-    with pytest.raises(FileNotFoundError, match="no checkpoints found"):
+    with pytest.raises(FileIOError, match="no checkpoints found") as exc_info:
         config.resolve_checkpoints()
+    assert exc_info.value.code == "io.checkpoints_not_found"
+    assert exc_info.value.context == {"path": str(checkpoints_dir)}
 
 
 @pytest.mark.unit
@@ -1406,7 +1419,7 @@ def test_resolve_checkpoints_bounds_affect_closest_mode(
 def test_resolve_checkpoints_fails_when_bounds_exclude_all(
     mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
 ):
-    """raises ValueError when bounds are too restrictive."""
+    """raises ConfigurationError when bounds are too restrictive."""
     # 1. arrange - bounds that exclude everything (run only goes to ~20B)
     config = EvalConfig(
         logbook_dir=mock_logbook_dir_full_run,
@@ -1419,8 +1432,9 @@ def test_resolve_checkpoints_fails_when_bounds_exclude_all(
     )
 
     # 2. act & 3. assert
-    with pytest.raises(ValueError, match="no checkpoints found within bounds"):
+    with pytest.raises(ConfigurationError, match="no checkpoints found within bounds") as exc_info:
         config.resolve_checkpoints()
+    assert exc_info.value.code == "config.checkpoint_bounds_exclude_all"
 
 
 @pytest.mark.unit

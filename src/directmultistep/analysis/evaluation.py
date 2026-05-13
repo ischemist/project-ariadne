@@ -11,6 +11,7 @@ from directmultistep.analysis.utils import (
     extract_metric_series,
     load_evaluation_snapshots,
 )
+from directmultistep.exceptions import FileFormatError, FileIOError
 
 MARKER_SYMBOLS = ["circle", "square", "diamond", "cross", "x", "triangle-up"]
 DASH_STYLES = ["solid", "dash", "dot", "dashdot"]
@@ -60,7 +61,7 @@ def load_all_evaluation_data(runs: list[dict[str, Any]], logbook_dir: Path) -> l
                         "snapshots": snapshots,
                     }
                 )
-            except (FileNotFoundError, ValueError) as e:
+            except (FileIOError, FileFormatError) as e:
                 print(f"  (warning) could not load {run_name}/{eval_name}: {e}")
 
     return all_runs_data

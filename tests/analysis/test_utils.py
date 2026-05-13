@@ -21,6 +21,7 @@ from directmultistep.analysis.utils import (
     load_rl_metrics,
     load_training_metrics,
 )
+from directmultistep.exceptions import FileFormatError, FileIOError
 
 # --- compute_ema tests ---
 
@@ -504,14 +505,16 @@ def test_load_training_metrics_multiple_files(tmp_path: Path):
 
 @pytest.mark.unit
 def test_load_training_metrics_no_files(tmp_path: Path):
-    """load_training_metrics should raise FileNotFoundError if no csv files."""
+    """load_training_metrics should raise FileIOError if no csv files."""
     # 1. arrange
     metrics_dir = tmp_path / "metrics"
     metrics_dir.mkdir()
 
     # 2 & 3. act & assert
-    with pytest.raises(FileNotFoundError, match="no log files"):
+    with pytest.raises(FileIOError, match="no log files") as exc_info:
         load_training_metrics(metrics_dir)
+    assert exc_info.value.code == "io.metrics_not_found"
+    assert exc_info.value.context == {"path": str(metrics_dir), "pattern": "iter_*.csv"}
 
 
 @pytest.mark.unit
@@ -570,14 +573,16 @@ def test_load_rl_metrics_success(tmp_path: Path):
 
 @pytest.mark.unit
 def test_load_rl_metrics_no_files(tmp_path: Path):
-    """load_rl_metrics should raise FileNotFoundError if no csv files."""
+    """load_rl_metrics should raise FileIOError if no csv files."""
     # 1. arrange
     metrics_dir = tmp_path / "metrics"
     metrics_dir.mkdir()
 
     # 2 & 3. act & assert
-    with pytest.raises(FileNotFoundError, match="no log files"):
+    with pytest.raises(FileIOError, match="no log files") as exc_info:
         load_rl_metrics(metrics_dir)
+    assert exc_info.value.code == "io.metrics_not_found"
+    assert exc_info.value.context == {"path": str(metrics_dir), "pattern": "iter_*.csv"}
 
 
 @pytest.mark.unit
@@ -762,19 +767,25 @@ def test_load_evaluation_snapshots_success(tmp_path: Path):
 
 @pytest.mark.unit
 def test_load_evaluation_snapshots_missing_results_dir(tmp_path: Path):
-    """load_evaluation_snapshots should raise FileNotFoundError if results dir doesn't exist."""
+    """load_evaluation_snapshots should raise FileIOError if results dir doesn't exist."""
     # 1. arrange
     run_dir = tmp_path / "run"
     run_dir.mkdir()
 
     # 2 & 3. act & assert
-    with pytest.raises(FileNotFoundError, match="evaluation results not found"):
+    with pytest.raises(FileIOError, match="evaluation results not found") as exc_info:
         load_evaluation_snapshots(run_dir, "nonexistent_eval", beam=50)
+    assert exc_info.value.code == "io.evaluation_results_not_found"
+    assert exc_info.value.context == {
+        "path": str(run_dir / "evaluations" / "retrocast_export" / "5-results" / "nonexistent_eval"),
+        "eval_name": "nonexistent_eval",
+        "beam": 50,
+    }
 
 
 @pytest.mark.unit
 def test_load_evaluation_snapshots_no_valid_snapshots(tmp_path: Path):
-    """load_evaluation_snapshots should raise ValueError if no valid snapshots found."""
+    """load_evaluation_snapshots should raise FileFormatError if no valid snapshots are usable."""
     # 1. arrange
     run_dir = tmp_path / "run"
     results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / "test_eval"
@@ -783,8 +794,10 @@ def test_load_evaluation_snapshots_no_valid_snapshots(tmp_path: Path):
     (results_root / "empty_checkpoint").mkdir()
 
     # 2 & 3. act & assert
-    with pytest.raises(ValueError, match="no valid snapshots found"):
+    with pytest.raises(FileFormatError, match="no valid snapshots found") as exc_info:
         load_evaluation_snapshots(run_dir, "test_eval", beam=50)
+    assert exc_info.value.code == "io.evaluation_snapshots_invalid"
+    assert exc_info.value.context == {"path": str(results_root), "eval_name": "test_eval", "beam": 50}
 
 
 @pytest.mark.unit

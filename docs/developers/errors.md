@@ -35,8 +35,8 @@ use `error.to_dict()` when persisting, logging, or aggregating the structured fo
 
 | family | base class | examples | meaning |
 | --- | --- | --- | --- |
-| `config.*` | `ConfigurationError` | `config.vocab_not_found`, `config.vocab_invalid`, `config.exclusion_path_invalid` | config or artifact references are invalid at a boundary |
-| `io.*` | `FileIOError`, `FileFormatError` | `io.not_found`, `io.read_failed`, `io.json_invalid`, `io.route_parse_failed`, `io.compression_required` | on-disk artifact lookup, read, compression, or format failure |
+| `config.*` | `ConfigurationError` | `config.vocab_not_found`, `config.vocab_invalid`, `config.exclusion_path_invalid`, `config.checkpoint_bounds_exclude_all` | config or artifact references are invalid at a boundary |
+| `io.*` | `FileIOError`, `FileFormatError` | `io.not_found`, `io.read_failed`, `io.json_invalid`, `io.route_parse_failed`, `io.compression_required`, `io.checkpoints_dir_not_found`, `io.metrics_not_found`, `io.evaluation_snapshots_invalid` | on-disk artifact lookup, read, compression, or format failure |
 | `route.*` | `RouteParsingError` | `route.parse_error` | route, prompt, or s-expression structure is malformed |
 | `tokenizer.*` | `TokenizationError` | `tokenizer.vocab_unset`, `tokenizer.token_missing`, `tokenizer.prompt_delimiter_missing` | tokenization contract cannot be satisfied |
 | `chem.*` | `ChemError` | `chem.invalid_smiles`, `chem.invalid_smiles_input`, `chem.runtime_error` | chemistry parsing or backend/runtime failure |

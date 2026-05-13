@@ -16,6 +16,8 @@ import retrocast.io
 from pydantic import BaseModel
 from retrocast.models.stats import ModelStatistics
 
+from directmultistep.exceptions import FileFormatError, FileIOError
+
 # --- data models ---
 
 
@@ -143,7 +145,7 @@ def load_training_metrics(metrics_dir: Path) -> dict[str, list[Any]]:
         - "{metric}_flops": flops computed
 
     raises:
-        FileNotFoundError: if no iter_*.csv files found in metrics_dir
+        FileIOError: if no iter_*.csv files are found or a metrics file cannot be read
 
     example:
         >>> data = load_training_metrics(Path("run/training/metrics"))
@@ -152,7 +154,11 @@ def load_training_metrics(metrics_dir: Path) -> dict[str, list[Any]]:
     """
     log_files = sorted(list(metrics_dir.glob("iter_*.csv")))
     if not log_files:
-        raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {metrics_dir}")
+        raise FileIOError(
+            f"no log files ('iter_*.csv') found in: {metrics_dir}",
+            code="io.metrics_not_found",
+            context={"path": str(metrics_dir), "pattern": "iter_*.csv"},
+        )
 
     data: dict[str, list[Any]] = defaultdict(list)
     # create dedicated x-axis and metadata for each potential y-axis
@@ -162,24 +168,31 @@ def load_training_metrics(metrics_dir: Path) -> dict[str, list[Any]]:
     flops_map: dict[str, list[int]] = defaultdict(list)
 
     for log_file in log_files:
-        with open(log_file, newline="") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                try:
-                    routes = int(row["routes_processed"])
-                    step = int(row["step"])
-                    tokens = int(row["tokens_processed"])
-                    flops = int(row["flops"])
-                    for key, value in row.items():
-                        if value and (key == "lr" or "loss" in key):
-                            data[key].append(float(value))
-                            routes_map[key].append(routes)
-                            steps_map[key].append(step)
-                            tokens_map[key].append(tokens)
-                            flops_map[key].append(flops)
+        try:
+            with open(log_file, newline="") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    try:
+                        routes = int(row["routes_processed"])
+                        step = int(row["step"])
+                        tokens = int(row["tokens_processed"])
+                        flops = int(row["flops"])
+                        for key, value in row.items():
+                            if value and (key == "lr" or "loss" in key):
+                                data[key].append(float(value))
+                                routes_map[key].append(routes)
+                                steps_map[key].append(step)
+                                tokens_map[key].append(tokens)
+                                flops_map[key].append(flops)
 
-                except (ValueError, KeyError, TypeError):
-                    continue
+                    except (ValueError, KeyError, TypeError):
+                        continue
+        except OSError as e:
+            raise FileIOError(
+                f"failed to read training metrics file: {log_file}",
+                code="io.read_failed",
+                context={"path": str(log_file)},
+            ) from e
 
     # merge the metadata maps back into the main data dict
     for key, val_list in routes_map.items():
@@ -212,7 +225,7 @@ def load_rl_metrics(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
         - "step": list of all steps (sorted, unique)
 
     raises:
-        FileNotFoundError: if no iter_*.csv files found in grpo_metrics_dir
+        FileIOError: if no iter_*.csv files are found or a metrics file cannot be read
 
     example:
         >>> data = load_rl_metrics(Path("run/training/metrics"))
@@ -221,20 +234,31 @@ def load_rl_metrics(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
     """
     log_files = sorted(list(grpo_metrics_dir.glob("iter_*.csv")))
     if not log_files:
-        raise FileNotFoundError(f"no log files ('iter_*.csv') found in: {grpo_metrics_dir}")
+        raise FileIOError(
+            f"no log files ('iter_*.csv') found in: {grpo_metrics_dir}",
+            code="io.metrics_not_found",
+            context={"path": str(grpo_metrics_dir), "pattern": "iter_*.csv"},
+        )
 
     data: dict[str, list[Any]] = defaultdict(list)
 
     for log_file in log_files:
-        with open(log_file, newline="") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                step = int(row["step"])
-                for key, value in row.items():
-                    if value and key != "step":
-                        data[key].append(float(value))
-                        data[f"{key}_steps"].append(step)
-                data["step"].append(step)
+        try:
+            with open(log_file, newline="") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    step = int(row["step"])
+                    for key, value in row.items():
+                        if value and key != "step":
+                            data[key].append(float(value))
+                            data[f"{key}_steps"].append(step)
+                    data["step"].append(step)
+        except OSError as e:
+            raise FileIOError(
+                f"failed to read rl metrics file: {log_file}",
+                code="io.read_failed",
+                context={"path": str(log_file)},
+            ) from e
 
     # sort by step, keeping last occurrence of duplicates
     metric_names = {k for k in data if not k.endswith("_steps") and k != "step"}
@@ -263,7 +287,11 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
     results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / eval_name
 
     if not results_root.exists():
-        raise FileNotFoundError(f"evaluation results not found at: {results_root}")
+        raise FileIOError(
+            f"evaluation results not found at: {results_root}",
+            code="io.evaluation_results_not_found",
+            context={"path": str(results_root), "eval_name": eval_name, "beam": beam},
+        )
 
     snapshots: list[EvalSnapshot] = []
 
@@ -293,12 +321,16 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
                 )
             )
 
-        except (json.JSONDecodeError, ValueError, KeyError) as e:
+        except (OSError, json.JSONDecodeError, ValueError, KeyError) as e:
             print(f"  (warning) failed to load {meta_path.parent.name}: {e}")
             continue
 
     if not snapshots:
-        raise ValueError(f"no valid snapshots found in {results_root}")
+        raise FileFormatError(
+            f"no valid snapshots found in {results_root}",
+            code="io.evaluation_snapshots_invalid",
+            context={"path": str(results_root), "eval_name": eval_name, "beam": beam},
+        )
 
     # sort by tokens for time-series plotting
     return sorted(snapshots, key=lambda x: x.token_count)
