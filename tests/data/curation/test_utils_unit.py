@@ -14,6 +14,7 @@ from directmultistep.data.curation.utils import (
     _calculate_file_sha256,
     align_to_multiple,
     choose_bucket_boundaries,
+    convert_retrocast_benchmark_primary_routes_to_sexpr,
     convert_retrocast_route_records_to_sexpr,
     create_bucket_boundaries,
     create_spec_variations,
@@ -23,6 +24,7 @@ from directmultistep.data.curation.utils import (
     pre_generate_evaluation_prompts,
     pre_generate_evaluation_sequences,
     pre_generate_training_sequences,
+    scan_sequence_files,
 )
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.data.representation import RouteNode
@@ -489,6 +491,64 @@ class TestRetrocastTrainingSetHelpers:
         assert manifest["counts"]["total"] == 2
         assert manifest["outputs"]["route_file"] == "training.sexpr.gz"
 
+    def test_convert_retrocast_benchmark_primary_routes_to_sexpr_writes_routes_and_manifest(self, tmp_path: Path):
+        input_path = tmp_path / "mkt-cnv-160.json.gz"
+        output_path = tmp_path / "primary-routes.sexpr.gz"
+        route_a = self._make_route_record(target_smiles="CO", split="training")["route"]
+        route_b = self._make_route_record(target_smiles="CCO", split="training")["route"]
+        benchmark = {
+            "name": "mkt-cnv-160",
+            "description": "test benchmark",
+            "stock_name": "buyables-stock",
+            "targets": {
+                "target-1": {
+                    "id": "target-1",
+                    "smiles": "CO",
+                    "inchi_key": "OKKJLVBELUTLKV-UHFFFAOYSA-N",
+                    "metadata": {},
+                    "acceptable_routes": [route_a],
+                },
+                "target-2": {
+                    "id": "target-2",
+                    "smiles": "CCO",
+                    "inchi_key": "LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
+                    "metadata": {},
+                    "acceptable_routes": [route_b],
+                },
+                "target-3": {
+                    "id": "target-3",
+                    "smiles": "O",
+                    "inchi_key": "XLYOFNOQVPJJNP-UHFFFAOYSA-N",
+                    "metadata": {},
+                    "acceptable_routes": [],
+                },
+            },
+        }
+
+        with gzip.open(input_path, "wt", encoding="utf-8") as f:
+            json.dump(benchmark, f)
+
+        manifest_path = convert_retrocast_benchmark_primary_routes_to_sexpr(
+            input_path=input_path,
+            output_path=output_path,
+        )
+
+        with gzip.open(output_path, "rt", encoding="utf-8") as f:
+            lines = [line.strip() for line in f if line.strip()]
+
+        assert len(lines) == 2
+        assert "(reaction (mol CO)" in lines[0]
+        assert "(reaction (mol CCO)" in lines[1]
+
+        with open(manifest_path, encoding="utf-8") as f:
+            manifest = json.load(f)
+
+        assert manifest["parameters"]["benchmark_name"] == "mkt-cnv-160"
+        assert manifest["counts"]["targets_total"] == 3
+        assert manifest["counts"]["routes_written"] == 2
+        assert manifest["counts"]["targets_skipped_without_primary_route"] == 1
+        assert manifest["outputs"]["route_file"] == "primary-routes.sexpr.gz"
+
 
 @pytest.mark.unit
 class TestCreateVocabularyFromSequences:
@@ -597,6 +657,23 @@ class TestCreateVocabularyFromSequences:
 
         assert output_path.exists()
         assert set(SExpressionTokenizer.STRUCTURAL_TOKENS).issubset(vocab_data["vocab"])
+
+    def test_scan_sequence_files_writes_lengths_and_counts_tokens(self, tmp_path: Path):
+        seq_path = tmp_path / "extra.sexpr.gz"
+        tokenizer = SExpressionTokenizer()
+        sequences = [
+            "<sos> (task (spec (query (mol CO))) (route (leaf (mol CO)))) <eos>",
+            "<sos> (task (spec (query (mol CCO)) (route_depth 2)) (route (leaf (mol CCO)))) <eos>",
+        ]
+        self.create_dummy_seq_file(seq_path, sequences)
+
+        summary = scan_sequence_files(paths=[seq_path], write_lengths=True)
+
+        expected_lengths = [len(tokenizer.tokenize(seq)) for seq in sequences]
+        assert summary.total_sequences == 2
+        assert summary.total_tokens == sum(expected_lengths)
+        assert summary.max_sequence_length == max(expected_lengths)
+        assert seq_path.with_suffix(".lengths").exists()
 
 
 @pytest.mark.unit

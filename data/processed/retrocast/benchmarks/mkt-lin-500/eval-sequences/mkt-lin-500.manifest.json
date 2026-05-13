@@ -1,0 +1,21 @@
+{
+  "creation_timestamp_utc": "2026-05-13T23:21:20.594506+00:00",
+  "source_file": "/Users/morgunov/Developer/ischemist/project-ariadne/data/processed/retrocast/benchmarks/mkt-lin-500/primary-routes.sexpr.gz",
+  "source_route_count": 500,
+  "files": [
+    {
+      "key": "query",
+      "filename": "mkt-lin-500-query.sexpr.gz",
+      "sequence_count": 500,
+      "file_sha256": "ff1ed4c55155d47f5c09b910e839a2a9d4ce63b9d873176660f1565c6d279626",
+      "content_hash_sha256": "898b0b47a7b76142b9cd6d9ba42b39e1c4bc13cf663ca0c92d901205e7bd6c75"
+    },
+    {
+      "key": "query-depth",
+      "filename": "mkt-lin-500-query-depth.sexpr.gz",
+      "sequence_count": 500,
+      "file_sha256": "21fa2a607bc3fbaa6deb386e90de0c575dc28b26d7f786c6dd18ed83aa841c3f",
+      "content_hash_sha256": "4ea8d730adf48b7d96997b6d3a1acc512bc5ab4e264344371029ef177ee91e07"
+    }
+  ]
+}

@@ -1,18 +1,25 @@
 """
-script to tokenize retrocast-derived sequences and create vocabulary.
+builds a base vocabulary from the retrocast training corpus, or audits/extends an
+existing vocabulary with additional sequence files.
 
-Usage:
+usage:
     uv run scripts/curation/5-tokenize-sequences.py --dataset-dir data/processed/retrocast/paroutes/v2026-05-12/reaction-holdout-n1-n5 --output v5_sexp_dms_vocab.yaml --version 5.0
+    uv run scripts/curation/5-tokenize-sequences.py --existing-vocab v5_reaction_holdout_sexp_dms_vocab.yaml --extra-coverage-paths data/processed/retrocast/benchmarks/mkt-cnv-160/eval-sequences data/processed/retrocast/benchmarks/mkt-lin-500/eval-sequences
+    uv run scripts/curation/5-tokenize-sequences.py --existing-vocab v5_reaction_holdout_sexp_dms_vocab.yaml --extra-coverage-paths data/processed/retrocast/benchmarks/mkt-cnv-160/eval-sequences --apply-updates
 
 """
 
 import argparse
 from pathlib import Path
+from typing import Any
 
-from directmultistep.data.curation.utils import create_vocabulary_from_sequences
+import yaml
+
+from directmultistep.data.curation.utils import create_vocabulary_from_sequences, scan_sequence_files
 
 base_dir = Path(__file__).resolve().parents[2]
 default_test_seq_dir = base_dir / "data" / "processed" / "paroutes" / "test_sequences"
+default_vocab_dir = base_dir / "src" / "directmultistep" / "assets" / "vocabulary"
 
 
 def _resolve_path(path_str: str) -> Path:
@@ -20,6 +27,24 @@ def _resolve_path(path_str: str) -> Path:
     if path.is_absolute():
         return path
     return base_dir / path
+
+
+def _resolve_output_vocab_path(output_name: str) -> Path:
+    output_path = Path(output_name)
+    if output_path.is_absolute():
+        return output_path
+    return default_vocab_dir / output_path
+
+
+def _resolve_existing_vocab_path(existing_vocab: str) -> Path:
+    path = Path(existing_vocab)
+    if path.is_absolute():
+        return path
+    if path.parent != Path("."):
+        return _resolve_path(existing_vocab)
+    if path.suffix == ".yaml":
+        return default_vocab_dir / path.name
+    return default_vocab_dir / f"{existing_vocab}.yaml"
 
 
 def _resolve_train_seq_dir(dataset_dir: Path, requested_dir: str | None) -> Path:
@@ -37,32 +62,86 @@ def _resolve_train_seq_dir(dataset_dir: Path, requested_dir: str | None) -> Path
     )
 
 
-def main() -> None:
-    """Main entry point."""
-    parser = argparse.ArgumentParser(description="tokenize retrocast sequences and create vocabulary")
-    parser.add_argument("--dataset-dir", required=True, help="retrocast dataset directory with eval-sequences/")
-    parser.add_argument("--train-seq-dir", help="training sequence directory name inside --dataset-dir")
-    parser.add_argument(
-        "--test-seq-dir",
-        default=str(default_test_seq_dir),
-        help="root directory of benchmark test sequences to include in vocabulary coverage.",
-    )
-    parser.add_argument("--output", "-o", required=True, help="Output vocabulary YAML file")
-    parser.add_argument("--version", type=float, default=5.0, help="Vocabulary version (default: 5.0)")
-    parser.add_argument(
-        "--description",
-        default="Vocabulary for retrocast reaction-holdout training set",
-        help="Vocabulary description",
-    )
+def _collect_sequence_files(paths: list[str]) -> list[Path]:
+    sequence_files: list[Path] = []
+    for path_str in paths:
+        path = _resolve_path(path_str)
+        if path.is_file():
+            sequence_files.append(path)
+            continue
+        if path.is_dir():
+            sequence_files.extend(sorted(path.rglob("*.sexpr.gz")))
+            continue
+        raise FileNotFoundError(f"coverage path not found: {path}")
 
-    args = parser.parse_args()
+    deduped_files = sorted({path.resolve() for path in sequence_files})
+    if not deduped_files:
+        raise ValueError("no sequence files found in the provided coverage paths")
+    return deduped_files
+
+
+def _load_vocab_yaml(vocab_path: Path) -> dict[str, Any]:
+    with vocab_path.open(encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def _write_vocab_yaml(vocab_path: Path, vocab_data: dict[str, Any]) -> None:
+    vocab_path.parent.mkdir(parents=True, exist_ok=True)
+    with vocab_path.open("w", encoding="utf-8") as f:
+        yaml.safe_dump(vocab_data, f, sort_keys=False, allow_unicode=False)
+
+
+def _audit_or_extend_vocab(
+    *,
+    vocab_path: Path,
+    sequence_files: list[Path],
+    apply_updates: bool,
+) -> None:
+    vocab_data = _load_vocab_yaml(vocab_path)
+    summary = scan_sequence_files(paths=sequence_files, write_lengths=True)
+
+    existing_vocab = vocab_data["vocab"]
+    existing_tokens = set(existing_vocab)
+    new_tokens = sorted(summary.unique_tokens - existing_tokens)
+
+    metadata = dict(vocab_data.get("metadata") or {})
+    old_max_length = int(metadata.get("max_sequence_length", 0))
+    new_max_length = max(old_max_length, summary.max_sequence_length)
+
+    print(f"scanned {len(sequence_files)} files / {summary.total_sequences} sequences")
+    print(f"new tokens: {len(new_tokens)}")
+    if new_tokens:
+        print("tokens added by new coverage:")
+        print(", ".join(new_tokens))
+    print(f"max sequence length: {old_max_length} -> {new_max_length}")
+
+    if not apply_updates:
+        return
+
+    next_index = max(existing_vocab.values(), default=-1) + 1
+    for token in new_tokens:
+        existing_vocab[token] = next_index
+        next_index += 1
+
+    metadata["max_sequence_length"] = new_max_length
+    metadata["coverage_audit_sequence_count"] = summary.total_sequences
+    metadata["coverage_audit_file_count"] = len(sequence_files)
+    metadata["coverage_audit_paths"] = [str(path) for path in sequence_files]
+    vocab_data["metadata"] = metadata
+
+    _write_vocab_yaml(vocab_path, vocab_data)
+    print(f"updated vocabulary at {vocab_path}")
+
+
+def _build_base_vocab(args: argparse.Namespace) -> Path:
+    if args.dataset_dir is None:
+        raise ValueError("--dataset-dir is required when building a new vocabulary")
 
     dataset_dir = _resolve_path(args.dataset_dir)
     train_seq_dir = _resolve_train_seq_dir(dataset_dir, args.train_seq_dir)
     test_seq_dir = _resolve_path(args.test_seq_dir)
 
-    output_dir = base_dir / "src" / "directmultistep" / "assets" / "vocabulary"
-    output_path = output_dir / args.output
+    output_path = _resolve_output_vocab_path(args.output)
 
     create_vocabulary_from_sequences(
         train_seq_folder=train_seq_dir,
@@ -71,6 +150,66 @@ def main() -> None:
         output_path=output_path,
         version=args.version,
         description=args.description,
+    )
+    return output_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="build or audit retrocast vocabularies from sequence corpora")
+    parser.add_argument("--dataset-dir", help="retrocast dataset directory with eval-sequences/")
+    parser.add_argument("--train-seq-dir", help="training sequence directory name inside --dataset-dir")
+    parser.add_argument(
+        "--test-seq-dir",
+        default=str(default_test_seq_dir),
+        help="root directory of the full n1/n5 benchmark test sequences to include in the base vocabulary build.",
+    )
+    parser.add_argument("--output", "-o", help="output vocabulary YAML file for base-build mode")
+    parser.add_argument("--version", type=float, default=5.0, help="vocabulary version for base-build mode")
+    parser.add_argument(
+        "--description",
+        default="Vocabulary for retrocast reaction-holdout training set",
+        help="vocabulary description for base-build mode",
+    )
+    parser.add_argument(
+        "--existing-vocab",
+        help="existing vocabulary yaml filename or path for audit/extend mode",
+    )
+    parser.add_argument(
+        "--extra-coverage-paths",
+        nargs="+",
+        default=[],
+        help="extra sequence files or directories to scan for new tokens and length deltas",
+    )
+    parser.add_argument(
+        "--apply-updates",
+        action="store_true",
+        help="when auditing an existing vocabulary, append any new tokens and update max length in-place",
+    )
+
+    args = parser.parse_args()
+
+    built_vocab_path: Path | None = None
+    if args.dataset_dir is not None:
+        if not args.output:
+            raise ValueError("--output is required when --dataset-dir is provided")
+        built_vocab_path = _build_base_vocab(args)
+
+    if args.existing_vocab is None and not args.extra_coverage_paths:
+        return
+
+    if built_vocab_path is None and args.existing_vocab is None:
+        raise ValueError("--existing-vocab is required when auditing extra coverage without a base build in this run")
+
+    vocab_path = built_vocab_path or _resolve_existing_vocab_path(args.existing_vocab)
+    if not vocab_path.exists():
+        raise FileNotFoundError(f"vocabulary file not found: {vocab_path}")
+
+    sequence_files = _collect_sequence_files(args.extra_coverage_paths)
+    should_apply_updates = args.apply_updates or built_vocab_path is not None
+    _audit_or_extend_vocab(
+        vocab_path=vocab_path,
+        sequence_files=sequence_files,
+        apply_updates=should_apply_updates,
     )
 
 
