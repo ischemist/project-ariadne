@@ -19,7 +19,11 @@ def load_vocab_config(version: str) -> VocabConfig:
     """
     resource_path = f"{version}_vocab.yaml"
     try:
-        with resources.files("directmultistep.assets.vocabulary").joinpath(resource_path).open("r", encoding="utf-8") as f:
+        with (
+            resources.files("directmultistep.assets.vocabulary")
+            .joinpath(resource_path)
+            .open("r", encoding="utf-8") as f
+        ):
             raw_config = yaml.safe_load(f)
             return VocabConfig.model_validate(raw_config)
     except FileNotFoundError as e:
