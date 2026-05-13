@@ -101,8 +101,10 @@ class TestSExpressionTokenizer:
         route_str = "(spec (query (mol Xx)))"
 
         # 2. Act & 3. Assert
-        with pytest.raises(TokenizationError, match="token 'X' not found in vocabulary"):
+        with pytest.raises(TokenizationError, match="token 'X' not found in vocabulary") as exc_info:
             sexpr_tokenizer.encode(route_str)
+        assert exc_info.value.code == "tokenizer.token_missing"
+        assert exc_info.value.context == {"token": "X"}
 
     @pytest.mark.unit
     def test_find_prompt_end_index_raises_error_if_vocab_not_set(self):
@@ -111,5 +113,6 @@ class TestSExpressionTokenizer:
         token_ids = [1, 2, 3]
 
         # 2. Act & 3. Assert
-        with pytest.raises(TokenizationError, match="vocabulary not set"):
+        with pytest.raises(TokenizationError, match="vocabulary not set") as exc_info:
             tokenizer.find_prompt_end_index(token_ids)
+        assert exc_info.value.code == "tokenizer.vocab_unset"

@@ -27,7 +27,10 @@ class MultiHeadAttentionLayer(nn.Module):
         super().__init__()
 
         if hid_dim % n_heads != 0:
-            raise ModelConfigurationError(f"model dim D={hid_dim} must be divisible by n_heads H={n_heads}")
+            raise ModelConfigurationError(
+                f"model dim D={hid_dim} must be divisible by n_heads H={n_heads}",
+                context={"hid_dim": hid_dim, "n_heads": n_heads},
+            )
 
         self.hid_dim = hid_dim
         self.n_heads = n_heads
@@ -82,8 +85,13 @@ class MultiHeadAttentionLayer(nn.Module):
         if past_key_value is not None:
             past_k_BHMK, past_v_BHMK = past_key_value
             if past_k_BHMK.shape[2] != past_v_BHMK.shape[2]:
-                # this is a sanity check that should never fail
-                raise ModelRuntimeError("past key and value must have the same sequence length.")
+                raise ModelRuntimeError(
+                    "past key and value must have the same sequence length.",
+                    context={
+                        "past_key_length": past_k_BHMK.shape[2],
+                        "past_value_length": past_v_BHMK.shape[2],
+                    },
+                )
             # concatenate new keys/values with cached ones along the sequence dimension
             K_BHMK = torch.cat([past_k_BHMK, K_BHMK], dim=2)
             V_BHMK = torch.cat([past_v_BHMK, V_BHMK], dim=2)

@@ -62,8 +62,10 @@ def test_init_raises_error_on_indivisible_dims():
 
     # 2. Act & 3. Assert
     # this should fire a valueerror bc 31 is not divisible by 4.
-    with pytest.raises(ModelConfigurationError, match="must be divisible"):
+    with pytest.raises(ModelConfigurationError, match="must be divisible") as exc_info:
         MultiHeadAttentionLayer(hid_dim=bad_hid_dim, n_heads=n_heads, dropout=0.0, attn_bias=False, context_window=128)
+    assert exc_info.value.code == "model.config_invalid"
+    assert exc_info.value.context == {"hid_dim": bad_hid_dim, "n_heads": n_heads}
 
 
 @pytest.mark.unit

@@ -185,8 +185,10 @@ class TestProcessParoutesFile:
             with open(input_file, "w") as f:
                 f.write("invalid json content")
 
-            with pytest.raises(FileFormatError, match="Invalid JSON"):
+            with pytest.raises(FileFormatError, match="Invalid JSON") as exc_info:
                 process_paroutes_file(input_file, output_file)
+            assert exc_info.value.code == "io.json_invalid"
+            assert exc_info.value.context == {"path": str(input_file)}
 
     def test_non_list_input(self):
         """Test error handling for non-list input."""
@@ -198,8 +200,13 @@ class TestProcessParoutesFile:
             with open(input_file, "w") as f:
                 json.dump({"not": "a list"}, f)
 
-            with pytest.raises(FileFormatError, match="Expected list of routes"):
+            with pytest.raises(FileFormatError, match="Expected list of routes") as exc_info:
                 process_paroutes_file(input_file, output_file)
+            assert exc_info.value.code == "io.paroutes_invalid_top_level"
+            assert exc_info.value.context == {
+                "input_path": str(input_file),
+                "actual_type": "dict",
+            }
 
     def test_missing_input_file(self):
         """Test error handling for missing input file."""
@@ -207,8 +214,10 @@ class TestProcessParoutesFile:
             input_file = Path(tmpdir) / "missing.json"
             output_file = Path(tmpdir) / "output"
 
-            with pytest.raises(FileIOError, match="Input file not found"):
+            with pytest.raises(FileIOError, match="Input file not found") as exc_info:
                 process_paroutes_file(input_file, output_file)
+            assert exc_info.value.code == "io.not_found"
+            assert exc_info.value.context == {"path": str(input_file)}
 
     def test_route_processing_error(self, caplog):
         """Test error handling when route processing fails."""

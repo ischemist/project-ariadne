@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from directmultistep.configs import VocabConfig
 from directmultistep.data.representation import RouteNode
-from directmultistep.exceptions import ConfigurationError, DMSException, FileIOError
+from directmultistep.exceptions import ConfigurationError, FileFormatError, FileIOError, RouteParsingError
 from directmultistep.logging import logger
 from directmultistep.types import SmilesStr
 
@@ -21,14 +21,19 @@ def load_vocab_config(version: str) -> VocabConfig:
     try:
         with resources.files("directmultistep.assets.vocabulary").joinpath(resource_path).open("r") as f:
             raw_config = yaml.safe_load(f)
-            # here is the magic: parse the raw dict into our validated pydantic model
             return VocabConfig.model_validate(raw_config)
-
     except FileNotFoundError as e:
-        raise ConfigurationError(f"vocab config '{resource_path}' not found.") from e
+        raise ConfigurationError(
+            f"vocab config '{resource_path}' not found.",
+            code="config.vocab_not_found",
+            context={"resource_path": resource_path, "version": version},
+        ) from e
     except ValidationError as e:
-        # pydantic raises a ValidationError with beautiful, human-readable error messages
-        raise ConfigurationError(f"vocab config '{resource_path}' is invalid:\n{e}") from e
+        raise ConfigurationError(
+            f"vocab config '{resource_path}' is invalid:\n{e}",
+            code="config.vocab_invalid",
+            context={"resource_path": resource_path, "version": version},
+        ) from e
 
 
 def load_routes_from_sexpr(file_path: str | Path) -> list[RouteNode]:
@@ -49,15 +54,26 @@ def stream_routes_from_sexpr(file_path: str | Path) -> Generator[RouteNode]:
                     continue
                 try:
                     yield RouteNode.from_s_expr(sexpr)
-                except Exception as e:
-                    # raising here is better bc the caller can decide to log/skip
-                    raise DMSException(f"Failed to parse route on line {i}: {sexpr}") from e
+                except RouteParsingError as e:
+                    raise FileFormatError(
+                        f"Failed to parse route on line {i}: {sexpr}",
+                        code="io.route_parse_failed",
+                        context={"path": str(file_path), "line_number": i, "sexpr": sexpr},
+                    ) from e
     except FileNotFoundError as e:
-        raise FileIOError(f"File not found: {file_path}") from e
-    except DMSException:
+        raise FileIOError(
+            f"File not found: {file_path}",
+            code="io.not_found",
+            context={"path": str(file_path)},
+        ) from e
+    except (FileIOError, FileFormatError):
         raise
     except Exception as e:
-        raise DMSException(f"Unexpected error streaming from {file_path}") from e
+        raise FileIOError(
+            f"Unexpected error streaming from {file_path}",
+            code="io.read_failed",
+            context={"path": str(file_path)},
+        ) from e
 
 
 def stream_sequence_from_sexpr(file_path: str | Path) -> Generator[str]:
@@ -73,9 +89,17 @@ def stream_sequence_from_sexpr(file_path: str | Path) -> Generator[str]:
                     continue
                 yield sexpr
     except FileNotFoundError as e:
-        raise FileIOError(f"File not found: {file_path}") from e
+        raise FileIOError(
+            f"File not found: {file_path}",
+            code="io.not_found",
+            context={"path": str(file_path)},
+        ) from e
     except Exception as e:
-        raise DMSException(f"Unexpected error streaming from {file_path}") from e
+        raise FileIOError(
+            f"Unexpected error streaming from {file_path}",
+            code="io.read_failed",
+            context={"path": str(file_path)},
+        ) from e
 
 
 def load_stock(path: Path, skip_header: bool = False) -> set[SmilesStr]:

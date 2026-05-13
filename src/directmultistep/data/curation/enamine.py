@@ -3,7 +3,7 @@ from collections.abc import Generator
 from dataclasses import dataclass
 
 from directmultistep.chem import canonicalize_smiles
-from directmultistep.exceptions import DMSException
+from directmultistep.exceptions import FileFormatError, FileIOError
 from directmultistep.logging import logger
 
 # Define the expected columns based on the example
@@ -76,18 +76,34 @@ def process_enamine_file(
         EnamineRecord objects.
     """
     if not file_path.endswith(".bz2"):
-        raise DMSException(f"Enamine file must be bz2 compressed, got: {file_path}")
+        raise FileFormatError(
+            f"Enamine file must be bz2 compressed, got: {file_path}",
+            code="io.compression_required",
+            context={"path": file_path, "required_suffix": ".bz2"},
+        )
 
     count = 0
-    with bz2.open(file_path, "rt") as f:
-        # Skip the header line
-        next(f)
-        for line in f:
-            record = parse_enamine_line(line)
-            if record:
-                if canonicalize:
-                    record.smiles = canonicalize_smiles(record.smiles)
-                yield record
-                count += 1
-                if limit is not None and count >= limit:
-                    break
+    try:
+        with bz2.open(file_path, "rt") as f:
+            next(f)
+            for line in f:
+                record = parse_enamine_line(line)
+                if record:
+                    if canonicalize:
+                        record.smiles = canonicalize_smiles(record.smiles)
+                    yield record
+                    count += 1
+                    if limit is not None and count >= limit:
+                        break
+    except FileNotFoundError as e:
+        raise FileIOError(
+            f"Enamine file not found: {file_path}",
+            code="io.not_found",
+            context={"path": file_path},
+        ) from e
+    except OSError as e:
+        raise FileIOError(
+            f"Failed to read Enamine file: {file_path}",
+            code="io.read_failed",
+            context={"path": file_path},
+        ) from e
