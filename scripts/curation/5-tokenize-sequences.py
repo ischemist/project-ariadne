@@ -15,7 +15,11 @@ from typing import Any
 
 import yaml
 
-from directmultistep.data.curation.utils import create_vocabulary_from_sequences, scan_sequence_files
+from directmultistep.data.curation.utils import (
+    create_vocabulary_from_sequences,
+    scan_sequence_files,
+    to_repo_relative_str,
+)
 
 base_dir = Path(__file__).resolve().parents[2]
 default_test_seq_dir = base_dir / "data" / "processed" / "paroutes" / "test_sequences"
@@ -126,7 +130,7 @@ def _audit_or_extend_vocab(
     metadata["max_sequence_length"] = new_max_length
     metadata["coverage_audit_sequence_count"] = summary.total_sequences
     metadata["coverage_audit_file_count"] = len(sequence_files)
-    metadata["coverage_audit_paths"] = [str(path) for path in sequence_files]
+    metadata["coverage_audit_paths"] = [to_repo_relative_str(path) for path in sequence_files]
     vocab_data["metadata"] = metadata
 
     _write_vocab_yaml(vocab_path, vocab_data)
@@ -205,11 +209,10 @@ def main() -> None:
         raise FileNotFoundError(f"vocabulary file not found: {vocab_path}")
 
     sequence_files = _collect_sequence_files(args.extra_coverage_paths)
-    should_apply_updates = args.apply_updates or built_vocab_path is not None
     _audit_or_extend_vocab(
         vocab_path=vocab_path,
         sequence_files=sequence_files,
-        apply_updates=should_apply_updates,
+        apply_updates=args.apply_updates,
     )
 
 

@@ -10,7 +10,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from directmultistep.data.curation.utils import convert_retrocast_route_records_to_sexpr
+from directmultistep.data.curation.utils import convert_retrocast_route_records_to_sexpr, to_repo_relative_str
 from directmultistep.logging import logger
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -58,7 +58,7 @@ def main() -> None:
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
         "parameters": {
-            "dataset_dir": str(dataset_dir),
+            "dataset_dir": to_repo_relative_str(dataset_dir),
             "training_records_file": training_records_path.name,
             "validation_records_file": validation_records_path.name,
         },

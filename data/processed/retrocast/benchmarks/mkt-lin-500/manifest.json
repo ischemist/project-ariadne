@@ -1,22 +1,22 @@
 {
-  "creation_timestamp_utc": "2026-05-13T23:21:20.614907+00:00",
+  "creation_timestamp_utc": "2026-05-13T23:37:32.367549+00:00",
   "benchmark": "mkt-lin-500",
   "prompt_modes": [
     "T",
     "TL"
   ],
   "sources": {
-    "benchmark_file": "/Users/morgunov/Developer/ischemist/project-ariadne/data/processed/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz",
-    "benchmark_manifest_file": "/Users/morgunov/Developer/ischemist/project-ariadne/data/processed/retrocast/1-benchmarks/definitions/mkt-lin-500.manifest.json"
+    "benchmark_file": "data/processed/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz",
+    "benchmark_manifest_file": "data/processed/retrocast/1-benchmarks/definitions/mkt-lin-500.manifest.json"
   },
   "outputs": {
     "routes_file": "primary-routes.sexpr.gz",
     "sequence_manifest_file": "eval-sequences/mkt-lin-500.manifest.json"
   },
   "routes": {
-    "creation_timestamp_utc": "2026-05-13T23:21:20.521398+00:00",
+    "creation_timestamp_utc": "2026-05-13T23:37:32.273830+00:00",
     "parameters": {
-      "source_file": "/Users/morgunov/Developer/ischemist/project-ariadne/data/processed/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz",
+      "source_file": "data/processed/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz",
       "source_file_sha256": "10aedb788717206977a72b64f1b3eb0779727dedd536aba90db28c564017490d",
       "source_format": "retrocast-benchmark-json-gz",
       "benchmark_name": "mkt-lin-500",
@@ -29,27 +29,27 @@
     },
     "outputs": {
       "route_file": "primary-routes.sexpr.gz",
-      "route_file_sha256": "f18a779872ae7290ed12fd88e793c34419eef45e226e77acd7f49f887326d801",
+      "route_file_sha256": "9270e88dc7c7c4cc692e8d892b52152bc15d4f10a10a47bd899a7a87e977dccb",
       "route_content_hash": "f31bd47003046b8a9a9641aab3fe32b1e8b89b6476ff0b8c6e93c6c532c4c38e"
     }
   },
   "sequences": {
-    "creation_timestamp_utc": "2026-05-13T23:21:20.594506+00:00",
-    "source_file": "/Users/morgunov/Developer/ischemist/project-ariadne/data/processed/retrocast/benchmarks/mkt-lin-500/primary-routes.sexpr.gz",
+    "creation_timestamp_utc": "2026-05-13T23:37:32.346492+00:00",
+    "source_file": "data/processed/retrocast/benchmarks/mkt-lin-500/primary-routes.sexpr.gz",
     "source_route_count": 500,
     "files": [
       {
         "key": "query",
         "filename": "mkt-lin-500-query.sexpr.gz",
         "sequence_count": 500,
-        "file_sha256": "ff1ed4c55155d47f5c09b910e839a2a9d4ce63b9d873176660f1565c6d279626",
+        "file_sha256": "51bb90226f74f35d72f8a722e2fdb753c050830edc33d13fa6716d42527620b7",
         "content_hash_sha256": "898b0b47a7b76142b9cd6d9ba42b39e1c4bc13cf663ca0c92d901205e7bd6c75"
       },
       {
         "key": "query-depth",
         "filename": "mkt-lin-500-query-depth.sexpr.gz",
         "sequence_count": 500,
-        "file_sha256": "21fa2a607bc3fbaa6deb386e90de0c575dc28b26d7f786c6dd18ed83aa841c3f",
+        "file_sha256": "ae233977bed2a03dac7fdc98754f5f0a0336184fe8fe733f73fde51d17542622",
         "content_hash_sha256": "4ea8d730adf48b7d96997b6d3a1acc512bc5ab4e264344371029ef177ee91e07"
       }
     ]

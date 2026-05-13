@@ -18,6 +18,7 @@ from directmultistep.data.curation.utils import (
     convert_retrocast_benchmark_primary_routes_to_sexpr,
     pre_generate_evaluation_sequences,
     scan_sequence_files,
+    to_repo_relative_str,
 )
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.logging import logger
@@ -81,8 +82,10 @@ def _prepare_benchmark(
         "benchmark": benchmark_name,
         "prompt_modes": [mode.value for mode in prompt_modes],
         "sources": {
-            "benchmark_file": str(benchmark_path),
-            "benchmark_manifest_file": str(benchmark_manifest_path) if benchmark_manifest_path.exists() else None,
+            "benchmark_file": to_repo_relative_str(benchmark_path),
+            "benchmark_manifest_file": (
+                to_repo_relative_str(benchmark_manifest_path) if benchmark_manifest_path.exists() else None
+            ),
         },
         "outputs": {
             "routes_file": routes_output_path.name,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import shutil
 from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
@@ -22,6 +23,23 @@ from tqdm import tqdm
 from directmultistep.data.tokenizer import PromptAwareTokenizer, Tokenizer
 
 type Tensor = torch.Tensor
+
+
+def ensure_uncompressed_sequence_file(data_path: Path) -> Path:
+    """
+    ensures an uncompressed sibling exists for a `.gz` sequence file.
+    """
+    if data_path.suffix != ".gz":
+        return data_path
+
+    uncompressed_path = data_path.with_suffix("")
+    if uncompressed_path.exists():
+        return uncompressed_path
+
+    with gzip.open(data_path, "rt", encoding="utf-8") as f_in, open(uncompressed_path, "w", encoding="utf-8") as f_out:
+        shutil.copyfileobj(f_in, f_out)
+
+    return uncompressed_path
 
 
 def collate_synthesis_routes(
@@ -243,11 +261,8 @@ class IndexedSequenceDataset(Dataset[dict[str, Tensor]]):
             tokenizer: tokenizer to convert strings to token ids.
         """
         super().__init__()
-        self.data_path = data_path
+        self.data_path = ensure_uncompressed_sequence_file(data_path)
         self.tokenizer = tokenizer
-
-        if self.data_path.suffix == ".gz":
-            raise ValueError(f"IndexedSequenceDataset requires an uncompressed text file, but got {data_path}")
 
         self.index_path = self.data_path.with_suffix(".idx.npy")
 

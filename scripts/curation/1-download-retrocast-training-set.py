@@ -18,6 +18,7 @@ from retrocast.datasets import (
     resolve_training_set_release,
 )
 
+from directmultistep.data.curation.utils import to_repo_relative_str
 from directmultistep.logging import logger
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -73,7 +74,7 @@ def main() -> None:
         "dataset": args.dataset,
         "artifact": args.artifact,
         "release": resolved_release,
-        "dataset_output_dir": str(dataset_output_dir),
+        "dataset_output_dir": to_repo_relative_str(dataset_output_dir),
         "files": {split: path.name for split, path in downloaded_paths.items()},
     }
     manifest_path = dataset_dir / "download.manifest.json"

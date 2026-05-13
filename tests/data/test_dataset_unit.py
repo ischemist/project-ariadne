@@ -12,6 +12,7 @@ from directmultistep.data.dataset import (
     IndexedSequenceDataset,
     StreamedSequenceDataset,
     collate_synthesis_routes,
+    ensure_uncompressed_sequence_file,
 )
 
 # --- fixtures for streaming dataset tests ---
@@ -265,15 +266,32 @@ def test_streamed_dataset_len_raises_type_error_with_nonexistent_manifest(gzippe
 
 class TestIndexedSequenceDataset:
     @pytest.mark.unit
-    def test_indexed_dataset_raises_error_on_gzipped_file(self, tmp_path: Path, tokenizer):
-        """verifies the dataset constructor rejects compressed files."""
+    def test_ensure_uncompressed_sequence_file_materializes_plaintext_copy(self, tmp_path: Path):
+        """verifies gzipped sequence files can be materialized into an uncompressed sibling."""
+        gzipped_path = tmp_path / "fake.txt.gz"
+        with gzip.open(gzipped_path, "wt", encoding="utf-8") as f:
+            f.write("line one\nline two\n")
+
+        result = ensure_uncompressed_sequence_file(gzipped_path)
+
+        assert result == tmp_path / "fake.txt"
+        assert result.read_text() == "line one\nline two\n"
+
+    @pytest.mark.unit
+    def test_indexed_dataset_accepts_gzipped_file_by_materializing_plaintext_copy(self, tmp_path: Path, tokenizer):
+        """verifies the dataset constructor can index gzipped files after inflating a sibling text file."""
         # arrange
         gzipped_path = tmp_path / "fake.txt.gz"
-        gzipped_path.touch()
+        with gzip.open(gzipped_path, "wt", encoding="utf-8") as f:
+            f.write("(task (spec (query (mol C))))\n(task (spec (query (mol O))))\n")
 
-        # act & assert
-        with pytest.raises(ValueError, match="requires an uncompressed text file"):
-            _ = IndexedSequenceDataset(data_path=gzipped_path, tokenizer=tokenizer)
+        # act
+        dataset = IndexedSequenceDataset(data_path=gzipped_path, tokenizer=tokenizer)
+
+        # assert
+        assert dataset.data_path == tmp_path / "fake.txt"
+        assert dataset.index_path == tmp_path / "fake.idx.npy"
+        assert len(dataset) == 2
 
     @pytest.mark.unit
     def test_indexed_dataset_builds_index_if_not_exists(self, uncompressed_sequences_path, tokenizer):

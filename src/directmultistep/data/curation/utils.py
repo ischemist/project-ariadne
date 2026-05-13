@@ -22,6 +22,8 @@ from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import ConfigurationError, FileIOError, VocabularyError
 from directmultistep.logging import logger
 
+REPO_ROOT = Path(__file__).resolve().parents[4]
+
 
 @dataclass
 class SequenceScanSummary:
@@ -58,6 +60,15 @@ def _calculate_file_sha256(file_path: Path) -> str:
         while chunk := f.read(8192):
             sha256.update(chunk)
     return sha256.hexdigest()
+
+
+def to_repo_relative_str(path: Path) -> str:
+    """returns a repo-relative path string when possible, else an absolute path."""
+    resolved_path = Path(path).resolve()
+    try:
+        return str(resolved_path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(resolved_path)
 
 
 def convert_retrocast_route_records_to_sexpr(*, input_path: Path, output_path: Path) -> Path:
@@ -99,7 +110,7 @@ def convert_retrocast_route_records_to_sexpr(*, input_path: Path, output_path: P
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
         "parameters": {
-            "source_file": str(input_path),
+            "source_file": to_repo_relative_str(input_path),
             "source_file_sha256": _calculate_file_sha256(input_path),
             "source_split": observed_split,
             "source_format": "retrocast-route-records-jsonl-gz",
@@ -160,7 +171,7 @@ def convert_retrocast_benchmark_primary_routes_to_sexpr(*, input_path: Path, out
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
         "parameters": {
-            "source_file": str(input_path),
+            "source_file": to_repo_relative_str(input_path),
             "source_file_sha256": _calculate_file_sha256(input_path),
             "source_format": "retrocast-benchmark-json-gz",
             "benchmark_name": benchmark.name,
@@ -530,7 +541,7 @@ def pre_generate_evaluation_sequences(
     manifest_path = output_dir / f"{output_prefix}.manifest.json"
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "source_file": str(input_routes_path),
+        "source_file": to_repo_relative_str(input_routes_path),
         "source_route_count": final_route_count + 1,
         "files": manifest_files_info,
     }
@@ -598,7 +609,7 @@ def pre_generate_evaluation_prompts(
     manifest_path = output_dir / f"{output_prefix}.manifest.json"
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "source_file": str(input_routes_path),
+        "source_file": to_repo_relative_str(input_routes_path),
         "source_route_count": final_route_count + 1,
         "files": manifest_files_info,
     }
