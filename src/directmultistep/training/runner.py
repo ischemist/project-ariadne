@@ -17,6 +17,7 @@ from directmultistep.data.dataset import (
 )
 from directmultistep.data.io import load_vocab_config
 from directmultistep.data.tokenizer import SExpressionTokenizer
+from directmultistep.exceptions import ConfigurationError, FileIOError
 from directmultistep.logging import logger as cli_logger
 from directmultistep.model import create_model
 from directmultistep.training.config import TrainConfig
@@ -151,7 +152,11 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
             # we expect a path to a checkpoint *folder*, so we grab the model file from it.
             model_weights_file = config.initial_weights_path / "model.safetensors"
             if not model_weights_file.exists():
-                raise FileNotFoundError(f"model.safetensors not found in {config.initial_weights_path}")
+                raise FileIOError(
+                    f"model.safetensors not found in {config.initial_weights_path}",
+                    code="io.not_found",
+                    context={"path": str(model_weights_file)},
+                )
             state_dict = load_file(model_weights_file, device="cpu")
             # use strict=False. if you change vocab size, this will gracefully
             # load all matching weights and ignore the mismatched embedding/lm_head layers.
@@ -264,7 +269,11 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
 def launch_lr_finder(config: TrainConfig) -> None:
     """sets up and launches the lr range test."""
     if config.lr_finder is None:
-        raise ValueError("TrainConfig must have an 'lr_finder' section to run the lr finder.")
+        raise ConfigurationError(
+            "TrainConfig must have an 'lr_finder' section to run the lr finder.",
+            code="training.lr_finder_config_missing",
+            context={"run_name": config.run_name},
+        )
 
     # 1. setup accelerator and seed
     accelerator = Accelerator()

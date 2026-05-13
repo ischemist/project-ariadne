@@ -76,7 +76,9 @@ def exclude_routes(
             routes_to_exclude.update(stream_routes_from_sexpr(path))
         except FileIOError as e:
             raise ConfigurationError(
-                f"Exclusion file specified but could not be read: {path}. All paths in exclusion_paths must be valid."
+                f"Exclusion file specified but could not be read: {path}. All paths in exclusion_paths must be valid.",
+                code="config.exclusion_path_invalid",
+                context={"path": str(path)},
             ) from e
     logger.info(f"found {len(routes_to_exclude)} unique routes to exclude.")
 
@@ -499,7 +501,9 @@ def create_vocabulary_from_sequences(
     if missing_special:
         raise VocabularyError(
             f"Special tokens missing from training sequences: {missing_special}. "
-            f"This indicates that training data does not include these required tokens."
+            f"This indicates that training data does not include these required tokens.",
+            code="vocab.missing_special_tokens",
+            context={"missing_tokens": missing_special},
         )
 
     # Defensive check: ensure all keywords are present
@@ -507,7 +511,9 @@ def create_vocabulary_from_sequences(
     if missing_keywords:
         raise VocabularyError(
             f"Keywords missing from training sequences: {missing_keywords}. "
-            f"This indicates that training data does not include these required tokens."
+            f"This indicates that training data does not include these required tokens.",
+            code="vocab.missing_structural_tokens",
+            context={"missing_tokens": missing_keywords},
         )
     vocab_dict = {}
     idx = 0

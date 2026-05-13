@@ -10,6 +10,7 @@ from ischemist.style.plotly import Styler
 from plotly.subplots import make_subplots
 
 from directmultistep.analysis.utils import compute_ema, compute_sma, load_rl_metrics, load_training_metrics
+from directmultistep.exceptions import FileIOError
 
 
 def plot_lr_finder(csv_path: Path) -> go.Figure:
@@ -19,7 +20,11 @@ def plot_lr_finder(csv_path: Path) -> go.Figure:
     """
     # 1. arrange: load and clean data using the standard library
     if not csv_path.exists():
-        raise FileNotFoundError(f"lr finder results not found at: {csv_path}")
+        raise FileIOError(
+            f"lr finder results not found at: {csv_path}",
+            code="io.lr_finder_results_not_found",
+            context={"path": str(csv_path)},
+        )
 
     lrs: list[float] = []
     losses: list[float] = []
@@ -205,7 +210,7 @@ def plot_loss_curves(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figur
         metrics_dir = logbook_dir / run_name / "training" / "metrics"
         try:
             run_data = load_training_metrics(metrics_dir)
-        except FileNotFoundError as e:
+        except FileIOError as e:
             print(f"  (warning) could not load data for run '{run_name}': {e}")
             continue
 
@@ -351,7 +356,7 @@ def plot_rl_metrics(plot_config: dict[str, Any], logbook_dir: Path) -> go.Figure
 
         try:
             run_data = load_rl_metrics(grpo_metrics_dir)
-        except FileNotFoundError as e:
+        except FileIOError as e:
             print(f"  (warning) could not load data for run '{run_name}': {e}")
             continue
 

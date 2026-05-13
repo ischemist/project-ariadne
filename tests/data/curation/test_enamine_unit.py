@@ -4,6 +4,7 @@ import tempfile
 import pytest
 
 from directmultistep.data.curation.enamine import parse_enamine_line, process_enamine_file
+from directmultistep.exceptions import FileFormatError
 
 example_file = """
 smiles	id	MW	HAC	sLogP	HBA	HBD	RotBonds	FSP3	TPSA	QED	lead-like	350/3_lead-like	fragments	strict_fragments	PPI_modulators	natural_product-like	Type	InChiKey
@@ -91,10 +92,10 @@ def test_process_enamine_file_non_bz2():
         temp_path = f.name
 
     try:
-        from directmultistep.exceptions import DMSException
-
-        with pytest.raises(DMSException, match="Enamine file must be bz2 compressed"):
+        with pytest.raises(FileFormatError, match="Enamine file must be bz2 compressed") as exc_info:
             list(process_enamine_file(temp_path))
+        assert exc_info.value.code == "io.compression_required"
+        assert exc_info.value.context == {"path": temp_path, "required_suffix": ".bz2"}
     finally:
         os.unlink(temp_path)
 
