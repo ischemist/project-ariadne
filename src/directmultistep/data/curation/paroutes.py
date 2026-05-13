@@ -124,7 +124,7 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path, requi
             code="io.json_invalid",
             context={"path": str(input_path)},
         ) from e
-    except (FileIOError, FileFormatError):
+    except DMSException:
         raise
     except Exception as e:
         raise DMSException(

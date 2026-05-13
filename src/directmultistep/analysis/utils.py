@@ -13,7 +13,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import retrocast.io
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from retrocast.models.stats import ModelStatistics
 
 from directmultistep.exceptions import FileFormatError, FileIOError
@@ -169,7 +169,7 @@ def load_training_metrics(metrics_dir: Path) -> dict[str, list[Any]]:
 
     for log_file in log_files:
         try:
-            with open(log_file, newline="") as f:
+            with open(log_file, newline="", encoding="utf-8") as f:
                 reader = csv.DictReader(f)
                 for row in reader:
                     try:
@@ -244,14 +244,23 @@ def load_rl_metrics(grpo_metrics_dir: Path) -> dict[str, list[Any]]:
 
     for log_file in log_files:
         try:
-            with open(log_file, newline="") as f:
+            with open(log_file, newline="", encoding="utf-8") as f:
                 reader = csv.DictReader(f)
                 for row in reader:
-                    step = int(row["step"])
+                    try:
+                        step = int(row["step"])
+                    except (ValueError, KeyError, TypeError):
+                        continue
+
                     for key, value in row.items():
-                        if value and key != "step":
-                            data[key].append(float(value))
-                            data[f"{key}_steps"].append(step)
+                        if not value or key == "step":
+                            continue
+                        try:
+                            metric_value = float(value)
+                        except (ValueError, TypeError):
+                            continue
+                        data[key].append(metric_value)
+                        data[f"{key}_steps"].append(step)
                     data["step"].append(step)
         except OSError as e:
             raise FileIOError(
@@ -304,7 +313,7 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
 
         try:
             # 1. load metadata
-            with open(meta_path) as f:
+            with open(meta_path, encoding="utf-8") as f:
                 meta = json.load(f)
 
             # 2. load stats (retrocast schema)
@@ -321,7 +330,7 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
                 )
             )
 
-        except (OSError, json.JSONDecodeError, ValueError, KeyError) as e:
+        except (OSError, json.JSONDecodeError, ValidationError, ValueError, KeyError) as e:
             print(f"  (warning) failed to load {meta_path.parent.name}: {e}")
             continue
 

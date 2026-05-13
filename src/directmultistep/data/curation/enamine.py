@@ -84,7 +84,7 @@ def process_enamine_file(
 
     count = 0
     try:
-        with bz2.open(file_path, "rt") as f:
+        with bz2.open(file_path, "rt", encoding="utf-8") as f:
             next(f)
             for line in f:
                 record = parse_enamine_line(line)

@@ -117,5 +117,10 @@ def test_canonicalize_smiles_unexpected_error_raises_runtime_error() -> None:
     # 3. Assert
     assert "unexpected error during SMILES processing" in str(exc_info.value)
     assert exc_info.value.code == "chem.runtime_error"
-    assert exc_info.value.context == {"smiles": valid_smiles, "remove_mapping": False}
+    assert exc_info.value.context == {
+        "smiles": valid_smiles,
+        "remove_mapping": False,
+        "cause_type": "Exception",
+        "cause_message": "unexpected error",
+    }
     assert isinstance(exc_info.value.__cause__, Exception)

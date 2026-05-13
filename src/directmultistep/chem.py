@@ -53,7 +53,12 @@ def canonicalize_smiles(smiles: str, remove_mapping: bool = False) -> SmilesStr:
     except Exception as e:
         raise ChemRuntimeError(
             "unexpected error during SMILES processing",
-            context={"smiles": smiles, "remove_mapping": remove_mapping},
+            context={
+                "smiles": smiles,
+                "remove_mapping": remove_mapping,
+                "cause_type": type(e).__name__,
+                "cause_message": str(e),
+            },
         ) from e
 
 

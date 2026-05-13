@@ -333,5 +333,5 @@ class TestLoadProcessedParoutes:
             with gzip.open(output_file, "wt") as f:
                 f.write("invalid sexpr\n")
 
-            with pytest.raises(DMSException, match="Failed to parse route on line 0"):
+            with pytest.raises(DMSException, match="Failed to parse route on line 1"):
                 load_routes_from_sexpr(output_file)

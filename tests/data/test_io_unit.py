@@ -192,20 +192,20 @@ class TestStreamRoutesFromSexpr:
         # 2. act & 3. assert
         stream = stream_routes_from_sexpr(p)
         assert isinstance(next(stream), RouteNode)  # first one is good
-        with pytest.raises(FileFormatError, match="Failed to parse route on line 1") as exc_info:
+        with pytest.raises(FileFormatError, match="Failed to parse route on line 2") as exc_info:
             next(stream)
 
         assert exc_info.value.code == "io.route_parse_failed"
         assert exc_info.value.context["path"] == str(p)
-        assert exc_info.value.context["line_number"] == 1
+        assert exc_info.value.context["line_number"] == 2
         assert isinstance(exc_info.value.__cause__, Exception)
 
-    def test_raises_dms_exception_on_unexpected_error(self, tmp_path: Path):
+    def test_raises_file_io_error_on_os_error(self, tmp_path: Path):
         # 1. arrange
         p = tmp_path / "test.sexpr"
         p.touch()
         m = mock_open()
-        m.return_value.__iter__.side_effect = RuntimeError("something broke")
+        m.return_value.__iter__.side_effect = OSError("something broke")
 
         # 2. act & 3. assert
         with patch("builtins.open", m):  # noqa: SIM117
@@ -214,7 +214,19 @@ class TestStreamRoutesFromSexpr:
 
         assert exc_info.value.code == "io.read_failed"
         assert exc_info.value.context == {"path": str(p)}
-        assert isinstance(exc_info.value.__cause__, RuntimeError)
+        assert isinstance(exc_info.value.__cause__, OSError)
+
+    def test_programmer_errors_propagate(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        p.touch()
+        m = mock_open()
+        m.return_value.__iter__.side_effect = RuntimeError("something broke")
+
+        # 2. act & 3. assert
+        with patch("builtins.open", m):  # noqa: SIM117
+            with pytest.raises(RuntimeError, match="something broke"):
+                list(stream_routes_from_sexpr(p))
 
 
 @pytest.mark.unit
@@ -293,12 +305,12 @@ class TestStreamSequenceFromSexpr:
         with pytest.raises(FileIOError, match="File not found"):
             list(stream_sequence_from_sexpr(p))
 
-    def test_raises_dms_exception_on_unexpected_error(self, tmp_path: Path):
+    def test_raises_file_io_error_on_os_error(self, tmp_path: Path):
         # 1. arrange
         p = tmp_path / "test.sexpr"
         p.touch()
         m = mock_open()
-        m.return_value.__iter__.side_effect = RuntimeError("something broke")
+        m.return_value.__iter__.side_effect = OSError("something broke")
 
         # 2. act & 3. assert
         with patch("builtins.open", m):  # noqa: SIM117
@@ -307,7 +319,19 @@ class TestStreamSequenceFromSexpr:
 
         assert exc_info.value.code == "io.read_failed"
         assert exc_info.value.context == {"path": str(p)}
-        assert isinstance(exc_info.value.__cause__, RuntimeError)
+        assert isinstance(exc_info.value.__cause__, OSError)
+
+    def test_programmer_errors_propagate(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        p.touch()
+        m = mock_open()
+        m.return_value.__iter__.side_effect = RuntimeError("something broke")
+
+        # 2. act & 3. assert
+        with patch("builtins.open", m):  # noqa: SIM117
+            with pytest.raises(RuntimeError, match="something broke"):
+                list(stream_sequence_from_sexpr(p))
 
 
 def test_load_stock_assumes_canonical(tmp_path: Path, mocker):
