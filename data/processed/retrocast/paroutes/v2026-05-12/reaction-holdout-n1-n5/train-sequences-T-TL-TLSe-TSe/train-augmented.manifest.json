@@ -1,0 +1,22 @@
+{
+  "creation_timestamp_utc": "2026-05-13T18:50:53.102409+00:00",
+  "source_route_count": 156701,
+  "total_sequences": 4601896,
+  "augmentation_details": {
+    "permutation_strategies": [
+      "FULL",
+      "ROOT_ONLY",
+      "DEEPEST_ONLY",
+      "none"
+    ],
+    "spec_variations_used": [
+      "query",
+      "query-depth",
+      "query-depth-leaves-each",
+      "query-leaves-each"
+    ]
+  },
+  "sequence_file": "train-augmented.sexpr.gz",
+  "sequence_file_sha256": "e6868f4d2f583993189184911fc52286fd28ed6c0fe5140aba48d4d32fb7b65d",
+  "content_hash_sha256": "65c6836daa40766ef9d402422b0216c8f338af85fdf212d2c7e89c31454b71b7"
+}

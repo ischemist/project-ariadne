@@ -14,6 +14,7 @@ from directmultistep.data.curation.utils import (
     _calculate_file_sha256,
     align_to_multiple,
     choose_bucket_boundaries,
+    convert_retrocast_route_records_to_sexpr,
     create_bucket_boundaries,
     create_spec_variations,
     create_train_val_split,
@@ -420,6 +421,76 @@ class TestPreGenerateEvaluationPrompts:
 
 
 @pytest.mark.unit
+class TestRetrocastTrainingSetHelpers:
+    @staticmethod
+    def _make_route_record(*, target_smiles: str, split: str) -> dict[str, object]:
+        return {
+            "id": f"{split}-{target_smiles}",
+            "route": {
+                "target": {
+                    "smiles": target_smiles,
+                    "inchikey": "OKKJLVBELUTLKV-UHFFFAOYSA-N",
+                    "metadata": {},
+                    "synthesis_step": {
+                        "reactants": [
+                            {
+                                "smiles": "C",
+                                "inchikey": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
+                                "metadata": {},
+                                "synthesis_step": None,
+                            },
+                            {
+                                "smiles": "O",
+                                "inchikey": "XLYOFNOQVPJJNP-UHFFFAOYSA-N",
+                                "metadata": {},
+                                "synthesis_step": None,
+                            },
+                        ],
+                        "mapped_smiles": "C.O>>CO",
+                        "template": None,
+                        "reagents": None,
+                        "solvents": None,
+                        "metadata": {},
+                    },
+                },
+                "rank": 1,
+                "metadata": {},
+                "retrocast_version": "0.5.4.dev22",
+            },
+            "source": {"dataset": "all"},
+            "split": split,
+        }
+
+    def test_convert_retrocast_route_records_to_sexpr_writes_sequences_and_manifest(self, tmp_path: Path):
+        input_path = tmp_path / "training.jsonl.gz"
+        output_path = tmp_path / "training.sexpr.gz"
+        records = [
+            self._make_route_record(target_smiles="CO", split="training"),
+            self._make_route_record(target_smiles="CCO", split="training"),
+        ]
+
+        with gzip.open(input_path, "wt", encoding="utf-8") as f:
+            for record in records:
+                f.write(json.dumps(record) + "\n")
+
+        manifest_path = convert_retrocast_route_records_to_sexpr(input_path=input_path, output_path=output_path)
+
+        with gzip.open(output_path, "rt", encoding="utf-8") as f:
+            lines = [line.strip() for line in f if line.strip()]
+
+        assert len(lines) == 2
+        assert "(reaction (mol CO)" in lines[0]
+        assert "(reaction (mol CCO)" in lines[1]
+
+        with open(manifest_path, encoding="utf-8") as f:
+            manifest = json.load(f)
+
+        assert manifest["parameters"]["source_split"] == "training"
+        assert manifest["counts"]["total"] == 2
+        assert manifest["outputs"]["route_file"] == "training.sexpr.gz"
+
+
+@pytest.mark.unit
 class TestCreateVocabularyFromSequences:
     def create_dummy_seq_file(self, path: Path, sequences: list[str]):
         """helper to write a gzipped file with line-delimited sequences."""
@@ -445,10 +516,12 @@ class TestCreateVocabularyFromSequences:
         )
         test_seq = "<sos> (task (spec (query (mol N)))) <pad> <eos>"
         expected_train_len = len(tokenizer.tokenize(train_seq))
+        expected_eval_len = len(tokenizer.tokenize("<sos> (task (spec (query (mol CCCO)))) <eos>"))
         expected_test_len = len(tokenizer.tokenize(test_seq))
         # ensure test_dir/n1 exists for the glob to find the file
         (test_dir / "n1").mkdir(parents=True, exist_ok=True)
         self.create_dummy_seq_file(train_dir / "train.sexpr.gz", [train_seq])
+        self.create_dummy_seq_file(eval_dir / "val.sexpr.gz", ["<sos> (task (spec (query (mol CCCO)))) <eos>"])
         self.create_dummy_seq_file(test_dir / "n1" / "test.sexpr.gz", [test_seq])
 
         # 2. act
@@ -478,8 +551,10 @@ class TestCreateVocabularyFromSequences:
         assert train_lengths_path in saved_calls
         assert saved_calls[train_lengths_path].tolist() == [expected_train_len]
 
+        assert saved_calls[train_dir / "train-seq-lens.pt"].tolist() == [expected_train_len]
+
         all_lens_tensor = saved_calls[train_dir / "all-seq-lens.pt"]
-        assert sorted(all_lens_tensor.tolist()) == sorted([expected_train_len, expected_test_len])
+        assert sorted(all_lens_tensor.tolist()) == sorted([expected_train_len, expected_eval_len, expected_test_len])
 
     def test_raises_error_on_missing_special_token(self, tmp_path: Path):
         # 1. arrange
@@ -495,6 +570,33 @@ class TestCreateVocabularyFromSequences:
                 version=1.0,
                 description="test",
             )
+
+    def test_allows_missing_structural_tokens_when_building_vocab(self, tmp_path: Path):
+        train_dir = tmp_path / "train"
+        eval_dir = tmp_path / "eval"
+        test_dir = tmp_path / "test"
+        output_path = tmp_path / "vocab.yml"
+
+        minimal_seq = "<sos> (task (spec (query (mol C))) (route (leaf (mol C)))) <eos>"
+        self.create_dummy_seq_file(train_dir / "train.sexpr.gz", [minimal_seq])
+        self.create_dummy_seq_file(eval_dir / "val.sexpr.gz", [minimal_seq])
+        (test_dir / "n1").mkdir(parents=True, exist_ok=True)
+        self.create_dummy_seq_file(test_dir / "n1" / "test.sexpr.gz", [minimal_seq])
+
+        create_vocabulary_from_sequences(
+            train_seq_folder=train_dir,
+            eval_seq_folder=eval_dir,
+            test_seq_folder=test_dir,
+            output_path=output_path,
+            version=5.0,
+            description="retrocast vocab",
+        )
+
+        with output_path.open("r") as f:
+            vocab_data = yaml.safe_load(f)
+
+        assert output_path.exists()
+        assert set(SExpressionTokenizer.STRUCTURAL_TOKENS).issubset(vocab_data["vocab"])
 
 
 @pytest.mark.unit

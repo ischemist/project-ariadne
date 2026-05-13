@@ -1,0 +1,12 @@
+{
+  "creation_timestamp_utc": "2026-05-13T18:49:33.903102+00:00",
+  "dataset": "paroutes",
+  "artifact": "reaction-holdout-n1-n5",
+  "release": "v2026-05-12",
+  "dataset_output_dir": "data/processed/retrocast/paroutes",
+  "files": {
+    "all": "all.jsonl.gz",
+    "training": "training.jsonl.gz",
+    "validation": "validation.jsonl.gz"
+  }
+}

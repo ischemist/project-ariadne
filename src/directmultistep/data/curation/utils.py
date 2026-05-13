@@ -11,6 +11,7 @@ import numpy as np
 import numpy.typing as npt
 import torch
 import yaml
+from retrocast.io import iter_training_route_records
 from tqdm import tqdm
 
 from directmultistep.data.io import stream_routes_from_sexpr, stream_sequence_from_sexpr
@@ -44,6 +45,67 @@ def _calculate_file_sha256(file_path: Path) -> str:
         while chunk := f.read(8192):
             sha256.update(chunk)
     return sha256.hexdigest()
+
+
+def convert_retrocast_route_records_to_sexpr(*, input_path: Path, output_path: Path) -> Path:
+    """
+    converts retrocast route-record jsonl.gz files into canonical line-delimited s-expressions.
+    """
+    input_path = Path(input_path)
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    hasher = StreamingContentHasher()
+    record_count = 0
+    observed_split: str | None = None
+
+    try:
+        with gzip.open(output_path, "wt", encoding="utf-8") as f_out:
+            pbar = tqdm(
+                iter_training_route_records(input_path),
+                desc=f"converting {input_path.name}",
+                unit="record",
+                dynamic_ncols=True,
+            )
+            for record in pbar:
+                route = RouteNode.from_retrocast_route(record.route)
+                split = record.split
+                if observed_split is None:
+                    observed_split = split
+                elif split is not None and split != observed_split:
+                    raise ValueError(f"retrocast training-set file mixes splits: saw '{observed_split}' then '{split}'")
+
+                sexpr = route.to_s_expr()
+                f_out.write(sexpr + "\n")
+                hasher.update(sexpr)
+                record_count += 1
+    except OSError as e:
+        raise FileIOError(f"failed to convert retrocast route records from '{input_path}': {e}") from e
+
+    manifest_path = Path(str(output_path).replace(".sexpr.gz", ".manifest.json"))
+    manifest = {
+        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
+        "parameters": {
+            "source_file": str(input_path),
+            "source_file_sha256": _calculate_file_sha256(input_path),
+            "source_split": observed_split,
+            "source_format": "retrocast-route-records-jsonl-gz",
+        },
+        "counts": {
+            "total": record_count,
+        },
+        "outputs": {
+            "route_file": output_path.name,
+            "route_file_sha256": _calculate_file_sha256(output_path),
+            "route_content_hash": hasher.hexdigest(),
+        },
+    }
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+
+    logger.info(f"converted {record_count} retrocast routes into {output_path}")
+    logger.info(f"wrote manifest to {manifest_path}")
+    return manifest_path
 
 
 def exclude_routes(
@@ -485,7 +547,7 @@ def create_vocabulary_from_sequences(
 
     # process splits by calling the helper
     total_train_tokens = _process_split(train_files, is_training_data=True)
-    _process_split(val_files, is_training_data=True)  # updates train_seq_lens but not total_train_tokens
+    _process_split(val_files, is_training_data=False)
     _process_split(test_files, is_training_data=False)
 
     logger.info(f"there are {total_train_tokens:.3e} tokens in the primary training set.")
@@ -502,12 +564,11 @@ def create_vocabulary_from_sequences(
             f"This indicates that training data does not include these required tokens."
         )
 
-    # Defensive check: ensure all keywords are present
-    missing_keywords = [kw for kw in SExpressionTokenizer.STRUCTURAL_TOKENS if kw not in unique_tokens]
+    missing_keywords = sorted(kw for kw in SExpressionTokenizer.STRUCTURAL_TOKENS if kw not in unique_tokens)
     if missing_keywords:
-        raise VocabularyError(
-            f"Keywords missing from training sequences: {missing_keywords}. "
-            f"This indicates that training data does not include these required tokens."
+        logger.warning(
+            "structural tokens absent from observed sequences will still be reserved in the vocabulary: "
+            f"{missing_keywords}"
         )
     vocab_dict = {}
     idx = 0

@@ -10,10 +10,10 @@ REMOTE_SSH="${REMOTE_USER}@${REMOTE_HOST}"
 REMOTE_SSH="nersc"
 REMOTE_PROJECT_ROOT="/pscratch/sd/m/morgunov/project-ariadne"
 
-# path to the specific training data folder you want to upload
-DATA_TO_UPLOAD="data/processed/paroutes/splits/split_2025-10-20-21-10_seed42"
-DATA_TO_UPLOAD="data/processed/paroutes/test_sequences"
-DATA_TO_UPLOAD="data/processed/paroutes/test_prompts"
+# path to the specific data folder you want to upload
+DATA_TO_UPLOAD="data/processed/retrocast/paroutes/v2026-05-12/reaction-holdout-n1-n5"
+# DATA_TO_UPLOAD="data/processed/paroutes/test_sequences"
+# DATA_TO_UPLOAD="data/processed/paroutes/test_prompts"
 
 # --- color codes for output ---
 GREEN='\033[0;32m'

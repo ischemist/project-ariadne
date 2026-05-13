@@ -1,0 +1,35 @@
+{
+  "creation_timestamp_utc": "2026-05-13T18:50:54.881543+00:00",
+  "source_file": "/Users/morgunov/Developer/ischemist/project-ariadne/data/processed/retrocast/paroutes/v2026-05-12/reaction-holdout-n1-n5/val.sexpr.gz",
+  "source_route_count": 8272,
+  "files": [
+    {
+      "key": "query",
+      "filename": "val-query.sexpr.gz",
+      "sequence_count": 8272,
+      "file_sha256": "95d63cafe9e6dc1a920d558a20f1fef9f1159b56546d4e23a169fe38f74accdd",
+      "content_hash_sha256": "d87c9eaa2d4f6267da6699d0c1a9e6ef0372ec509d8fdafffe5a54b9d070da21"
+    },
+    {
+      "key": "query-depth",
+      "filename": "val-query-depth.sexpr.gz",
+      "sequence_count": 8272,
+      "file_sha256": "f9eb37511bf195932383be5642097b4ec5703b04ca4cf60fc53106a193cb04e6",
+      "content_hash_sha256": "a0c16756a12c15a61e8157c336af8134ec318008a4520f38e9fe53b0e3bbaf12"
+    },
+    {
+      "key": "query-leaves-deepest",
+      "filename": "val-query-leaves-deepest.sexpr.gz",
+      "sequence_count": 8272,
+      "file_sha256": "2f250f859e246fed6be176a88fe78bf7faad85b4c3283afa581aa950b699cfbe",
+      "content_hash_sha256": "d3e6f2bf86606f9dd6db60e7e53b8fcdd84b21836600e8f1207f538d6c3a9524"
+    },
+    {
+      "key": "query-depth-leaves-deepest",
+      "filename": "val-query-depth-leaves-deepest.sexpr.gz",
+      "sequence_count": 8272,
+      "file_sha256": "c52dcb0010358566b026b5cca0b30ecf94b3fd0a87de0dce6d10dbac9aa972b8",
+      "content_hash_sha256": "c0dfaf9c059e518172bb074ee094682b9b42a81a7eb765970d4a80a907978d72"
+    }
+  ]
+}
