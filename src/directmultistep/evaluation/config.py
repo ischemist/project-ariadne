@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, FilePath, field_validator, model_validato
 
 from directmultistep.data.prompt import PromptMode
 from directmultistep.evaluation.utils import format_token_count
+from directmultistep.exceptions import ConfigurationError, FileIOError
 
 
 class CheckpointInfo(BaseModel):
@@ -74,12 +75,18 @@ def _apply_bounds(available: list[CheckpointInfo], config: CheckpointSelectionCo
     filtered = [c for c in available if min_t <= c.tokens <= max_t]
 
     if not filtered and available:
-        # helpful error if the bounds are too aggressive
         all_tokens = [c.tokens for c in available]
-        raise ValueError(
+        raise ConfigurationError(
             f"no checkpoints found within bounds "
             f"[{config.min_tokens or '-inf'}, {config.max_tokens or 'inf'}]. "
-            f"available range: {min(all_tokens)} to {max(all_tokens)}"
+            f"available range: {min(all_tokens)} to {max(all_tokens)}",
+            code="config.checkpoint_bounds_exclude_all",
+            context={
+                "min_tokens": config.min_tokens,
+                "max_tokens": config.max_tokens,
+                "available_min_tokens": min(all_tokens),
+                "available_max_tokens": max(all_tokens),
+            },
         )
     return filtered
 
@@ -156,7 +163,11 @@ def _filter_checkpoints(available: list[CheckpointInfo], config: CheckpointSelec
 
 def _discover_checkpoints(root: Path) -> list[CheckpointInfo]:
     if not root.exists():
-        raise FileNotFoundError(f"checkpoints directory not found at {root}")
+        raise FileIOError(
+            f"checkpoints directory not found at {root}",
+            code="io.checkpoints_dir_not_found",
+            context={"path": str(root)},
+        )
 
     infos = []
     for path in root.glob("tokens_*"):
@@ -165,7 +176,11 @@ def _discover_checkpoints(root: Path) -> list[CheckpointInfo]:
             infos.append(CheckpointInfo(path=path, tokens=int(match.group(1))))
 
     if not infos:
-        raise FileNotFoundError(f"no checkpoints found in {root}")
+        raise FileIOError(
+            f"no checkpoints found in {root}",
+            code="io.checkpoints_not_found",
+            context={"path": str(root)},
+        )
     return infos
 
 

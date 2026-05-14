@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader, IterableDataset
 from directmultistep.data.io import load_stock, load_vocab_config
 from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_spec
 from directmultistep.data.tokenizer import SExpressionTokenizer
+from directmultistep.exceptions import ConfigurationError, FileIOError
 from directmultistep.generation.generator import Generator
 from directmultistep.model import create_model
 from directmultistep.rl.engine import train_grpo
@@ -39,7 +40,12 @@ class PromptDataset(IterableDataset[SynthesisSpec]):
 
 def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     """sets up and launches the grpo training session from a config object."""
-    assert config.grpo is not None, "grpo config section must be present to launch grpo training"
+    if config.grpo is None:
+        raise ConfigurationError(
+            "grpo config section must be present to launch grpo training",
+            code="training.grpo_config_missing",
+            context={"run_name": config.run_name},
+        )
     grpo_config = config.grpo
 
     # 1. setup accelerator and seed
@@ -75,7 +81,11 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
     # load weights from the specified sft checkpoint
     sft_weights_path = grpo_config.sft_checkpoint_path / "model.safetensors"
     if not sft_weights_path.exists():
-        raise FileNotFoundError(f"sft checkpoint not found at {sft_weights_path}")
+        raise FileIOError(
+            f"sft checkpoint not found at {sft_weights_path}",
+            code="io.sft_checkpoint_not_found",
+            context={"path": str(sft_weights_path)},
+        )
     state_dict = load_safetensors(sft_weights_path, device="cpu")
 
     policy_model.load_state_dict(state_dict)

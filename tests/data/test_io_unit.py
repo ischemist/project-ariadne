@@ -13,7 +13,7 @@ from directmultistep.data.io import (
     stream_sequence_from_sexpr,
 )
 from directmultistep.data.representation import RouteNode
-from directmultistep.exceptions import ConfigurationError, DMSException, FileIOError
+from directmultistep.exceptions import ConfigurationError, FileFormatError, FileIOError
 from directmultistep.logging import logger as dms_logger
 
 
@@ -52,8 +52,15 @@ def test_load_vocab_config_file_not_found():
     with patch("directmultistep.data.io.resources.files") as mock_files:
         mock_files.return_value.joinpath.return_value.open.side_effect = FileNotFoundError("File not found")
 
-        with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' not found"):
+        with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' not found") as exc_info:
             load_vocab_config("v2_1_sexp_dms")
+
+    assert exc_info.value.code == "config.vocab_not_found"
+    assert exc_info.value.context == {
+        "resource_path": "v2_1_sexp_dms_vocab.yaml",
+        "version": "v2_1_sexp_dms",
+    }
+    assert isinstance(exc_info.value.__cause__, FileNotFoundError)
 
 
 @pytest.mark.unit
@@ -185,10 +192,31 @@ class TestStreamRoutesFromSexpr:
         # 2. act & 3. assert
         stream = stream_routes_from_sexpr(p)
         assert isinstance(next(stream), RouteNode)  # first one is good
-        with pytest.raises(DMSException, match="Failed to parse route on line 1"):
+        with pytest.raises(FileFormatError, match="Failed to parse route on line 2") as exc_info:
             next(stream)
 
-    def test_raises_dms_exception_on_unexpected_error(self, tmp_path: Path):
+        assert exc_info.value.code == "io.route_parse_failed"
+        assert exc_info.value.context["path"] == str(p)
+        assert exc_info.value.context["line_number"] == 2
+        assert isinstance(exc_info.value.__cause__, Exception)
+
+    def test_raises_file_io_error_on_os_error(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        p.touch()
+        m = mock_open()
+        m.return_value.__iter__.side_effect = OSError("something broke")
+
+        # 2. act & 3. assert
+        with patch("builtins.open", m):  # noqa: SIM117
+            with pytest.raises(FileIOError, match=f"Unexpected error streaming from {p}") as exc_info:
+                list(stream_routes_from_sexpr(p))
+
+        assert exc_info.value.code == "io.read_failed"
+        assert exc_info.value.context == {"path": str(p)}
+        assert isinstance(exc_info.value.__cause__, OSError)
+
+    def test_programmer_errors_propagate(self, tmp_path: Path):
         # 1. arrange
         p = tmp_path / "test.sexpr"
         p.touch()
@@ -197,7 +225,7 @@ class TestStreamRoutesFromSexpr:
 
         # 2. act & 3. assert
         with patch("builtins.open", m):  # noqa: SIM117
-            with pytest.raises(DMSException, match=f"Unexpected error streaming from {p}"):
+            with pytest.raises(RuntimeError, match="something broke"):
                 list(stream_routes_from_sexpr(p))
 
 
@@ -277,7 +305,23 @@ class TestStreamSequenceFromSexpr:
         with pytest.raises(FileIOError, match="File not found"):
             list(stream_sequence_from_sexpr(p))
 
-    def test_raises_dms_exception_on_unexpected_error(self, tmp_path: Path):
+    def test_raises_file_io_error_on_os_error(self, tmp_path: Path):
+        # 1. arrange
+        p = tmp_path / "test.sexpr"
+        p.touch()
+        m = mock_open()
+        m.return_value.__iter__.side_effect = OSError("something broke")
+
+        # 2. act & 3. assert
+        with patch("builtins.open", m):  # noqa: SIM117
+            with pytest.raises(FileIOError, match=f"Unexpected error streaming from {p}") as exc_info:
+                list(stream_sequence_from_sexpr(p))
+
+        assert exc_info.value.code == "io.read_failed"
+        assert exc_info.value.context == {"path": str(p)}
+        assert isinstance(exc_info.value.__cause__, OSError)
+
+    def test_programmer_errors_propagate(self, tmp_path: Path):
         # 1. arrange
         p = tmp_path / "test.sexpr"
         p.touch()
@@ -286,7 +330,7 @@ class TestStreamSequenceFromSexpr:
 
         # 2. act & 3. assert
         with patch("builtins.open", m):  # noqa: SIM117
-            with pytest.raises(DMSException, match=f"Unexpected error streaming from {p}"):
+            with pytest.raises(RuntimeError, match="something broke"):
                 list(stream_sequence_from_sexpr(p))
 
 

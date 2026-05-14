@@ -11,8 +11,10 @@ def test_rotary_embedding_raises_on_odd_dimension():
     head_dim = 5
 
     # 2. Act & Assert: Should raise ValueError
-    with pytest.raises(ModelConfigurationError, match="RoPE dimension K=5 must be even"):
+    with pytest.raises(ModelConfigurationError, match="RoPE dimension K=5 must be even") as exc_info:
         RotaryEmbedding(head_dim=head_dim, max_seq_len=128)
+    assert exc_info.value.code == "model.config_invalid"
+    assert exc_info.value.context == {"head_dim": head_dim}
 
 
 @pytest.mark.unit

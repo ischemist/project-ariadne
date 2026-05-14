@@ -70,7 +70,11 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path, requi
                 data = json.load(f)
 
         if not isinstance(data, list):
-            raise FileFormatError(f"Expected list of routes, got {type(data).__name__}")
+            raise FileFormatError(
+                f"Expected list of routes, got {type(data).__name__}",
+                code="io.paroutes_invalid_top_level",
+                context={"input_path": str(input_path), "actual_type": type(data).__name__},
+            )
 
         processed_routes = []
         mixed_patent_count, no_patent_count = 0, 0
@@ -109,10 +113,22 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path, requi
                 f.write(sexpr + "\n")
 
     except FileNotFoundError as e:
-        raise FileIOError(f"Input file not found: {input_path}") from e
+        raise FileIOError(
+            f"Input file not found: {input_path}",
+            code="io.not_found",
+            context={"path": str(input_path)},
+        ) from e
     except json.JSONDecodeError as e:
-        raise FileFormatError(f"Invalid JSON in {input_path}: {e}") from e
-    except (FileIOError, FileFormatError):
+        raise FileFormatError(
+            f"Invalid JSON in {input_path}: {e}",
+            code="io.json_invalid",
+            context={"path": str(input_path)},
+        ) from e
+    except DMSException:
         raise
     except Exception as e:
-        raise DMSException(f"Unexpected error processing {input_path}: {e}") from e
+        raise DMSException(
+            f"Unexpected error processing {input_path}: {e}",
+            code="paroutes.processing_failed",
+            context={"input_path": str(input_path), "output_path": str(output_path)},
+        ) from e

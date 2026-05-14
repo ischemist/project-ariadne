@@ -5,6 +5,7 @@ import torch
 from safetensors.torch import load_file as load_safetensors
 
 from directmultistep.data.prompt import SynthesisSpec
+from directmultistep.exceptions import FileIOError
 from directmultistep.model import DirectMultiStepV2, create_model
 from directmultistep.model.config import ModelConfig
 
@@ -17,7 +18,11 @@ def load_model_for_inference(config: ModelConfig, checkpoint_path: Path, device:
 
     model_file = checkpoint_path / "model.safetensors"
     if not model_file.exists():
-        raise FileNotFoundError(f"model weights not found at {model_file}. ensure checkpoint is valid.")
+        raise FileIOError(
+            f"model weights not found at {model_file}. ensure checkpoint is valid.",
+            code="io.model_weights_not_found",
+            context={"path": str(model_file)},
+        )
 
     state_dict = load_safetensors(model_file, device="cpu")
 

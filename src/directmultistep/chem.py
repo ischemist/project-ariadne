@@ -2,7 +2,7 @@ import numpy as np
 from rdkit import Chem, rdBase
 from rdkit.Chem import rdFingerprintGenerator
 
-from directmultistep.exceptions import DMSException, InvalidSmilesError
+from directmultistep.exceptions import ChemRuntimeError, InvalidSmilesError
 from directmultistep.logging import logger
 from directmultistep.types import SmilesStr
 
@@ -21,18 +21,23 @@ def canonicalize_smiles(smiles: str, remove_mapping: bool = False) -> SmilesStr:
 
     Raises:
         InvalidSmilesError: If the input SMILES is malformed or cannot be parsed by RDKit.
-        UrsaException: For any other unexpected errors during processing.
+        ChemRuntimeError: For unexpected RDKit/runtime failures during processing.
     """
     if not isinstance(smiles, str) or not smiles:
-        logger.error("Provided SMILES is not a valid string or is empty.")
-        raise InvalidSmilesError("SMILES input must be a non-empty string.")
+        raise InvalidSmilesError(
+            "SMILES input must be a non-empty string.",
+            code="chem.invalid_smiles_input",
+            context={"value_type": type(smiles).__name__},
+        )
 
     try:
         mol = Chem.MolFromSmiles(smiles)
         if mol is None:
-            # this is rdkit's sad, C-style way of saying "parse failed"
-            logger.debug(f"RDKit failed to parse SMILES: '{smiles}'")
-            raise InvalidSmilesError(f"Invalid SMILES string: {smiles}")
+            raise InvalidSmilesError(
+                f"Invalid SMILES string: {smiles}",
+                code="chem.invalid_smiles",
+                context={"smiles": smiles},
+            )
         if remove_mapping:
             for atom in mol.GetAtoms():
                 atom.SetAtomMapNum(0)
@@ -43,13 +48,18 @@ def canonicalize_smiles(smiles: str, remove_mapping: bool = False) -> SmilesStr:
         return SmilesStr(canonical_smiles)
 
     except InvalidSmilesError:
-        # This is our own specific, expected exception. Let it pass through untouched.
         raise
 
     except Exception as e:
-        logger.error(f"An unexpected RDKit error occurred for SMILES '{smiles}': {e}")
-        # wrap the unknown error so the rest of the app doesn't need to know about rdkit specifics
-        raise DMSException(f"An unexpected error occurred during SMILES processing: {e}") from e
+        raise ChemRuntimeError(
+            "unexpected error during SMILES processing",
+            context={
+                "smiles": smiles,
+                "remove_mapping": remove_mapping,
+                "cause_type": type(e).__name__,
+                "cause_message": str(e),
+            },
+        ) from e
 
 
 def smiles_to_morgan_fingerprint(

@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from directmultistep.chem import canonicalize_smiles
-from directmultistep.exceptions import DMSException, InvalidSmilesError
+from directmultistep.exceptions import ChemRuntimeError, InvalidSmilesError
 
 
 @pytest.mark.unit
@@ -66,6 +66,8 @@ def test_canonicalize_smiles_invalid_raises_error() -> None:
 
     # 3. Assert
     assert "Invalid SMILES string" in str(exc_info.value)
+    assert exc_info.value.code == "chem.invalid_smiles"
+    assert exc_info.value.context == {"smiles": invalid_smiles}
 
 
 @pytest.mark.parametrize("bad_input", ["", None, 123])
@@ -82,6 +84,8 @@ def test_canonicalize_smiles_bad_input_type_raises_error(bad_input) -> None:
 
     # 3. Assert
     assert "SMILES input must be a non-empty string" in str(exc_info.value)
+    assert exc_info.value.code == "chem.invalid_smiles_input"
+    assert exc_info.value.context == {"value_type": type(bad_input).__name__}
 
 
 @pytest.mark.unit
@@ -100,15 +104,23 @@ def test_canonicalize_smiles_remove_mapping() -> None:
 
 
 @pytest.mark.unit
-def test_canonicalize_smiles_unexpected_error_raises_dms_exception() -> None:
-    """Tests that unexpected RDKit errors are wrapped in DMSException."""
+def test_canonicalize_smiles_unexpected_error_raises_runtime_error() -> None:
+    """Tests that unexpected RDKit errors are wrapped in ChemRuntimeError."""
     # 1. Arrange
     valid_smiles = "CCO"
 
     # 2. Act / Assert
     with patch("directmultistep.chem.Chem.MolToSmiles", side_effect=Exception("unexpected error")):  # noqa: SIM117
-        with pytest.raises(DMSException) as exc_info:
+        with pytest.raises(ChemRuntimeError) as exc_info:
             canonicalize_smiles(valid_smiles)
 
     # 3. Assert
-    assert "An unexpected error occurred during SMILES processing" in str(exc_info.value)
+    assert "unexpected error during SMILES processing" in str(exc_info.value)
+    assert exc_info.value.code == "chem.runtime_error"
+    assert exc_info.value.context == {
+        "smiles": valid_smiles,
+        "remove_mapping": False,
+        "cause_type": "Exception",
+        "cause_message": "unexpected error",
+    }
+    assert isinstance(exc_info.value.__cause__, Exception)

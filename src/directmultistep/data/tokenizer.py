@@ -20,19 +20,28 @@ class Tokenizer(ABC):
     @property
     def sos_token_id(self) -> int:
         if self.vocab is None:
-            raise TokenizationError("vocabulary not set. call set_vocab() before encoding.")
+            raise TokenizationError(
+                "vocabulary not set. call set_vocab() before encoding.",
+                code="tokenizer.vocab_unset",
+            )
         return self.vocab[self.sos_token]
 
     @property
     def eos_token_id(self) -> int:
         if self.vocab is None:
-            raise TokenizationError("vocabulary not set. call set_vocab() before encoding.")
+            raise TokenizationError(
+                "vocabulary not set. call set_vocab() before encoding.",
+                code="tokenizer.vocab_unset",
+            )
         return self.vocab[self.eos_token]
 
     @property
     def pad_token_id(self) -> int:
         if self.vocab is None:
-            raise TokenizationError("vocabulary not set. call set_vocab() before encoding.")
+            raise TokenizationError(
+                "vocabulary not set. call set_vocab() before encoding.",
+                code="tokenizer.vocab_unset",
+            )
         return self.vocab[self.pad_token]
 
     def __init__(self) -> None:
@@ -54,7 +63,10 @@ class Tokenizer(ABC):
         requires set_vocab() to be called first.
         """
         if self.vocab is None:
-            raise TokenizationError("vocabulary not set. call set_vocab() before encoding.")
+            raise TokenizationError(
+                "vocabulary not set. call set_vocab() before encoding.",
+                code="tokenizer.vocab_unset",
+            )
 
         tokens: list[str] = self.tokenize(route_str)
         if add_special_tokens:
@@ -62,7 +74,11 @@ class Tokenizer(ABC):
         try:
             return [self.vocab[token] for token in tokens]
         except KeyError as e:
-            raise TokenizationError(f"token '{e.args[0]}' not found in vocabulary.") from e
+            raise TokenizationError(
+                f"token '{e.args[0]}' not found in vocabulary.",
+                code="tokenizer.token_missing",
+                context={"token": e.args[0]},
+            ) from e
 
     def decode(self, token_ids: list[int], strip_special_tokens: bool = True) -> str:
         """
@@ -71,7 +87,10 @@ class Tokenizer(ABC):
         requires set_vocab() to be called first.
         """
         if self.inv_vocab is None:
-            raise TokenizationError("vocabulary not set. call set_vocab() before decoding.")
+            raise TokenizationError(
+                "vocabulary not set. call set_vocab() before decoding.",
+                code="tokenizer.vocab_unset",
+            )
 
         tokens = [self.inv_vocab[idx] for idx in token_ids]
         if strip_special_tokens:
@@ -165,13 +184,20 @@ class SExpressionTokenizer(PromptAwareTokenizer):
         the prompt ends right before the route subtree begins.
         """
         if self.vocab is None or self.inv_vocab is None:
-            raise TokenizationError("vocabulary not set. call set_vocab() before using this method.")
+            raise TokenizationError(
+                "vocabulary not set. call set_vocab() before using this method.",
+                code="tokenizer.vocab_unset",
+            )
 
         try:
             left_delimiter_id = self.vocab[self.prompt_delimiter[0]]
             right_delimiter_id = self.vocab[self.prompt_delimiter[1]]
         except KeyError as e:
-            raise TokenizationError(f"prompt delimiter tokens '{self.prompt_delimiter}' not in vocabulary.") from e
+            raise TokenizationError(
+                f"prompt delimiter tokens '{self.prompt_delimiter}' not in vocabulary.",
+                code="tokenizer.prompt_delimiter_missing",
+                context={"delimiter_tokens": list(self.prompt_delimiter)},
+            ) from e
 
         for i in range(len(token_ids) - 1):
             if token_ids[i] == left_delimiter_id and token_ids[i + 1] == right_delimiter_id:

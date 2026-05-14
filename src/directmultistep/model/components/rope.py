@@ -27,7 +27,10 @@ class RotaryEmbedding(nn.Module):
         super().__init__()
         self.inv_freq: Tensor
         if head_dim % 2 != 0:
-            raise ModelConfigurationError(f"RoPE dimension K={head_dim} must be even")
+            raise ModelConfigurationError(
+                f"RoPE dimension K={head_dim} must be even",
+                context={"head_dim": head_dim},
+            )
 
         self.head_dim = head_dim
         self.max_seq_len = max_seq_len
