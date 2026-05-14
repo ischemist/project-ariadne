@@ -110,21 +110,43 @@ sample:
 
 progress across rounds:
 
+50k-sample progression:
+
 | version | total time | time per sequence | change vs previous | change vs baseline |
 | --- | ---: | ---: | ---: | ---: |
 | baseline | `12.082s` | `241.65us` | - | - |
 | round 1: remove redundant canonicalization | `7.887s` | `157.74us` | `34.7%` faster | `34.7%` faster |
 | round 2: cache canonicalization in generation parsing | `2.030s` | `40.60us` | `74.3%` faster | `83.2%` faster |
 
+200k-sample progression:
+
+| version | time per sequence | change vs previous |
+| --- | ---: | ---: |
+| round 2: canonicalization cache only | `43.91us` | - |
+| round 3: cached spec/route parse with fast task extraction | `18.23us` | `2.41x` faster |
+
 round 1 was mostly from avoiding duplicate rdkit work in prompt/spec parsing.
 
 round 2 added a local cache around smiles canonicalization for generation parsing and was extremely effective on augmented retrocast data.
+
+round 3 avoided whole-task AST parsing on the hot path. instead it:
+
+1. strips special tokens
+2. extracts `(spec ...)` and `(route ...)` directly from the canonical rooted task string
+3. parses cached spec expressions and cached route expressions separately
+4. falls back to the old full-task AST path only on malformed input
 
 50k-sample cache stats for round 2:
 
 - `hits=82,169`
 - `misses=3,723`
 - hit rate: `95.7%`
+
+200k-sample cache stats for round 3:
+
+- spec cache: `151,265` hits / `48,735` misses
+- route cache: `179,771` hits / `20,229` misses
+- smiles cache: `70,173` hits / `13,593` misses
 
 ## hotspot snapshots
 
@@ -147,23 +169,36 @@ whole-corpus split:
 
 20k cProfile highlights after optimization:
 
-- `sexpr._parse_list`: `0.729s`
-- `sexpr._parse_expr`: `0.413s`
-- `representation._append_smiles_parts`: `0.288s`
-- `prompt._parse_query_field`: `0.014s`
-- `representation._parse_molecule_tree`: `0.099s`
-- `prompt._parse_required_leaves_field`: no longer a top-level hotspot after caching
+- `prompt._extract_task_spec_and_route`: `0.172s`
+- `sexpr._parse_list`: `0.106s`
+- `sexpr._parse_expr`: `0.060s`
+- `representation._append_smiles_parts`: `0.040s`
+- `representation._parse_molecule_tree`: `0.011s`
+- `prompt._parse_query_field`: `0.004s`
+- `prompt._parse_required_leaves_field`: `0.004s`
 
 20k-sample cache stats in the profiler run:
 
-- `hits=32,812`
-- `misses=1,602`
+- spec cache: `15,062` hits / `4,938` misses
+- route cache: `17,945` hits / `2,055` misses
+- smiles cache: `6,893` hits / `1,602` misses
 
 current reading:
 
-- generic `sexpr.py` is still the biggest single tax in full-task parsing
-- route-tree materialization is now the next largest non-`sexpr` cost
-- the remaining prompt-side parsing costs are much smaller after caching
+- task-wrapper extraction is now the biggest pure-python local cost
+- among actual parsing work, the remaining tax is mostly cache misses in `sexpr.py`
+- route-tree materialization is now small but still measurable
+
+## duplication profile on augmented retrocast data
+
+50k sample:
+
+- full generations: `24.6%` duplicates
+- specs: `75.6%` duplicates
+- routes: `89.9%` duplicates
+- queries: `96.6%` duplicates
+
+this is why spec/route-level caching helps so much on this corpus.
 
 ## next target
 
@@ -171,6 +206,13 @@ the next round should focus specifically on `parse_synthesis_generation(...)`, n
 
 the likely profitable direction is:
 
-1. avoid building a full generic task AST when we only need `spec` fields and the route subtree
-2. preserve exact error behavior only where it matters
+1. only pursue another change if it beats the current `~18.2us/seq` path on real retrocast samples
+2. preserve exact error behavior on malformed input via fallback when practical
 3. keep whole-corpus and entrypoint-level before/after numbers for every experiment
+
+rejected follow-ups after round 3:
+
+- full-generation cache
+  - faster on duplicated retrocast samples (`~6.8%`), but too dataset-specific to be the default next move
+- custom one-pass task extractor
+  - slower than the accepted fast extractor
