@@ -134,7 +134,9 @@ class Decoder(nn.Module):
         if self.use_abs_pos:
             self.pos_embedding = nn.Embedding(context_window, hid_dim)
         self.dropout = nn.Dropout(dropout)
-        self.scale = torch.sqrt(torch.FloatTensor([hid_dim]))
+        self.scale = hid_dim**0.5
+        self._causal_mask_cache: dict[tuple[str, int, int], Tensor] = {}
+        self._position_ids_cache: dict[tuple[str, int, int], Tensor] = {}
 
         layers: list[nn.Module] = []
         for _ in range(n_layers):
@@ -174,6 +176,25 @@ class Decoder(nn.Module):
         # this is a robust way to get the device, assuming the model has parameters.
         return next(self.parameters()).device
 
+    def _device_cache_key(self, device: torch.device, length: int) -> tuple[str, int, int]:
+        return (device.type, device.index if device.index is not None else -1, length)
+
+    def _get_position_ids(self, length: int, device: torch.device) -> Tensor:
+        cache_key = self._device_cache_key(device, length)
+        cached = self._position_ids_cache.get(cache_key)
+        if cached is None:
+            cached = torch.arange(length, device=device)
+            self._position_ids_cache[cache_key] = cached
+        return cached
+
+    def _get_causal_mask(self, length: int, device: torch.device) -> Tensor:
+        cache_key = self._device_cache_key(device, length)
+        cached = self._causal_mask_cache.get(cache_key)
+        if cached is None:
+            cached = torch.tril(torch.ones(length, length, device=device, dtype=torch.bool))
+            self._causal_mask_cache[cache_key] = cached
+        return cached
+
     def forward(
         self,
         input_ids_BL: Tensor,
@@ -185,20 +206,21 @@ class Decoder(nn.Module):
     ) -> tuple[Tensor, list[tuple[Tensor, Tensor]] | None, list[Tensor], Tensor | None]:
         B, L = input_ids_BL.shape
         device = input_ids_BL.device
+        position_ids_L = self._get_position_ids(L, device)
 
-        tok_emb_BLD = self.tok_embedding(input_ids_BL) * self.scale.to(device)
+        tok_emb_BLD = self.tok_embedding(input_ids_BL) * self.scale
         if self.use_abs_pos:
-            pos_emb_BLD = self.pos_embedding(torch.arange(L, device=device).unsqueeze(0).expand(B, -1))
+            pos_emb_BLD = self.pos_embedding(position_ids_L.unsqueeze(0).expand(B, -1))
             x_BLD = self.dropout(tok_emb_BLD + pos_emb_BLD)
         else:
             x_BLD = self.dropout(tok_emb_BLD)
 
         # 1. create standard causal mask
-        causal_mask_LL = torch.tril(torch.ones(L, L, device=device, dtype=torch.bool))
+        causal_mask_LL = self._get_causal_mask(L, device)
 
         # 2. if prompt_lengths are given, create a bidirectional mask for the prompt part
         if self.use_prefix_lm and prompt_lengths_B is not None:
-            prompt_mask_BL = torch.arange(L, device=device).expand(B, -1) < prompt_lengths_B.unsqueeze(-1)
+            prompt_mask_BL = position_ids_L.unsqueeze(0).expand(B, -1) < prompt_lengths_B.unsqueeze(-1)
             # (B, L, 1) & (B, 1, L) -> (B, L, L)
             bidirectional_prompt_mask_BLL = prompt_mask_BL.unsqueeze(2) & prompt_mask_BL.unsqueeze(1)
             final_causal_mask_BLL = causal_mask_LL.unsqueeze(0) | bidirectional_prompt_mask_BLL
@@ -211,9 +233,7 @@ class Decoder(nn.Module):
 
         # 3. combine with padding mask
         combined_mask_BLL = padding_mask_BL.unsqueeze(1) & final_causal_mask_BLL
-        # attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
-        attn_mask_B1LL = torch.zeros(B, 1, L, L, device=device, dtype=x_BLD.dtype)
-        attn_mask_B1LL.masked_fill_(~combined_mask_BLL.unsqueeze(1), -torch.inf)
+        attn_mask_B1LL = combined_mask_BLL.unsqueeze(1)
 
         # --- THE FIX ---
         # if we are using a kv cache, the key/value sequence length (M) is different

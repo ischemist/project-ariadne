@@ -120,13 +120,19 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
     train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size, drop_last=True)
 
+    dataloader_kwargs: dict[str, Any] = {
+        "num_workers": config.data.num_workers,
+        "collate_fn": collate_fn,
+        "pin_memory": accelerator.device.type == "cuda",
+    }
+    if config.data.num_workers > 0:
+        dataloader_kwargs["persistent_workers"] = True
+
     cli_logger.info("Loaded training and validation datasets")
     train_loader = DataLoader(
         train_dataset,
         batch_sampler=train_sampler,
-        num_workers=config.data.num_workers,
-        collate_fn=collate_fn,
-        pin_memory=True,
+        **dataloader_kwargs,
     )
 
     val_loaders = {}
@@ -137,9 +143,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
         val_loaders[name] = DataLoader(
             val_dataset,
             batch_sampler=val_sampler,
-            num_workers=config.data.num_workers,
-            collate_fn=collate_fn,
-            pin_memory=True,
+            **dataloader_kwargs,
         )
 
     # 4. build model, optimizer, and scheduler
@@ -292,13 +296,20 @@ def launch_lr_finder(config: TrainConfig) -> None:
     train_dataset = StreamedSequenceDataset(
         config.data.train_file_gz, tokenizer, manifest_path=config.data.train_manifest
     )
-    collate_fn = partial(collate_synthesis_routes, pad_token_id=pad_token_id, tokenizer=tokenizer)
+    collate_fn = partial(
+        collate_synthesis_routes,
+        pad_token_id=pad_token_id,
+        tokenizer=tokenizer,
+        bucket_boundaries=config.data.bucket_boundaries,
+    )
 
     train_loader = DataLoader(
         train_dataset,
         batch_size=config.data.batch_size,
         num_workers=config.data.num_workers,
         collate_fn=collate_fn,
+        pin_memory=accelerator.device.type == "cuda",
+        persistent_workers=config.data.num_workers > 0,
     )
 
     # 4. build model

@@ -10,6 +10,7 @@ import torch
 
 from directmultistep.data.dataset import (
     BucketSampler,
+    DatasetItem,
     IndexedSequenceDataset,
     StreamedSequenceDataset,
     collate_synthesis_routes,
@@ -146,7 +147,7 @@ def test_collate_synthesis_routes_padding_and_prompts(tokenizer, bucket_boundari
 
     ids1 = torch.tensor(tokenizer.encode(seq1_str, add_special_tokens=False))
     ids2 = torch.tensor(tokenizer.encode(seq2_str, add_special_tokens=False))
-    uncollated_batch = [{"input_ids": ids1}, {"input_ids": ids2}]
+    uncollated_batch: list[DatasetItem] = [{"input_ids": ids1}, {"input_ids": ids2}]
 
     batch_max_len = max(ids1.size(0), ids2.size(0))
 
@@ -207,6 +208,27 @@ def test_collate_synthesis_routes_padding_and_prompts(tokenizer, bucket_boundari
     assert collated_batch["attention_mask"].dtype == torch.bool
     assert collated_batch["prompt_lengths"].dtype == torch.long
     assert collated_batch["prompt_lengths"].shape == (2,)
+
+
+@pytest.mark.unit
+def test_collate_synthesis_routes_sorts_bucket_boundaries_defensively(tokenizer):
+    seq1_str = "<sos> (task (spec (query (mol C))) (route (leaf (mol C)))) <eos>"
+    seq2_str = (
+        "<sos> (task (spec (query (mol CCO)) (route_depth 1)) "
+        "(route (reaction (mol CCO) (children (leaf (mol C)) (leaf (mol O)))))) <eos>"
+    )
+    ids1 = torch.tensor(tokenizer.encode(seq1_str, add_special_tokens=False))
+    ids2 = torch.tensor(tokenizer.encode(seq2_str, add_special_tokens=False))
+    batch_max_len = max(ids1.size(0), ids2.size(0))
+
+    collated_batch = collate_synthesis_routes(
+        [{"input_ids": ids1}, {"input_ids": ids2}],
+        pad_token_id=tokenizer.vocab[tokenizer.pad_token],
+        tokenizer=tokenizer,
+        bucket_boundaries=[batch_max_len + 50, batch_max_len + 10, batch_max_len + 25],
+    )
+
+    assert collated_batch["input_ids"].shape[1] == batch_max_len + 10
 
 
 @pytest.mark.unit

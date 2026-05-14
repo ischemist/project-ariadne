@@ -75,6 +75,19 @@ class RepeatingPatternToyDataset(Dataset[dict[str, torch.Tensor]]):
         return self.sequences[index]
 
 
+class StaticBatchDataset(Dataset[dict[str, torch.Tensor | int]]):
+    """a tiny dataset that just replays prebuilt batch dictionaries."""
+
+    def __init__(self, batches: list[dict[str, torch.Tensor | int]]):
+        self.batches = batches
+
+    def __len__(self) -> int:
+        return len(self.batches)
+
+    def __getitem__(self, index: int) -> dict[str, torch.Tensor | int]:
+        return self.batches[index]
+
+
 class ToyModel(nn.Module):
     """a tiny model with a 2d 'hidden' layer for muon to optimize."""
 
@@ -430,6 +443,77 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
     assert semantic_loss_key in val_log_entry
     assert val_log_entry[semantic_loss_key] != ""
     assert float(val_log_entry[semantic_loss_key]) > 0
+
+
+def test_train_engine_logs_aux_loss_averaged_across_microbatches(toy_config, tmp_path):
+    """verifies logged auxiliary loss is averaged across micro-batches, not taken from the last one."""
+    config = toy_config.model_copy(deep=True)
+    config.run_name = "test_aux_logging"
+    config.gradient_accumulation_steps = 2
+    config.log_every_n_tokens = 1
+    config.val_every_n_tokens = 1_000_000
+    config.optimizer.aux_loss_weight = 1.0
+
+    batch = {
+        "input_ids": torch.tensor([[1, 2, 3, 4]], dtype=torch.long),
+        "attention_mask": torch.tensor([[True, True, True, True]], dtype=torch.bool),
+        "prompt_lengths": torch.tensor([1], dtype=torch.long),
+        "num_tokens": 1,
+    }
+    train_loader = DataLoader(
+        StaticBatchDataset([batch, batch, batch, batch]), batch_size=1, collate_fn=lambda rows: rows[0]
+    )
+
+    accelerator = Accelerator(cpu=True, gradient_accumulation_steps=config.gradient_accumulation_steps)
+    model = nn.Linear(1, 1)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    scheduler = LambdaLR(optimizer, lr_lambda=lambda _: 1.0)
+    logger = CSVLogger(log_dir=config.metrics_dir)
+    training_state = TrainingStateTracker()
+
+    model, optimizer, scheduler, train_loader = accelerator.prepare(model, optimizer, scheduler, train_loader)
+
+    aux_loss_values = iter([2.0, 4.0, 6.0, 8.0])
+    ce_loss_values = iter([1.0, 1.0, 1.0, 1.0])
+
+    def _fake_get_logits_and_labels(*args, **kwargs):
+        logits = torch.zeros((1, 1, 2), requires_grad=True)
+        labels = torch.zeros((1, 1), dtype=torch.long)
+        return logits, labels, [torch.ones((1, 1, 1))]
+
+    def _fake_cross_entropy(*args, **kwargs):
+        return torch.tensor(next(ce_loss_values), requires_grad=True)
+
+    def _fake_aux_loss(*args, **kwargs):
+        return torch.tensor(next(aux_loss_values))
+
+    with (
+        patch("directmultistep.training.engine._get_logits_and_labels", side_effect=_fake_get_logits_and_labels),
+        patch("directmultistep.training.engine.F.cross_entropy", side_effect=_fake_cross_entropy),
+        patch("directmultistep.training.engine._compute_moe_aux_loss", side_effect=_fake_aux_loss),
+    ):
+        train(
+            config=config,
+            accelerator=accelerator,
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            train_loader=train_loader,
+            val_loaders={},
+            pad_token_id=99,
+            structural_token_ids=set(),
+            logger=logger,
+            training_state=training_state,
+            max_steps=2,
+            n_params=sum(p.numel() for p in model.parameters()),
+        )
+
+    log_file = config.metrics_dir / "iter_0.csv"
+    assert log_file.exists()
+    with open(log_file) as f:
+        rows = [row for row in csv.DictReader(f) if row.get("train_aux_loss")]
+
+    assert [float(row["train_aux_loss"]) for row in rows] == pytest.approx([3.0, 7.0])
 
 
 @pytest.mark.contract

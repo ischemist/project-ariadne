@@ -1,5 +1,6 @@
 import itertools
 import math
+from typing import Any, cast
 
 import torch
 import torch.nn as nn
@@ -14,6 +15,7 @@ from directmultistep.training.config import TrainConfig
 from directmultistep.training.logging import CSVLogger
 
 type Tensor = torch.Tensor
+type BatchValue = Tensor | int
 
 
 class TrainingStateTracker:
@@ -65,12 +67,12 @@ def _compute_moe_aux_loss(aux_outputs: list[Tensor]) -> Tensor:
 
 
 def _get_logits_and_labels(
-    model: nn.Module, batch: dict[str, Tensor], pad_token_id: int
+    model: nn.Module, batch: dict[str, BatchValue], pad_token_id: int
 ) -> tuple[Tensor, Tensor, list[Tensor]]:
     """private helper to perform a forward pass and prepare labels."""
-    input_ids_BL = batch["input_ids"]
-    attention_mask_BL = batch["attention_mask"]
-    prompt_lengths_B = batch["prompt_lengths"]
+    input_ids_BL = cast(Tensor, batch["input_ids"])
+    attention_mask_BL = cast(Tensor, batch["attention_mask"])
+    prompt_lengths_B = cast(Tensor, batch["prompt_lengths"])
 
     # forward pass
     logits_BLV, _, aux_outputs, _ = model(
@@ -110,11 +112,11 @@ def _compute_metrics_for_batch(
     return metrics
 
 
-def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) -> Tensor:
+def train_step(model: nn.Module, batch: dict[str, BatchValue], pad_token_id: int) -> Tensor:
     """performs a single forward and loss calculation."""
-    input_ids_BL = batch["input_ids"]
-    attention_mask_BL = batch["attention_mask"]
-    prompt_lengths_B = batch["prompt_lengths"]
+    input_ids_BL = cast(Tensor, batch["input_ids"])
+    attention_mask_BL = cast(Tensor, batch["attention_mask"])
+    prompt_lengths_B = cast(Tensor, batch["prompt_lengths"])
 
     # forward pass using the attention mask
     logits_BLV, _, aux_outputs, _ = model(
@@ -136,7 +138,7 @@ def train_step(model: nn.Module, batch: dict[str, Tensor], pad_token_id: int) ->
 
 def evaluate(
     model: nn.Module,
-    val_loaders: dict[str, DataLoader[dict[str, Tensor]]],
+    val_loaders: dict[str, DataLoader[Any]],
     pad_token_id: int,
     structural_token_ids: set[int],
     accelerator: Accelerator,
@@ -158,13 +160,15 @@ def evaluate(
 
         desc = f"evaluating on '{name}'"
         for batch in tqdm(loader, desc=desc, disable=not accelerator.is_local_main_process):
-            with torch.no_grad():
+            with torch.no_grad(), accelerator.autocast():
                 logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(unwrapped_model, batch, pad_token_id)
                 batch_metrics = _compute_metrics_for_batch(logits_BLV, labels_BL, structural_token_ids)
-                aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
+                aux_loss = (
+                    _compute_moe_aux_loss(aux_outputs) if aux_outputs else batch_metrics["total_loss"].new_zeros(())
+                )
 
             # gather and weight by batch size
-            batch_size = len(batch["input_ids"])
+            batch_size = batch["input_ids"].size(0)
             batch_total_losses.append(accelerator.gather(batch_metrics["total_loss"].repeat(batch_size)))
             batch_semantic_losses.append(accelerator.gather(batch_metrics["semantic_loss"].repeat(batch_size)))
             batch_aux_losses.append(accelerator.gather(aux_loss.repeat(batch_size)))
@@ -186,8 +190,8 @@ def train(
     model: torch.nn.Module,
     optimizer: Optimizer,
     scheduler: LambdaLR,
-    train_loader: DataLoader[dict[str, Tensor]],
-    val_loaders: dict[str, DataLoader[dict[str, Tensor]]],
+    train_loader: DataLoader[Any],
+    val_loaders: dict[str, DataLoader[Any]],
     pad_token_id: int,
     structural_token_ids: set[int],
     logger: CSVLogger,
@@ -208,7 +212,8 @@ def train(
     )
 
     data_iterator = iter(train_loader)
-    loss_accumulator = 0.0
+    loss_accumulator: Tensor | None = None
+    aux_loss_accumulator: Tensor | None = None
     steps_since_last_log = 0
 
     def get_next_milestone(current: int, interval: int) -> int:
@@ -235,28 +240,40 @@ def train(
             batch = next(data_iterator)
 
         with accelerator.accumulate(model):
-            logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
+            with accelerator.autocast():
+                logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(model, batch, pad_token_id)
 
-            if not (labels_BL != -100).any():
-                # this is a dead batch, skip it.
-                continue
-            ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
-            aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
-            loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
-            loss_accumulator += (ce_loss / config.gradient_accumulation_steps).item()
+                if not (labels_BL != -100).any():
+                    # this is a dead batch, skip it.
+                    continue
+                ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
+                aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else ce_loss.new_zeros(())
+                loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
 
             accelerator.backward(loss)
 
+            ce_loss_for_log = ce_loss.detach() / config.gradient_accumulation_steps
+            aux_loss_for_log = aux_loss.detach() / config.gradient_accumulation_steps
+            loss_accumulator = ce_loss_for_log if loss_accumulator is None else loss_accumulator + ce_loss_for_log
+            aux_loss_accumulator = (
+                aux_loss_for_log if aux_loss_accumulator is None else aux_loss_accumulator + aux_loss_for_log
+            )
             routes_this_step += batch["input_ids"].size(0)
-            tokens_this_step += batch["attention_mask"].sum().item()
+            num_tokens = batch.get("num_tokens")
+            if isinstance(num_tokens, torch.Tensor):
+                tokens_this_step += int(num_tokens.item())
+            elif isinstance(num_tokens, int):
+                tokens_this_step += num_tokens
+            else:
+                tokens_this_step += int(batch["attention_mask"].sum().item())
 
         if accelerator.sync_gradients:
-            if accelerator.sync_gradients and config.optimizer.grad_clip > 0:
+            if config.optimizer.grad_clip > 0:
                 accelerator.clip_grad_norm_(model.parameters(), config.optimizer.grad_clip)
 
             optimizer.step()
             scheduler.step()
-            optimizer.zero_grad()
+            optimizer.zero_grad(set_to_none=True)
 
             training_state.global_step += 1
             steps_since_last_log += 1
@@ -275,11 +292,20 @@ def train(
 
                 if training_state.tokens_processed >= next_log_token:
                     # prevent division by zero if a log happens on the first step
-                    avg_loss = loss_accumulator / max(1, steps_since_last_log)
+                    avg_loss = (
+                        (loss_accumulator / max(1, steps_since_last_log)).item()
+                        if loss_accumulator is not None
+                        else float("nan")
+                    )
+                    avg_aux_loss = (
+                        (aux_loss_accumulator / max(1, steps_since_last_log)).item()
+                        if aux_loss_accumulator is not None
+                        else 0.0
+                    )
                     logs = {
                         "step": training_state.global_step,
                         "train_loss": avg_loss,
-                        "train_aux_loss": aux_loss.item() if aux_loss is not None else 0.0,
+                        "train_aux_loss": avg_aux_loss,
                         "lr": scheduler.get_last_lr()[0],
                         "tokens_processed": training_state.tokens_processed,
                         "routes_processed": training_state.routes_processed,
@@ -291,10 +317,10 @@ def train(
                         accelerator.print(f"\nstep {training_state.global_step}: running validation...")
                         val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
                         logs.update(val_metrics)
-                        torch.cuda.empty_cache()
                         next_val_token += config.val_every_n_tokens
                     logger.log(logs)
-                    loss_accumulator = 0.0
+                    loss_accumulator = None
+                    aux_loss_accumulator = None
                     steps_since_last_log = 0
                     next_log_token += config.log_every_n_tokens
 
@@ -312,7 +338,7 @@ def find_lr(
     config: TrainConfig,
     accelerator: Accelerator,
     model: torch.nn.Module,
-    train_loader: DataLoader[dict[str, Tensor]],
+    train_loader: DataLoader[Any],
     pad_token_id: int,
 ) -> None:
     """runs a learning rate range test."""
@@ -350,11 +376,12 @@ def find_lr(
     for step in progress_bar:
         batch = next(data_iterator)
 
-        loss = train_step(model, batch, pad_token_id)
+        with accelerator.autocast():
+            loss = train_step(model, batch, pad_token_id)
         accelerator.backward(loss)
         optimizer.step()
         scheduler.step()
-        optimizer.zero_grad()
+        optimizer.zero_grad(set_to_none=True)
 
         # loss smoothing and logging
         current_loss = loss.item()

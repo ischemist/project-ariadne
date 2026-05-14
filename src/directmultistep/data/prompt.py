@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import lru_cache
 from typing import cast
 
 from directmultistep.chem import canonicalize_smiles
@@ -360,6 +361,20 @@ def _bucketize_complexity(value: int) -> RouteComplexityBucket:
     return RouteComplexityBucket.LONG
 
 
+@lru_cache(maxsize=131072)
+def _canonicalize_smiles_cached(smiles: str) -> SmilesStr:
+    return canonicalize_smiles(smiles)
+
+
+def _strip_special_tokens(content: str) -> str:
+    content = content.strip()
+    if content.startswith(SExpressionTokenizer.sos_token):
+        content = content[len(SExpressionTokenizer.sos_token) :].strip()
+    if content.endswith(SExpressionTokenizer.eos_token):
+        content = content[: -len(SExpressionTokenizer.eos_token)].strip()
+    return content
+
+
 def _extract_smiles(elements: Sequence[SExpr]) -> str:
     """extract smiles string from list of atoms and lists."""
     smiles_parts = []
@@ -415,19 +430,19 @@ def _parse_query_field(field_tree: SExprList) -> str:
     object_keyword = _get_keyword(object_tree)
     if object_keyword != "mol":
         raise RouteParsingError(f"unsupported query object type: {object_keyword}")
-    return canonicalize_smiles(_extract_smiles(object_tree.elements[1:]))
+    return _canonicalize_smiles_cached(_extract_smiles(object_tree.elements[1:]))
 
 
-def _parse_required_leaves_field(field_tree: SExprList) -> list[str]:
+def _parse_required_leaves_field(field_tree: SExprList) -> list[SmilesStr]:
     """parse canonical required leaf payloads."""
-    required_leaves: list[str] = []
+    required_leaves: list[SmilesStr] = []
     for child in field_tree.elements[1:]:
         if not isinstance(child, SExprList):
             continue
 
         child_keyword = _get_keyword(child)
         if child_keyword == "mol":
-            required_leaves.append(_extract_smiles(child.elements[1:]))
+            required_leaves.append(_canonicalize_smiles_cached(_extract_smiles(child.elements[1:])))
 
     return required_leaves
 
@@ -521,7 +536,7 @@ def _spec_from_dict(spec_dict: dict[str, object]) -> SynthesisSpec:
     if required_leaves_raw is not None:
         if not isinstance(required_leaves_raw, list) or not all(isinstance(item, str) for item in required_leaves_raw):
             raise RouteParsingError("invalid required_leaves: expected list of strings")
-        required_leaves = cast(list[str], required_leaves_raw)
+        required_leaves = cast(list[SmilesStr], required_leaves_raw)
     else:
         required_leaves = None
     assert route_steps is None or isinstance(route_steps, int)
@@ -529,8 +544,8 @@ def _spec_from_dict(spec_dict: dict[str, object]) -> SynthesisSpec:
     assert depth_class is None or isinstance(depth_class, str)
     assert steps_class is None or isinstance(steps_class, str)
 
-    return SynthesisSpec.from_str(
-        query=str(spec_dict["query"]),
+    return SynthesisSpec._from_canon_str(
+        query=cast(SmilesStr, spec_dict["query"]),
         route_depth=route_depth,
         required_leaves=required_leaves,
         stock=stock,
@@ -557,12 +572,7 @@ def parse_synthesis_generation(generation: str) -> SynthesisResult:
     raises:
         RouteParsingError: if generation is malformed
     """
-    content = generation.strip()
-    if content.startswith(SExpressionTokenizer.sos_token):
-        content = content[len(SExpressionTokenizer.sos_token) :].strip()
-    if content.endswith(SExpressionTokenizer.eos_token):
-        content = content[: -len(SExpressionTokenizer.eos_token)].strip()
-
+    content = _strip_special_tokens(generation)
     spec_dict, route_tree = _parse_generation_components(content)
     if route_tree is None:
         raise RouteParsingError("missing route structure in generation")
@@ -589,11 +599,7 @@ def parse_synthesis_spec(spec_str: str) -> SynthesisSpec:
     raises:
         RouteParsingError: if the spec is malformed.
     """
-    content = spec_str.strip()
-    if content.startswith(SExpressionTokenizer.sos_token):
-        content = content[len(SExpressionTokenizer.sos_token) :].strip()
-    if content.endswith(SExpressionTokenizer.eos_token):
-        content = content[: -len(SExpressionTokenizer.eos_token)].strip()
+    content = _strip_special_tokens(spec_str)
 
     spec_dict, _ = _parse_generation_components(content)
     return _spec_from_dict(spec_dict)
