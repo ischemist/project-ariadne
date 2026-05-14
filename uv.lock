@@ -2,6 +2,13 @@ version = 1
 revision = 3
 requires-python = ">=3.13"
 
+[options]
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
+exclude-newer-span = "P7D"
+
+[options.exclude-newer-package]
+retrocast = false
+
 [[package]]
 name = "accelerate"
 version = "1.10.1"
@@ -326,7 +333,7 @@ requires-dist = [
     { name = "plotly", marker = "extra == 'viz'", specifier = ">=6.3.1" },
     { name = "pydantic", specifier = ">=2.11.9" },
     { name = "rdkit", specifier = ">=2025.3.6" },
-    { name = "retrocast", specifier = ">=0.5.1" },
+    { name = "retrocast", git = "https://github.com/ischemist/project-procrustes?branch=master" },
     { name = "scikit-learn", marker = "extra == 'analysis'", specifier = ">=1.8.0" },
     { name = "scipy", marker = "extra == 'viz'", specifier = ">=1.16.2" },
     { name = "torch", specifier = ">=2.8.0" },
@@ -1462,8 +1469,8 @@ wheels = [
 
 [[package]]
 name = "retrocast"
-version = "0.5.2"
-source = { registry = "https://pypi.org/simple" }
+version = "0.5.4.dev20"
+source = { git = "https://github.com/ischemist/project-procrustes?branch=master#2215a24f803887bb0a2980335a59ab4f09ac0de3" }
 dependencies = [
     { name = "packaging" },
     { name = "pydantic" },
@@ -1471,10 +1478,6 @@ dependencies = [
     { name = "rdkit" },
     { name = "rich" },
     { name = "tqdm" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/c2/cf/7f04da69610776b815f23b4a008250ff6528c8fc3050f993705a5bbbdb13/retrocast-0.5.2.tar.gz", hash = "sha256:307b80c520a634247b18bca32ac926d48339d493ed24d9eafe6c88aa153c3cae", size = 723829, upload-time = "2026-01-04T20:48:52.946Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/49/c0/8901dbc13c273425c2e560fd7877ad3e1208a7c7359796961fba786031d4/retrocast-0.5.2-py3-none-any.whl", hash = "sha256:0792f79e8ec60477edd94ec06cfa767b92d21c0c9a8b9eb1838a87ad470817c7", size = 120005, upload-time = "2026-01-04T20:48:54.027Z" },
 ]
 
 [[package]]

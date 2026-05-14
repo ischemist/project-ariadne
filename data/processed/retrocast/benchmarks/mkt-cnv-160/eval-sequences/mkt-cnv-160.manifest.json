@@ -1,0 +1,21 @@
+{
+  "creation_timestamp_utc": "2026-05-13T23:37:32.227938+00:00",
+  "source_file": "data/processed/retrocast/benchmarks/mkt-cnv-160/primary-routes.sexpr.gz",
+  "source_route_count": 160,
+  "files": [
+    {
+      "key": "query",
+      "filename": "mkt-cnv-160-query.sexpr.gz",
+      "sequence_count": 160,
+      "file_sha256": "74c18674753fe9371674ad43a069398a7935097f17ff1102c38b81ed9ab3cf76",
+      "content_hash_sha256": "42ecdf782f57b26199138075063a6b609596156f0e850e1ba367144f1b53d100"
+    },
+    {
+      "key": "query-depth",
+      "filename": "mkt-cnv-160-query-depth.sexpr.gz",
+      "sequence_count": 160,
+      "file_sha256": "607dd1836b949e360efb59f66ea5ccc6bd004a9b40a7557ece8123ca0aa5be70",
+      "content_hash_sha256": "846a14fefdf730788091049ef1dd23021f12e0a883cbf94f032f8cb988845d73"
+    }
+  ]
+}

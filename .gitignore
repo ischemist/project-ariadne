@@ -56,6 +56,10 @@ data/processed/**/*.sexpr.gz
 data/processed/**/*.sexpr.lengths
 data/logbooks/**/probing/**
 data/processed/enamine
+data/processed/retrocast/**
+!data/processed/retrocast/**/
+!data/processed/retrocast/**/manifest.json
+!data/processed/retrocast/**/*.manifest.json
 
 slurm-scripts/
 
@@ -63,3 +67,5 @@ data/retrocast/SHA256SUMS
 data/retrocast/**/*.hdf5
 data/retrocast/**/*.gz
 data/logbooks/archive
+.private
+.practices/

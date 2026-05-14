@@ -1,0 +1,91 @@
+version: 5.0
+description: vocabulary for retrocast paroutes v2026-05-12 reaction-holdout-n1-n5
+special_tokens:
+- <sos>
+- <eos>
+- <pad>
+vocab:
+  <sos>: 0
+  <eos>: 1
+  <pad>: 2
+  (: 3
+  ): 4
+  blob: 5
+  children: 6
+  depth_class: 7
+  in_stock: 8
+  leaf: 9
+  long: 10
+  medium: 11
+  mol: 12
+  query: 13
+  reaction: 14
+  required_leaves: 15
+  route: 16
+  route_depth: 17
+  route_steps: 18
+  short: 19
+  spec: 20
+  steps_class: 21
+  stock: 22
+  task: 23
+  '#': 24
+  +: 25
+  '-': 26
+  /: 27
+  '0': 28
+  '1': 29
+  '2': 30
+  '3': 31
+  '4': 32
+  '5': 33
+  '6': 34
+  '7': 35
+  '8': 36
+  '9': 37
+  '=': 38
+  '@': 39
+  B: 40
+  C: 41
+  F: 42
+  H: 43
+  I: 44
+  K: 45
+  L: 46
+  M: 47
+  N: 48
+  O: 49
+  P: 50
+  S: 51
+  Z: 52
+  '[': 53
+  \: 54
+  ']': 55
+  _: 56
+  a: 57
+  c: 58
+  d: 59
+  e: 60
+  g: 61
+  h: 62
+  i: 63
+  l: 64
+  m: 65
+  n: 66
+  o: 67
+  p: 68
+  q: 69
+  r: 70
+  s: 71
+  t: 72
+  u: 73
+metadata:
+  max_sequence_length: 1216
+  total_train_tokens: 1340968392
+  coverage_audit_sequence_count: 1320
+  coverage_audit_file_count: 4
+  coverage_audit_paths:
+  - data/processed/retrocast/benchmarks/mkt-cnv-160/eval-sequences/mkt-cnv-160-query-depth.sexpr.gz
+  - data/processed/retrocast/benchmarks/mkt-cnv-160/eval-sequences/mkt-cnv-160-query.sexpr.gz
+  - data/processed/retrocast/benchmarks/mkt-lin-500/eval-sequences/mkt-lin-500-query-depth.sexpr.gz
+  - data/processed/retrocast/benchmarks/mkt-lin-500/eval-sequences/mkt-lin-500-query.sexpr.gz

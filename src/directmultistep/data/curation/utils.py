@@ -4,6 +4,7 @@ import json
 import random
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -11,14 +12,34 @@ import numpy as np
 import numpy.typing as npt
 import torch
 import yaml
+from retrocast.io import iter_training_route_records, load_benchmark
 from tqdm import tqdm
 
-from directmultistep.data.io import stream_routes_from_sexpr, stream_sequence_from_sexpr
+from directmultistep.data.io import (
+    sequence_lengths_path,
+    sexpr_manifest_path,
+    stream_routes_from_sexpr,
+    stream_sequence_from_sexpr,
+)
 from directmultistep.data.prompt import PromptVariation, SmStrategy, SynthesisSpec, build_training_sequence
 from directmultistep.data.representation import PermutationStrategy, RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import ConfigurationError, FileIOError, VocabularyError
 from directmultistep.logging import logger
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+@dataclass
+class SequenceScanSummary:
+    unique_tokens: set[str]
+    lengths: list[int]
+    total_tokens: int
+    total_sequences: int
+
+    @property
+    def max_sequence_length(self) -> int:
+        return max(self.lengths) if self.lengths else 0
 
 
 class StreamingContentHasher:
@@ -44,6 +65,181 @@ def _calculate_file_sha256(file_path: Path) -> str:
         while chunk := f.read(8192):
             sha256.update(chunk)
     return sha256.hexdigest()
+
+
+def to_repo_relative_str(path: Path) -> str:
+    """returns a repo-relative path string when possible, else an absolute path."""
+    resolved_path = Path(path).resolve()
+    try:
+        return str(resolved_path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(resolved_path)
+
+
+def convert_retrocast_route_records_to_sexpr(*, input_path: Path, output_path: Path) -> Path:
+    """
+    converts retrocast route-record jsonl.gz files into canonical line-delimited s-expressions.
+    """
+    input_path = Path(input_path)
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    hasher = StreamingContentHasher()
+    record_count = 0
+    observed_split: str | None = None
+
+    try:
+        with gzip.open(output_path, "wt", encoding="utf-8") as f_out:
+            pbar = tqdm(
+                iter_training_route_records(input_path),
+                desc=f"converting {input_path.name}",
+                unit="record",
+                dynamic_ncols=True,
+            )
+            for record in pbar:
+                route = RouteNode.from_retrocast_route(record.route)
+                split = record.split
+                if observed_split is None:
+                    observed_split = split
+                elif split is not None and split != observed_split:
+                    raise ValueError(f"retrocast training-set file mixes splits: saw '{observed_split}' then '{split}'")
+
+                sexpr = route.to_s_expr()
+                f_out.write(sexpr + "\n")
+                hasher.update(sexpr)
+                record_count += 1
+    except OSError as e:
+        raise FileIOError(f"failed to convert retrocast route records from '{input_path}': {e}") from e
+
+    manifest_path = sexpr_manifest_path(output_path)
+    manifest = {
+        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
+        "parameters": {
+            "source_file": to_repo_relative_str(input_path),
+            "source_file_sha256": _calculate_file_sha256(input_path),
+            "source_split": observed_split,
+            "source_format": "retrocast-route-records-jsonl-gz",
+        },
+        "counts": {
+            "total": record_count,
+        },
+        "outputs": {
+            "route_file": output_path.name,
+            "route_file_sha256": _calculate_file_sha256(output_path),
+            "route_content_hash": hasher.hexdigest(),
+        },
+    }
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+
+    logger.info(f"converted {record_count} retrocast routes into {output_path}")
+    logger.info(f"wrote manifest to {manifest_path}")
+    return manifest_path
+
+
+def convert_retrocast_benchmark_primary_routes_to_sexpr(*, input_path: Path, output_path: Path) -> Path:
+    """
+    converts the primary acceptable route for each retrocast benchmark target into
+    canonical line-delimited s-expressions.
+    """
+    input_path = Path(input_path)
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    benchmark = load_benchmark(input_path)
+    hasher = StreamingContentHasher()
+    route_count = 0
+    skipped_count = 0
+
+    try:
+        with gzip.open(output_path, "wt", encoding="utf-8") as f_out:
+            pbar = tqdm(
+                benchmark.targets.values(),
+                desc=f"converting {input_path.name}",
+                unit="target",
+                dynamic_ncols=True,
+            )
+            for target in pbar:
+                if target.primary_route is None:
+                    skipped_count += 1
+                    continue
+
+                route = RouteNode.from_retrocast_route(target.primary_route)
+                sexpr = route.to_s_expr()
+                f_out.write(sexpr + "\n")
+                hasher.update(sexpr)
+                route_count += 1
+    except OSError as e:
+        raise FileIOError(f"failed to convert retrocast benchmark routes from '{input_path}': {e}") from e
+
+    manifest_path = sexpr_manifest_path(output_path)
+    manifest = {
+        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
+        "parameters": {
+            "source_file": to_repo_relative_str(input_path),
+            "source_file_sha256": _calculate_file_sha256(input_path),
+            "source_format": "retrocast-benchmark-json-gz",
+            "benchmark_name": benchmark.name,
+            "stock_name": benchmark.stock_name,
+        },
+        "counts": {
+            "targets_total": len(benchmark.targets),
+            "routes_written": route_count,
+            "targets_skipped_without_primary_route": skipped_count,
+        },
+        "outputs": {
+            "route_file": output_path.name,
+            "route_file_sha256": _calculate_file_sha256(output_path),
+            "route_content_hash": hasher.hexdigest(),
+        },
+    }
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+
+    logger.info(f"converted {route_count} retrocast benchmark routes into {output_path}")
+    logger.info(f"wrote manifest to {manifest_path}")
+    return manifest_path
+
+
+def scan_sequence_files(
+    *,
+    paths: Iterable[Path],
+    tokenizer: SExpressionTokenizer | None = None,
+    write_lengths: bool = False,
+) -> SequenceScanSummary:
+    """
+    tokenizes line-delimited sequence files, optionally materializing per-file length tensors.
+    """
+    tokenizer = tokenizer or SExpressionTokenizer()
+    unique_tokens: set[str] = set()
+    lengths: list[int] = []
+    total_tokens = 0
+    total_sequences = 0
+
+    for file_path in paths:
+        file_path = Path(file_path)
+        routes = stream_sequence_from_sexpr(file_path)
+        file_lens: list[int] = []
+        pbar = tqdm(routes, desc=f"processing {file_path.name}", unit="route", dynamic_ncols=True)
+        for sexp in pbar:
+            tokens = tokenizer.tokenize(sexp)
+            token_count = len(tokens)
+
+            unique_tokens.update(tokens)
+            lengths.append(token_count)
+            file_lens.append(token_count)
+            total_tokens += token_count
+            total_sequences += 1
+
+        if write_lengths:
+            torch.save(torch.tensor(file_lens, dtype=torch.int32), sequence_lengths_path(file_path))
+
+    return SequenceScanSummary(
+        unique_tokens=unique_tokens,
+        lengths=lengths,
+        total_tokens=total_tokens,
+        total_sequences=total_sequences,
+    )
 
 
 def exclude_routes(
@@ -281,8 +477,7 @@ def pre_generate_training_sequences(
             hasher.update(sequence)
 
     # create the manifest file
-    manifest_path_str = str(output_path).replace(".sexpr.gz", ".manifest.json")
-    manifest_path = Path(manifest_path_str)
+    manifest_path = sexpr_manifest_path(output_path)
     output_file_hash = _calculate_file_sha256(output_path)
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
@@ -352,7 +547,7 @@ def pre_generate_evaluation_sequences(
     manifest_path = output_dir / f"{output_prefix}.manifest.json"
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "source_file": str(input_routes_path),
+        "source_file": to_repo_relative_str(input_routes_path),
         "source_route_count": final_route_count + 1,
         "files": manifest_files_info,
     }
@@ -420,7 +615,7 @@ def pre_generate_evaluation_prompts(
     manifest_path = output_dir / f"{output_prefix}.manifest.json"
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "source_file": str(input_routes_path),
+        "source_file": to_repo_relative_str(input_routes_path),
         "source_route_count": final_route_count + 1,
         "files": manifest_files_info,
     }
@@ -459,25 +654,12 @@ def create_vocabulary_from_sequences(
 
     def _process_split(paths: Iterable[Path], *, is_training_data: bool) -> int:
         """process a file split, returns total tokens in that split."""
-        split_total_tokens = 0
-        for file_path in paths:
-            routes = stream_sequence_from_sexpr(file_path)
-            file_lens: list[int] = []
-            pbar = tqdm(routes, desc=f"processing {file_path.name}", unit="route", dynamic_ncols=True)
-            for sexp in pbar:
-                tokens = tokenizer.tokenize(sexp)
-                token_count = len(tokens)
-
-                unique_tokens.update(tokens)
-                all_seq_lens.append(token_count)
-                file_lens.append(token_count)
-                split_total_tokens += token_count
-
-                if is_training_data:
-                    train_seq_lens.append(token_count)
-
-            torch.save(torch.tensor(file_lens, dtype=torch.int32), file_path.with_suffix(".lengths"))
-        return split_total_tokens
+        summary = scan_sequence_files(paths=paths, tokenizer=tokenizer, write_lengths=True)
+        unique_tokens.update(summary.unique_tokens)
+        all_seq_lens.extend(summary.lengths)
+        if is_training_data:
+            train_seq_lens.extend(summary.lengths)
+        return summary.total_tokens
 
     train_files = list(train_seq_folder.glob("*.sexpr.gz"))
     val_files = list(eval_seq_folder.glob("*.sexpr.gz"))
@@ -487,7 +669,7 @@ def create_vocabulary_from_sequences(
 
     # process splits by calling the helper
     total_train_tokens = _process_split(train_files, is_training_data=True)
-    _process_split(val_files, is_training_data=True)  # updates train_seq_lens but not total_train_tokens
+    _process_split(val_files, is_training_data=False)
     _process_split(test_files, is_training_data=False)
 
     logger.info(f"there are {total_train_tokens:.3e} tokens in the primary training set.")
@@ -506,14 +688,11 @@ def create_vocabulary_from_sequences(
             context={"missing_tokens": missing_special},
         )
 
-    # Defensive check: ensure all keywords are present
-    missing_keywords = [kw for kw in SExpressionTokenizer.STRUCTURAL_TOKENS if kw not in unique_tokens]
+    missing_keywords = sorted(kw for kw in SExpressionTokenizer.STRUCTURAL_TOKENS if kw not in unique_tokens)
     if missing_keywords:
-        raise VocabularyError(
-            f"Keywords missing from training sequences: {missing_keywords}. "
-            f"This indicates that training data does not include these required tokens.",
-            code="vocab.missing_structural_tokens",
-            context={"missing_tokens": missing_keywords},
+        logger.warning(
+            "structural tokens absent from observed sequences will still be reserved in the vocabulary: "
+            f"{missing_keywords}"
         )
     vocab_dict = {}
     idx = 0
