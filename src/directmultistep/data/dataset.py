@@ -120,7 +120,7 @@ def collate_synthesis_routes(
 
     batch_max_len = max(ids.size(0) for ids in input_ids_list)
     target_len = batch_max_len
-    for boundary in bucket_boundaries:
+    for boundary in sorted(bucket_boundaries):
         if batch_max_len <= boundary:
             target_len = boundary
             break

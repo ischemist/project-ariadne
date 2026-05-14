@@ -163,7 +163,9 @@ def evaluate(
             with torch.no_grad(), accelerator.autocast():
                 logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(unwrapped_model, batch, pad_token_id)
                 batch_metrics = _compute_metrics_for_batch(logits_BLV, labels_BL, structural_token_ids)
-                aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
+                aux_loss = (
+                    _compute_moe_aux_loss(aux_outputs) if aux_outputs else batch_metrics["total_loss"].new_zeros(())
+                )
 
             # gather and weight by batch size
             batch_size = batch["input_ids"].size(0)
@@ -211,7 +213,7 @@ def train(
 
     data_iterator = iter(train_loader)
     loss_accumulator: Tensor | None = None
-    last_aux_loss: Tensor | None = None
+    aux_loss_accumulator: Tensor | None = None
     steps_since_last_log = 0
 
     def get_next_milestone(current: int, interval: int) -> int:
@@ -245,14 +247,17 @@ def train(
                     # this is a dead batch, skip it.
                     continue
                 ce_loss = F.cross_entropy(logits_BLV.reshape(-1, logits_BLV.size(-1)), labels_BL.reshape(-1))
-                aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else torch.tensor(0.0)
+                aux_loss = _compute_moe_aux_loss(aux_outputs) if aux_outputs else ce_loss.new_zeros(())
                 loss = ce_loss + aux_loss * config.optimizer.aux_loss_weight
 
             accelerator.backward(loss)
 
             ce_loss_for_log = ce_loss.detach() / config.gradient_accumulation_steps
+            aux_loss_for_log = aux_loss.detach() / config.gradient_accumulation_steps
             loss_accumulator = ce_loss_for_log if loss_accumulator is None else loss_accumulator + ce_loss_for_log
-            last_aux_loss = aux_loss.detach()
+            aux_loss_accumulator = (
+                aux_loss_for_log if aux_loss_accumulator is None else aux_loss_accumulator + aux_loss_for_log
+            )
             routes_this_step += batch["input_ids"].size(0)
             num_tokens = batch.get("num_tokens")
             if isinstance(num_tokens, torch.Tensor):
@@ -292,10 +297,15 @@ def train(
                         if loss_accumulator is not None
                         else float("nan")
                     )
+                    avg_aux_loss = (
+                        (aux_loss_accumulator / max(1, steps_since_last_log)).item()
+                        if aux_loss_accumulator is not None
+                        else 0.0
+                    )
                     logs = {
                         "step": training_state.global_step,
                         "train_loss": avg_loss,
-                        "train_aux_loss": last_aux_loss.item() if last_aux_loss is not None else 0.0,
+                        "train_aux_loss": avg_aux_loss,
                         "lr": scheduler.get_last_lr()[0],
                         "tokens_processed": training_state.tokens_processed,
                         "routes_processed": training_state.routes_processed,
@@ -310,7 +320,7 @@ def train(
                         next_val_token += config.val_every_n_tokens
                     logger.log(logs)
                     loss_accumulator = None
-                    last_aux_loss = None
+                    aux_loss_accumulator = None
                     steps_since_last_log = 0
                     next_log_token += config.log_every_n_tokens
 
