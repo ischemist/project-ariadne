@@ -15,7 +15,12 @@ import yaml
 from retrocast.io import iter_training_route_records, load_benchmark
 from tqdm import tqdm
 
-from directmultistep.data.io import stream_routes_from_sexpr, stream_sequence_from_sexpr
+from directmultistep.data.io import (
+    sequence_lengths_path,
+    sexpr_manifest_path,
+    stream_routes_from_sexpr,
+    stream_sequence_from_sexpr,
+)
 from directmultistep.data.prompt import PromptVariation, SmStrategy, SynthesisSpec, build_training_sequence
 from directmultistep.data.representation import PermutationStrategy, RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
@@ -106,7 +111,7 @@ def convert_retrocast_route_records_to_sexpr(*, input_path: Path, output_path: P
     except OSError as e:
         raise FileIOError(f"failed to convert retrocast route records from '{input_path}': {e}") from e
 
-    manifest_path = Path(str(output_path).replace(".sexpr.gz", ".manifest.json"))
+    manifest_path = sexpr_manifest_path(output_path)
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
         "parameters": {
@@ -167,7 +172,7 @@ def convert_retrocast_benchmark_primary_routes_to_sexpr(*, input_path: Path, out
     except OSError as e:
         raise FileIOError(f"failed to convert retrocast benchmark routes from '{input_path}': {e}") from e
 
-    manifest_path = Path(str(output_path).replace(".sexpr.gz", ".manifest.json"))
+    manifest_path = sexpr_manifest_path(output_path)
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
         "parameters": {
@@ -227,7 +232,7 @@ def scan_sequence_files(
             total_sequences += 1
 
         if write_lengths:
-            torch.save(torch.tensor(file_lens, dtype=torch.int32), file_path.with_suffix(".lengths"))
+            torch.save(torch.tensor(file_lens, dtype=torch.int32), sequence_lengths_path(file_path))
 
     return SequenceScanSummary(
         unique_tokens=unique_tokens,
@@ -470,8 +475,7 @@ def pre_generate_training_sequences(
             hasher.update(sequence)
 
     # create the manifest file
-    manifest_path_str = str(output_path).replace(".sexpr.gz", ".manifest.json")
-    manifest_path = Path(manifest_path_str)
+    manifest_path = sexpr_manifest_path(output_path)
     output_file_hash = _calculate_file_sha256(output_path)
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),

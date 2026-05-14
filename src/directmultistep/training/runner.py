@@ -15,7 +15,7 @@ from directmultistep.data.dataset import (
     StreamedSequenceDataset,
     collate_synthesis_routes,
 )
-from directmultistep.data.io import load_vocab_config
+from directmultistep.data.io import load_vocab_config, sequence_lengths_path
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.logging import logger as cli_logger
 from directmultistep.model import create_model
@@ -114,7 +114,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
         bucket_boundaries=config.data.bucket_boundaries,
         tokenizer=tokenizer,
     )
-    train_lengths = torch.load(train_dataset.data_path.with_suffix(".sexpr.lengths"))
+    train_lengths = torch.load(sequence_lengths_path(train_dataset.data_path))
 
     torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
     train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size, drop_last=True)
@@ -131,7 +131,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     val_loaders = {}
     for name, path in config.data.val_paths.items():
         val_dataset = IndexedSequenceDataset(path, tokenizer)
-        val_lengths = torch.load(val_dataset.data_path.with_suffix(".sexpr.lengths"))
+        val_lengths = torch.load(sequence_lengths_path(val_dataset.data_path))
         val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.val_batch_size)
         val_loaders[name] = DataLoader(
             val_dataset,

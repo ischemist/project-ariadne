@@ -67,18 +67,28 @@ def _resolve_train_seq_dir(dataset_dir: Path, requested_dir: str | None) -> Path
 
 
 def _collect_sequence_files(paths: list[str]) -> list[Path]:
-    sequence_files: list[Path] = []
+    sequence_files_by_key: dict[Path, Path] = {}
     for path_str in paths:
         path = _resolve_path(path_str)
         if path.is_file():
-            sequence_files.append(path)
+            if path.suffix not in {".sexpr", ".gz"} or not path.name.endswith((".sexpr", ".sexpr.gz")):
+                raise ValueError(f"coverage file is not a supported sequence file: {path}")
+            resolved_path = path.resolve()
+            key = resolved_path.with_suffix("") if resolved_path.suffix == ".gz" else resolved_path
+            sequence_files_by_key.setdefault(key, resolved_path)
             continue
         if path.is_dir():
-            sequence_files.extend(sorted(path.rglob("*.sexpr.gz")))
+            candidates = sorted(list(path.rglob("*.sexpr")) + list(path.rglob("*.sexpr.gz")))
+            for candidate in candidates:
+                resolved_candidate = candidate.resolve()
+                key = resolved_candidate.with_suffix("") if resolved_candidate.suffix == ".gz" else resolved_candidate
+                existing = sequence_files_by_key.get(key)
+                if existing is None or (existing.suffix != ".gz" and resolved_candidate.suffix == ".gz"):
+                    sequence_files_by_key[key] = resolved_candidate
             continue
         raise FileNotFoundError(f"coverage path not found: {path}")
 
-    deduped_files = sorted({path.resolve() for path in sequence_files})
+    deduped_files = sorted(sequence_files_by_key.values())
     if not deduped_files:
         raise ValueError("no sequence files found in the provided coverage paths")
     return deduped_files
@@ -102,7 +112,7 @@ def _audit_or_extend_vocab(
     apply_updates: bool,
 ) -> None:
     vocab_data = _load_vocab_yaml(vocab_path)
-    summary = scan_sequence_files(paths=sequence_files, write_lengths=True)
+    summary = scan_sequence_files(paths=sequence_files, write_lengths=apply_updates)
 
     existing_vocab = vocab_data["vocab"]
     existing_tokens = set(existing_vocab)

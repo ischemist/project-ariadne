@@ -13,6 +13,23 @@ from directmultistep.logging import logger
 from directmultistep.types import SmilesStr
 
 
+def _normalize_sexpr_base_path(file_path: str | Path) -> Path:
+    path = Path(file_path)
+    if path.suffix == ".gz":
+        return path.with_suffix("")
+    return path
+
+
+def sexpr_manifest_path(file_path: str | Path) -> Path:
+    """returns the canonical manifest sidecar path for a `.sexpr` or `.sexpr.gz` file."""
+    return _normalize_sexpr_base_path(file_path).with_suffix(".manifest.json")
+
+
+def sequence_lengths_path(file_path: str | Path) -> Path:
+    """returns the canonical `.sexpr.lengths` sidecar path for a sequence file."""
+    return _normalize_sexpr_base_path(file_path).with_suffix(".sexpr.lengths")
+
+
 def load_vocab_config(version: str) -> VocabConfig:
     """
     loads and validates a vocabulary configuration file bundled with the package.

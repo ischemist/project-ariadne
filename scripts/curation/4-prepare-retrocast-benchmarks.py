@@ -122,7 +122,7 @@ def main() -> None:
     parser.add_argument(
         "--prompt-modes",
         nargs="+",
-        choices=[mode.value for mode in PROMPT_VARIATION_REGISTRY],
+        choices=PROMPT_VARIATION_REGISTRY.keys(),
         default=DEFAULT_PROMPT_MODES,
         help="prompt modes to materialize as benchmark sequences.",
     )

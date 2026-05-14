@@ -26,6 +26,7 @@ from directmultistep.data.curation.utils import (
     pre_generate_training_sequences,
     scan_sequence_files,
 )
+from directmultistep.data.io import sequence_lengths_path
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
@@ -607,7 +608,7 @@ class TestCreateVocabularyFromSequences:
 
         # check that torch.save was called for length files
         saved_calls = {c.args[1]: c.args[0] for c in mock_torch_save.call_args_list}
-        train_lengths_path = (train_dir / "train.sexpr.gz").with_suffix(".lengths")
+        train_lengths_path = sequence_lengths_path(train_dir / "train.sexpr.gz")
         assert train_lengths_path in saved_calls
         assert saved_calls[train_lengths_path].tolist() == [expected_train_len]
 
@@ -673,7 +674,23 @@ class TestCreateVocabularyFromSequences:
         assert summary.total_sequences == 2
         assert summary.total_tokens == sum(expected_lengths)
         assert summary.max_sequence_length == max(expected_lengths)
-        assert seq_path.with_suffix(".lengths").exists()
+        assert sequence_lengths_path(seq_path).exists()
+
+    def test_scan_sequence_files_uses_consistent_lengths_path_for_plaintext_sequences(self, tmp_path: Path):
+        seq_path = tmp_path / "extra.sexpr"
+        tokenizer = SExpressionTokenizer()
+        sequences = [
+            "<sos> (task (spec (query (mol CO))) (route (leaf (mol CO)))) <eos>",
+            "<sos> (task (spec (query (mol CCO)) (route_depth 2)) (route (leaf (mol CCO)))) <eos>",
+        ]
+        seq_path.write_text("\n".join(sequences) + "\n", encoding="utf-8")
+
+        summary = scan_sequence_files(paths=[seq_path], write_lengths=True)
+
+        expected_lengths = [len(tokenizer.tokenize(seq)) for seq in sequences]
+        assert summary.total_sequences == 2
+        assert summary.total_tokens == sum(expected_lengths)
+        assert sequence_lengths_path(seq_path).exists()
 
 
 @pytest.mark.unit

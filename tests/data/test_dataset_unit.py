@@ -1,5 +1,6 @@
 import gzip
 import json
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -276,6 +277,25 @@ class TestIndexedSequenceDataset:
 
         assert result == tmp_path / "fake.txt"
         assert result.read_text() == "line one\nline two\n"
+
+    @pytest.mark.unit
+    def test_ensure_uncompressed_sequence_file_refreshes_stale_plaintext_copy(self, tmp_path: Path):
+        """verifies a stale plaintext sibling is regenerated when the source gzip is newer."""
+        gzipped_path = tmp_path / "fake.txt.gz"
+        with gzip.open(gzipped_path, "wt", encoding="utf-8") as f:
+            f.write("old line\n")
+
+        result = ensure_uncompressed_sequence_file(gzipped_path)
+        assert result.read_text() == "old line\n"
+
+        time.sleep(0.01)
+        with gzip.open(gzipped_path, "wt", encoding="utf-8") as f:
+            f.write("new line\n")
+
+        refreshed = ensure_uncompressed_sequence_file(gzipped_path)
+
+        assert refreshed == result
+        assert refreshed.read_text() == "new line\n"
 
     @pytest.mark.unit
     def test_indexed_dataset_accepts_gzipped_file_by_materializing_plaintext_copy(self, tmp_path: Path, tokenizer):
