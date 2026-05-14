@@ -10,6 +10,7 @@ import torch
 
 from directmultistep.data.dataset import (
     BucketSampler,
+    DatasetItem,
     IndexedSequenceDataset,
     StreamedSequenceDataset,
     collate_synthesis_routes,
@@ -146,7 +147,7 @@ def test_collate_synthesis_routes_padding_and_prompts(tokenizer, bucket_boundari
 
     ids1 = torch.tensor(tokenizer.encode(seq1_str, add_special_tokens=False))
     ids2 = torch.tensor(tokenizer.encode(seq2_str, add_special_tokens=False))
-    uncollated_batch = [{"input_ids": ids1}, {"input_ids": ids2}]
+    uncollated_batch: list[DatasetItem] = [{"input_ids": ids1}, {"input_ids": ids2}]
 
     batch_max_len = max(ids1.size(0), ids2.size(0))
 

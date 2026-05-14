@@ -12,10 +12,9 @@ import json
 import os
 import shutil
 import tempfile
-from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO, NotRequired, TypedDict
 
 import numpy as np
 import torch
@@ -25,6 +24,34 @@ from tqdm import tqdm
 from directmultistep.data.tokenizer import PromptAwareTokenizer, Tokenizer
 
 type Tensor = torch.Tensor
+
+
+class DatasetItem(TypedDict):
+    input_ids: Tensor
+    prompt_length: NotRequired[int]
+
+
+class CollatedBatch(TypedDict):
+    input_ids: Tensor
+    attention_mask: Tensor
+    prompt_lengths: Tensor
+    num_tokens: int
+
+
+def resolve_sequence_file_path(data_path: str | Path) -> Path:
+    """
+    resolves a sequence file path, preferring the exact path and otherwise
+    falling back to a `.gz` sibling when the caller passed the plaintext stem.
+    """
+    path = Path(data_path)
+    if path.exists():
+        return path
+
+    gz_path = path.with_suffix(path.suffix + ".gz")
+    if gz_path.exists():
+        return gz_path
+
+    return path
 
 
 def ensure_uncompressed_sequence_file(data_path: Path) -> Path:
@@ -59,8 +86,11 @@ def ensure_uncompressed_sequence_file(data_path: Path) -> Path:
 
 
 def collate_synthesis_routes(
-    batch: list[dict[str, Tensor]], pad_token_id: int, tokenizer: PromptAwareTokenizer, bucket_boundaries: list[int]
-) -> dict[str, Tensor]:
+    batch: list[DatasetItem],
+    pad_token_id: int,
+    tokenizer: PromptAwareTokenizer,
+    bucket_boundaries: list[int],
+) -> CollatedBatch:
     """
     collate function for batching variable-length sequences.
 
@@ -79,40 +109,38 @@ def collate_synthesis_routes(
     """
     input_ids_list = [item["input_ids"] for item in batch]
 
-    # find the end of the prompt for each sequence *before* padding
-    prompt_lengths = torch.tensor(
-        [tokenizer.find_prompt_end_index(ids.tolist()) for ids in input_ids_list], dtype=torch.long
-    )
+    prompt_length_values = [item.get("prompt_length") for item in batch]
+    if all(value is not None for value in prompt_length_values):
+        prompt_lengths = torch.tensor(prompt_length_values, dtype=torch.long)
+    else:
+        prompt_lengths = torch.tensor(
+            [tokenizer.find_prompt_end_index(ids.tolist()) for ids in input_ids_list],
+            dtype=torch.long,
+        )
 
     batch_max_len = max(ids.size(0) for ids in input_ids_list)
     target_len = batch_max_len
-    for boundary in sorted(bucket_boundaries):
+    for boundary in bucket_boundaries:
         if batch_max_len <= boundary:
             target_len = boundary
             break
 
-    padded_ids_list: list[Tensor] = []
-    attention_masks_list = []
+    batch_size = len(input_ids_list)
+    input_ids_BT = torch.full((batch_size, target_len), fill_value=pad_token_id, dtype=torch.long)
+    attention_mask_BT = torch.zeros((batch_size, target_len), dtype=torch.bool)
+    total_tokens = 0
 
-    for input_ids_T in input_ids_list:
+    for row_idx, input_ids_T in enumerate(input_ids_list):
         seq_len = input_ids_T.size(0)
-        pad_len = target_len - seq_len
-
-        padded_ids_T = torch.nn.functional.pad(input_ids_T, (0, pad_len), value=pad_token_id)
-        padded_ids_list.append(padded_ids_T)
-
-        mask_T = torch.ones(seq_len, dtype=torch.bool)
-        # Attention mask padded with 0 (standard for indicating padding)
-        mask_padded_T = torch.nn.functional.pad(mask_T, (0, pad_len), value=0)
-        attention_masks_list.append(mask_padded_T)
-
-    input_ids_BT = torch.stack(padded_ids_list)
-    attention_mask_BT = torch.stack(attention_masks_list)
+        total_tokens += seq_len
+        input_ids_BT[row_idx, :seq_len] = input_ids_T
+        attention_mask_BT[row_idx, :seq_len] = True
 
     return {
         "input_ids": input_ids_BT,
         "attention_mask": attention_mask_BT,
         "prompt_lengths": prompt_lengths,
+        "num_tokens": total_tokens,
     }
 
 
@@ -133,31 +161,29 @@ class BucketSampler(Sampler[list[int]]):
     ) -> None:
         self.batch_size = batch_size
         self.boundaries = sorted(bucket_boundaries)
+        if not self.boundaries:
+            raise ValueError("bucket_boundaries must contain at least one boundary")
         self.drop_last = drop_last
         self.seed = seed
         self.generator = torch.Generator().manual_seed(seed)
         self.epoch = 0
 
-        # 1. create buckets of indices
-        buckets: dict[int, list[int]] = defaultdict(list)
-        for i, length in enumerate(lengths):
-            for boundary in self.boundaries:
-                if length <= boundary:
-                    buckets[boundary].append(i)
-                    break
-            else:
-                # if length is greater than all boundaries, put it in a bucket dedicated to large items
-                # this avoids mixing them with the largest specified bucket, which can be inefficient
-                buckets[self.boundaries[-1]].append(i)
+        if isinstance(lengths, torch.Tensor):
+            lengths_array = lengths.cpu().numpy()
+        else:
+            lengths_array = np.asarray(lengths)
+        boundaries_array = np.asarray(self.boundaries)
+        bucket_ids = np.digitize(lengths_array, boundaries_array, right=True)
+        bucket_ids = np.minimum(bucket_ids, len(boundaries_array) - 1)
 
-        # 2. create batches from buckets (without shuffling yet)
+        # 1. create batches from buckets (without shuffling yet)
         self.unshuffled_batches: list[list[int]] = []
-        for boundary in sorted(buckets.keys()):
-            indices = buckets[boundary]
+        for bucket_id in range(len(boundaries_array)):
+            indices = np.nonzero(bucket_ids == bucket_id)[0]
             for i in range(0, len(indices), self.batch_size):
                 batch = indices[i : i + self.batch_size]
                 if len(batch) == self.batch_size or not self.drop_last:
-                    self.unshuffled_batches.append(batch)
+                    self.unshuffled_batches.append(batch.tolist())
 
         # this is the state that gets checkpointed
         self.shuffled_batches: list[list[int]] = []
@@ -208,7 +234,7 @@ class BucketSampler(Sampler[list[int]]):
         # we don't restore `current_pos` because the dataloader will create a fresh iterator.
 
 
-class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):
+class StreamedSequenceDataset(IterableDataset[DatasetItem]):
     """
     a highly efficient pytorch dataset for pre-generated training sequences.
 
@@ -227,8 +253,9 @@ class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):
                            a 'total_sequences' key. if provided, enables `len()`.
         """
         super().__init__()
-        self.data_path = data_path
+        self.data_path = resolve_sequence_file_path(data_path)
         self.tokenizer = tokenizer
+        self._prompt_tokenizer = tokenizer if isinstance(tokenizer, PromptAwareTokenizer) else None
 
         self.num_sequences: int | None = None
 
@@ -248,17 +275,20 @@ class StreamedSequenceDataset(IterableDataset[dict[str, Tensor]]):
             raise TypeError("this streamed dataset has no length. please provide a valid manifest.")
         return self.num_sequences
 
-    def __iter__(self) -> Iterator[dict[str, Tensor]]:
+    def __iter__(self) -> Iterator[DatasetItem]:
         """yields tokenized sequences one by one."""
         with gzip.open(self.data_path, "rt", encoding="utf-8") as f:
             for line in f:
                 sequence_str = line.strip()
                 if sequence_str:
                     token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
-                    yield {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
+                    item: DatasetItem = {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
+                    if self._prompt_tokenizer is not None:
+                        item["prompt_length"] = self._prompt_tokenizer.find_prompt_end_index(token_ids)
+                    yield item
 
 
-class IndexedSequenceDataset(Dataset[dict[str, Tensor]]):
+class IndexedSequenceDataset(Dataset[DatasetItem]):
     """
     a map-style pytorch dataset for large text files of pre-generated sequences.
 
@@ -278,8 +308,11 @@ class IndexedSequenceDataset(Dataset[dict[str, Tensor]]):
             tokenizer: tokenizer to convert strings to token ids.
         """
         super().__init__()
-        self.data_path = ensure_uncompressed_sequence_file(data_path)
+        resolved_data_path = resolve_sequence_file_path(data_path)
+        self.data_path = ensure_uncompressed_sequence_file(resolved_data_path)
         self.tokenizer = tokenizer
+        self._prompt_tokenizer = tokenizer if isinstance(tokenizer, PromptAwareTokenizer) else None
+        self._file_handle: BinaryIO | None = None
 
         self.index_path = self.data_path.with_suffix(".idx.npy")
 
@@ -316,7 +349,25 @@ class IndexedSequenceDataset(Dataset[dict[str, Tensor]]):
     def __len__(self) -> int:
         return len(self.index)
 
-    def __getitem__(self, index: int) -> dict[str, Tensor]:
+    def _get_file_handle(self) -> BinaryIO:
+        if self._file_handle is None or self._file_handle.closed:
+            self._file_handle = open(self.data_path, "rb")  # noqa: SIM115
+        return self._file_handle
+
+    def close(self) -> None:
+        if self._file_handle is not None and not self._file_handle.closed:
+            self._file_handle.close()
+        self._file_handle = None
+
+    def __getstate__(self) -> dict[str, Any]:
+        state = self.__dict__.copy()
+        state["_file_handle"] = None
+        return state
+
+    def __del__(self) -> None:
+        self.close()
+
+    def __getitem__(self, index: int) -> DatasetItem:
         """
         retrieves a single tokenized sequence by index.
 
@@ -324,14 +375,17 @@ class IndexedSequenceDataset(Dataset[dict[str, Tensor]]):
         multi-worker data loading.
         """
         offset, length = self.index[index]
-        with open(self.data_path, "rb") as f:
-            f.seek(offset)
-            line_bytes = f.read(length)
+        file_handle = self._get_file_handle()
+        file_handle.seek(int(offset))
+        line_bytes = file_handle.read(int(length))
 
         sequence_str = line_bytes.decode("utf-8").strip()
         # assuming sequences in file do not have bos/eos tokens, as is common
         token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
-        return {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
+        item: DatasetItem = {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
+        if self._prompt_tokenizer is not None:
+            item["prompt_length"] = self._prompt_tokenizer.find_prompt_end_index(token_ids)
+        return item
 
 
 if __name__ == "__main__":
