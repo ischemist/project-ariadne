@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import lru_cache
 from typing import cast
 
 from directmultistep.chem import canonicalize_smiles
@@ -360,6 +361,11 @@ def _bucketize_complexity(value: int) -> RouteComplexityBucket:
     return RouteComplexityBucket.LONG
 
 
+@lru_cache(maxsize=131072)
+def _canonicalize_smiles_cached(smiles: str) -> SmilesStr:
+    return canonicalize_smiles(smiles)
+
+
 def _extract_smiles(elements: Sequence[SExpr]) -> str:
     """extract smiles string from list of atoms and lists."""
     smiles_parts = []
@@ -415,7 +421,7 @@ def _parse_query_field(field_tree: SExprList) -> str:
     object_keyword = _get_keyword(object_tree)
     if object_keyword != "mol":
         raise RouteParsingError(f"unsupported query object type: {object_keyword}")
-    return canonicalize_smiles(_extract_smiles(object_tree.elements[1:]))
+    return _canonicalize_smiles_cached(_extract_smiles(object_tree.elements[1:]))
 
 
 def _parse_required_leaves_field(field_tree: SExprList) -> list[SmilesStr]:
@@ -427,7 +433,7 @@ def _parse_required_leaves_field(field_tree: SExprList) -> list[SmilesStr]:
 
         child_keyword = _get_keyword(child)
         if child_keyword == "mol":
-            required_leaves.append(canonicalize_smiles(_extract_smiles(child.elements[1:])))
+            required_leaves.append(_canonicalize_smiles_cached(_extract_smiles(child.elements[1:])))
 
     return required_leaves
 

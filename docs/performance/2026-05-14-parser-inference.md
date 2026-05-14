@@ -108,12 +108,23 @@ sample:
 
 - `50,000` generations
 
-| metric | before | after | change |
-| --- | ---: | ---: | ---: |
-| total time | `12.082s` | `7.887s` | `34.7%` faster |
-| time per sequence | `241.65us` | `157.74us` | `34.7%` faster |
+progress across rounds:
 
-the main reason for that drop was removing redundant rdkit canonicalization work in prompt/spec parsing.
+| version | total time | time per sequence | change vs previous | change vs baseline |
+| --- | ---: | ---: | ---: | ---: |
+| baseline | `12.082s` | `241.65us` | - | - |
+| round 1: remove redundant canonicalization | `7.887s` | `157.74us` | `34.7%` faster | `34.7%` faster |
+| round 2: cache canonicalization in generation parsing | `2.030s` | `40.60us` | `74.3%` faster | `83.2%` faster |
+
+round 1 was mostly from avoiding duplicate rdkit work in prompt/spec parsing.
+
+round 2 added a local cache around smiles canonicalization for generation parsing and was extremely effective on augmented retrocast data.
+
+50k-sample cache stats for round 2:
+
+- `hits=82,169`
+- `misses=3,723`
+- hit rate: `95.7%`
 
 ## hotspot snapshots
 
@@ -139,14 +150,20 @@ whole-corpus split:
 - `sexpr._parse_list`: `0.729s`
 - `sexpr._parse_expr`: `0.413s`
 - `representation._append_smiles_parts`: `0.288s`
-- `prompt._parse_query_field`: `0.142s`
+- `prompt._parse_query_field`: `0.014s`
 - `representation._parse_molecule_tree`: `0.099s`
-- `prompt._parse_required_leaves_field`: `0.062s`
+- `prompt._parse_required_leaves_field`: no longer a top-level hotspot after caching
+
+20k-sample cache stats in the profiler run:
+
+- `hits=32,812`
+- `misses=1,602`
 
 current reading:
 
 - generic `sexpr.py` is still the biggest single tax in full-task parsing
-- after the prompt canonicalization fix, `_parse_query_field(...)` and `_parse_required_leaves_field(...)` are the main non-`sexpr` costs
+- route-tree materialization is now the next largest non-`sexpr` cost
+- the remaining prompt-side parsing costs are much smaller after caching
 
 ## next target
 
