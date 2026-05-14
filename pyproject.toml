@@ -28,6 +28,11 @@ package-dir = { "" = "src" }
 [tool.setuptools.package-data]
 "directmultistep.assets.vocabulary" = ["*.yaml"]
 
+[tool.uv]
+required-version = ">=0.9.17"
+exclude-newer = "7 days"
+exclude-newer-package = { retrocast = false }
+
 [tool.uv.sources]
 retrocast = { git = "https://github.com/ischemist/project-procrustes", branch = "master" }
 
