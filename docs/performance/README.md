@@ -8,6 +8,7 @@ current notes:
   - cpu-side training pipeline audit before `scripts/training/run-train.py`
 - [`2026-05-14-parser-inference.md`](/Users/morgunov/Developer/ischemist/project-ariadne/docs/performance/2026-05-14-parser-inference.md)
   - s-expression, route parsing, and `parse_synthesis_generation(...)` inference parsing audit
+  - includes both kept general wins and reverted augmentation-specific experiments
 
 conventions:
 

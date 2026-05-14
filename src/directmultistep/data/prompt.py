@@ -404,58 +404,6 @@ def _find_child_by_keyword(tree: SExprList, keyword: str) -> SExprList | None:
     return None
 
 
-def _extract_named_wrapper(content: str, name: str, *, start_pos: int = 0) -> tuple[str, int]:
-    marker = f"({name}"
-    start = content.find(marker, start_pos)
-    if start == -1:
-        raise RouteParsingError(f"missing {name} structure in generation")
-
-    depth = 0
-    for idx in range(start, len(content)):
-        char = content[idx]
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-            if depth == 0:
-                return content[start : idx + 1], idx + 1
-
-    raise RouteParsingError(f"unclosed {name} structure in generation")
-
-
-def _extract_task_spec_and_route(content: str) -> tuple[str, str]:
-    if not content.startswith("(task "):
-        raise RouteParsingError("expected rooted `task` expression")
-
-    spec_start = content.find("(spec ", len("(task "))
-    if spec_start == -1:
-        raise RouteParsingError("task missing `spec` wrapper")
-
-    depth = 0
-    idx = spec_start
-    while idx < len(content):
-        char = content[idx]
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-            if depth == 0:
-                spec_expr = content[spec_start : idx + 1]
-                break
-        idx += 1
-    else:
-        raise RouteParsingError("unclosed spec structure in generation")
-
-    route_start = content.rfind("(route ")
-    if route_start == -1:
-        raise RouteParsingError("missing route structure in generation")
-    if not content.endswith(")"):
-        raise RouteParsingError("expected task closing parenthesis")
-
-    route_expr = content[route_start:-1].strip()
-    return spec_expr, route_expr
-
-
 def _parse_identifier_field(field_tree: SExprList, *, field_name: str) -> str:
     """parse an opaque identifier field such as `(stock buyables)`."""
     if len(field_tree.elements) < 2 or not isinstance(field_tree.elements[1], Atom):
@@ -542,27 +490,6 @@ def _parse_route_wrapper(tree: SExprList) -> SExpr:
     return tree.elements[1]
 
 
-@lru_cache(maxsize=65536)
-def _parse_spec_expr_cached(spec_expr: str) -> SynthesisSpec:
-    spec_tree = parse_sexpr(spec_expr)
-    if not isinstance(spec_tree, SExprList):  # pragma: no cover
-        raise RouteParsingError("expected `spec` list")
-    return _spec_from_dict(_parse_spec_tree(spec_tree))
-
-
-@lru_cache(maxsize=32768)
-def _parse_route_expr_cached(route_expr: str) -> RouteNode:
-    route_tree = parse_sexpr(route_expr)
-    if not isinstance(route_tree, SExprList):  # pragma: no cover
-        raise RouteParsingError("expected `route` list")
-    return RouteNode.from_s_expr_tree(_parse_route_wrapper(route_tree))
-
-
-def _parse_generation_fast_path(content: str) -> tuple[SynthesisSpec, RouteNode]:
-    spec_expr, route_expr = _extract_task_spec_and_route(content)
-    return _parse_spec_expr_cached(spec_expr), _parse_route_expr_cached(route_expr)
-
-
 def _parse_task_tree(tree: SExprList) -> tuple[dict[str, object], SExpr | None]:
     """parse a canonical rooted task."""
     if _get_keyword(tree) != "task":
@@ -646,16 +573,12 @@ def parse_synthesis_generation(generation: str) -> SynthesisResult:
         RouteParsingError: if generation is malformed
     """
     content = _strip_special_tokens(generation)
+    spec_dict, route_tree = _parse_generation_components(content)
+    if route_tree is None:
+        raise RouteParsingError("missing route structure in generation")
 
-    try:
-        spec, route = _parse_generation_fast_path(content)
-    except RouteParsingError as fast_path_error:
-        spec_dict, route_tree = _parse_generation_components(content)
-        if route_tree is None:
-            raise RouteParsingError("missing route structure in generation") from fast_path_error
-
-        spec = _spec_from_dict(spec_dict)
-        route = RouteNode.from_s_expr_tree(route_tree)
+    spec = _spec_from_dict(spec_dict)
+    route = RouteNode.from_s_expr_tree(route_tree)
 
     is_valid, errors = spec.validate_route(route)
 

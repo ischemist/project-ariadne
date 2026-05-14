@@ -24,6 +24,14 @@ so benchmarks distinguish:
 - route-only parsing on extracted route strings
 - actual `parse_synthesis_generation(...)`
 
+status:
+
+- current default code keeps only the general wins:
+  - redundant canonicalization removal
+  - local smiles canonicalization cache
+  - representation-side tree/materialization cleanup
+- the more aggressive `spec` / `route` substring extraction and parsed-subtree caches were benchmarked, documented below, and then reverted because they overfit augmented retrocast duplication
+
 ## code changes kept
 
 - [`src/directmultistep/data/representation.py`](/Users/morgunov/Developer/ischemist/project-ariadne/src/directmultistep/data/representation.py:263)
@@ -123,11 +131,13 @@ progress across rounds:
 | version | time per sequence | change vs previous |
 | --- | ---: | ---: |
 | round 2: canonicalization cache only | `43.91us` | - |
-| round 3: cached spec/route parse with fast task extraction | `18.23us` | `2.41x` faster |
+| round 3 experiment: cached spec/route parse with fast task extraction | `18.23us` | `2.41x` faster |
 
 round 1 was mostly from avoiding duplicate rdkit work in prompt/spec parsing.
 
 round 2 added a local cache around smiles canonicalization for generation parsing and was extremely effective on augmented retrocast data.
+
+after reverting round 3 and rerunning the current default code on a fresh 50k sample, the entrypoint measured `41.04us/seq`, which is consistent with the round-2 regime.
 
 round 3 avoided whole-task AST parsing on the hot path. instead it:
 
@@ -135,6 +145,13 @@ round 3 avoided whole-task AST parsing on the hot path. instead it:
 2. extracts `(spec ...)` and `(route ...)` directly from the canonical rooted task string
 3. parses cached spec expressions and cached route expressions separately
 4. falls back to the old full-task AST path only on malformed input
+
+that experiment was later REMOVED from the default code path. it was fast, but the win depended heavily on augmented-data duplication:
+
+- full generations: `24.6%` duplicates
+- specs: `75.6%` duplicates
+- routes: `89.9%` duplicates
+- queries: `96.6%` duplicates
 
 50k-sample cache stats for round 2:
 
@@ -165,7 +182,7 @@ whole-corpus split:
 - `representation._flatten_to_smiles`: `0.639s`
 - `representation._find_node_by_keyword`: `0.239s`
 
-### parse_synthesis_generation after current optimization
+### parse_synthesis_generation after reverted round 3 experiment
 
 20k cProfile highlights after optimization:
 
@@ -183,7 +200,7 @@ whole-corpus split:
 - route cache: `17,945` hits / `2,055` misses
 - smiles cache: `6,893` hits / `1,602` misses
 
-current reading:
+reading from that experiment:
 
 - task-wrapper extraction is now the biggest pure-python local cost
 - among actual parsing work, the remaining tax is mostly cache misses in `sexpr.py`
@@ -198,7 +215,7 @@ current reading:
 - routes: `89.9%` duplicates
 - queries: `96.6%` duplicates
 
-this is why spec/route-level caching helps so much on this corpus.
+this is why spec/route-level caching helped so much on this corpus, and also why it was judged too non-general to keep as the default inference path before we have real generation logs.
 
 ## next target
 
@@ -206,7 +223,7 @@ the next round should focus specifically on `parse_synthesis_generation(...)`, n
 
 the likely profitable direction is:
 
-1. only pursue another change if it beats the current `~18.2us/seq` path on real retrocast samples
+1. only pursue another change if it either beats the current default `~41us/seq` path on real samples without relying on augmentation-specific duplication, or clearly justifies reintroducing a more specialized fast path
 2. preserve exact error behavior on malformed input via fallback when practical
 3. keep whole-corpus and entrypoint-level before/after numbers for every experiment
 
@@ -216,3 +233,5 @@ rejected follow-ups after round 3:
   - faster on duplicated retrocast samples (`~6.8%`), but too dataset-specific to be the default next move
 - custom one-pass task extractor
   - slower than the accepted fast extractor
+- parsed `spec` / `route` subtree caches as the default inference path
+  - great on augmented retrocast, but reverted from the default code path until we can validate against real generation distributions
