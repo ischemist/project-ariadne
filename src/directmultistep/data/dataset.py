@@ -130,11 +130,11 @@ def collate_synthesis_routes(
     attention_mask_BT = torch.zeros((batch_size, target_len), dtype=torch.bool)
     total_tokens = 0
 
-    for row_idx, input_ids_T in enumerate(input_ids_list):
+    for batch_idx, input_ids_T in enumerate(input_ids_list):
         seq_len = input_ids_T.size(0)
         total_tokens += seq_len
-        input_ids_BT[row_idx, :seq_len] = input_ids_T
-        attention_mask_BT[row_idx, :seq_len] = True
+        input_ids_BT[batch_idx, :seq_len] = input_ids_T
+        attention_mask_BT[batch_idx, :seq_len] = True
 
     return {
         "input_ids": input_ids_BT,
