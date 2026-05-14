@@ -27,7 +27,7 @@ class PermutationStrategy(Enum):
     DEEPEST_ONLY = auto()  # find the deepest node with >1 children and shuffle only them
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class RouteNode:
     """Immutable, recursive data structure for a synthesis route node."""
 
@@ -243,10 +243,9 @@ class RouteNode:
 
         if node_type.value == "leaf":
             return cls._parse_leaf_tree(tree)
-        elif node_type.value == "reaction":
+        if node_type.value == "reaction":
             return cls._parse_reaction_tree(tree)
-        else:
-            raise RouteParsingError(f"unknown node type: {node_type.value}")
+        raise RouteParsingError(f"unknown node type: {node_type.value}")
 
     @classmethod
     def _find_node_by_keyword(cls, nodes: tuple[SExpr, ...], keyword: str) -> List | None:
@@ -264,7 +263,7 @@ class RouteNode:
     @classmethod
     def _parse_leaf_tree(cls, tree: List) -> RouteNode:
         """Parse a leaf node: (leaf (mol SMILES) [optional_other_nodes])"""
-        mol_node = cls._find_node_by_keyword(tree.elements, "mol")
+        mol_node = cls._find_keyword_node_with_fast_path(tree.elements, "mol", preferred_index=1)
         if not mol_node:
             raise RouteParsingError("leaf node missing (mol ...)")
 
@@ -274,11 +273,11 @@ class RouteNode:
     @classmethod
     def _parse_reaction_tree(cls, tree: List) -> RouteNode:
         """Parse a reaction node: (reaction (mol SMILES) (children ...) [optional_other_nodes])"""
-        mol_node = cls._find_node_by_keyword(tree.elements, "mol")
+        mol_node = cls._find_keyword_node_with_fast_path(tree.elements, "mol", preferred_index=1)
         if not mol_node:
             raise RouteParsingError("reaction node missing (mol ...)")
 
-        children_node = cls._find_node_by_keyword(tree.elements, "children")
+        children_node = cls._find_keyword_node_with_fast_path(tree.elements, "children", preferred_index=2)
         if not children_node:
             raise RouteParsingError("reaction node missing (children ...)")
 
@@ -299,9 +298,9 @@ class RouteNode:
         if not isinstance(keyword, Atom) or keyword.value != "mol":
             raise RouteParsingError(f"expected 'mol' keyword, got: {keyword}")
 
-        smiles_parts = []
+        smiles_parts: list[str] = []
         for element in tree.elements[1:]:
-            smiles_parts.append(cls._flatten_to_smiles(element))
+            cls._append_smiles_parts(element, smiles_parts)
 
         return SmilesStr("".join(smiles_parts))
 
@@ -313,12 +312,22 @@ class RouteNode:
         SMILES strings contain parentheses, which the generic parser treats as lists.
         This reconstructs the original SMILES by flattening the tree.
         """
+        parts: list[str] = []
+        cls._append_smiles_parts(tree, parts)
+        return "".join(parts)
+
+    @classmethod
+    def _append_smiles_parts(cls, tree: SExpr, parts: list[str]) -> None:
         if isinstance(tree, Atom):
-            return tree.value
-        elif isinstance(tree, List):
-            return "(" + "".join(cls._flatten_to_smiles(e) for e in tree.elements) + ")"
-        else:
-            raise RouteParsingError(f"unexpected SExpr type: {type(tree).__name__}")  # pragma: no cover (unreachable)
+            parts.append(tree.value)
+            return
+        if isinstance(tree, List):
+            parts.append("(")
+            for element in tree.elements:
+                cls._append_smiles_parts(element, parts)
+            parts.append(")")
+            return
+        raise RouteParsingError(f"unexpected SExpr type: {type(tree).__name__}")  # pragma: no cover (unreachable)
 
     @classmethod
     def _parse_children_tree(cls, tree: SExpr) -> list[RouteNode]:
@@ -333,11 +342,25 @@ class RouteNode:
         if not isinstance(keyword, Atom) or keyword.value != "children":
             raise RouteParsingError(f"expected 'children' keyword, got: {keyword}")
 
-        children = []
-        for child_tree in tree.elements[1:]:
-            children.append(cls.from_s_expr_tree(child_tree))
+        return [cls.from_s_expr_tree(child_tree) for child_tree in tree.elements[1:]]
 
-        return children
+    @classmethod
+    def _find_keyword_node_with_fast_path(
+        cls,
+        nodes: tuple[SExpr, ...],
+        keyword: str,
+        preferred_index: int,
+    ) -> List | None:
+        if preferred_index < len(nodes):
+            candidate = nodes[preferred_index]
+            if (
+                isinstance(candidate, List)
+                and candidate.elements
+                and isinstance(candidate.elements[0], Atom)
+                and candidate.elements[0].value == keyword
+            ):
+                return candidate
+        return cls._find_node_by_keyword(nodes, keyword)
 
     def get_single_permutation(self, strategy: PermutationStrategy) -> RouteNode:
         """

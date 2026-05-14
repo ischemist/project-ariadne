@@ -418,16 +418,16 @@ def _parse_query_field(field_tree: SExprList) -> str:
     return canonicalize_smiles(_extract_smiles(object_tree.elements[1:]))
 
 
-def _parse_required_leaves_field(field_tree: SExprList) -> list[str]:
+def _parse_required_leaves_field(field_tree: SExprList) -> list[SmilesStr]:
     """parse canonical required leaf payloads."""
-    required_leaves: list[str] = []
+    required_leaves: list[SmilesStr] = []
     for child in field_tree.elements[1:]:
         if not isinstance(child, SExprList):
             continue
 
         child_keyword = _get_keyword(child)
         if child_keyword == "mol":
-            required_leaves.append(_extract_smiles(child.elements[1:]))
+            required_leaves.append(canonicalize_smiles(_extract_smiles(child.elements[1:])))
 
     return required_leaves
 
@@ -521,7 +521,7 @@ def _spec_from_dict(spec_dict: dict[str, object]) -> SynthesisSpec:
     if required_leaves_raw is not None:
         if not isinstance(required_leaves_raw, list) or not all(isinstance(item, str) for item in required_leaves_raw):
             raise RouteParsingError("invalid required_leaves: expected list of strings")
-        required_leaves = cast(list[str], required_leaves_raw)
+        required_leaves = cast(list[SmilesStr], required_leaves_raw)
     else:
         required_leaves = None
     assert route_steps is None or isinstance(route_steps, int)
@@ -529,8 +529,8 @@ def _spec_from_dict(spec_dict: dict[str, object]) -> SynthesisSpec:
     assert depth_class is None or isinstance(depth_class, str)
     assert steps_class is None or isinstance(steps_class, str)
 
-    return SynthesisSpec.from_str(
-        query=str(spec_dict["query"]),
+    return SynthesisSpec._from_canon_str(
+        query=cast(SmilesStr, spec_dict["query"]),
         route_depth=route_depth,
         required_leaves=required_leaves,
         stock=stock,
