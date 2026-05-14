@@ -2,8 +2,8 @@
 generates training and evaluation sequences from a retrocast materialized dataset.
 
 usage:
-    uv run scripts/curation/3-prepare-retrocast-sequences.py data/processed/retrocast/paroutes/v2026-05-12/reaction-holdout-n1-n5
-    uv run scripts/curation/3-prepare-retrocast-sequences.py data/processed/retrocast/paroutes/v2026-05-12/reaction-holdout-n1-n5 --train-vars TLSe TSe TL T
+    uv run scripts/curation/3-prepare-retrocast-sequences.py data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5
+    uv run scripts/curation/3-prepare-retrocast-sequences.py data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5 --train-vars TLSe TSe TL T
 
 """
 
@@ -17,7 +17,7 @@ from directmultistep.data.curation.utils import (
 from directmultistep.data.io import stream_routes_from_sexpr
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY
 from directmultistep.exceptions import FileIOError
-from directmultistep.logging import logger
+from directmultistep.logging import configure_logging_for_cli, logger
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_TRAIN_VARS = ["T", "TL", "TLSe", "TSe"]
@@ -32,6 +32,7 @@ def _resolve_path(path_str: str) -> Path:
 
 
 def main() -> None:
+    configure_logging_for_cli()
     parser = argparse.ArgumentParser(description="generate train/eval sequence folders from retrocast route files.")
     parser.add_argument("dataset_dir", help="dataset directory containing training.sexpr.gz and validation.sexpr.gz.")
     parser.add_argument(

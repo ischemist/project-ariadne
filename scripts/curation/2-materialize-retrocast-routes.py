@@ -1,7 +1,7 @@
 """
 usage:
 
-    uv run scripts/curation/2-materialize-retrocast-routes.py data/processed/retrocast/paroutes/v2026-05-12/reaction-holdout-n1-n5
+    uv run scripts/curation/2-materialize-retrocast-routes.py data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5
 
 """
 
@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from directmultistep.data.curation.utils import convert_retrocast_route_records_to_sexpr, to_repo_relative_str
-from directmultistep.logging import logger
+from directmultistep.logging import configure_logging_for_cli, logger
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -24,6 +24,7 @@ def _resolve_path(path_str: str) -> Path:
 
 
 def main() -> None:
+    configure_logging_for_cli()
     parser = argparse.ArgumentParser(
         description="convert retrocast route records into canonical sexpr training/validation files."
     )
@@ -76,7 +77,7 @@ def main() -> None:
             "validation": validation_manifest,
         },
     }
-    manifest_path = dataset_dir / "manifest.json"
+    manifest_path = dataset_dir / "materialize.manifest.json"
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
 

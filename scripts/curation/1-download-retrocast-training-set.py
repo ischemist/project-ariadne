@@ -7,8 +7,6 @@ usage:
 """
 
 import argparse
-import json
-from datetime import UTC, datetime
 from pathlib import Path
 
 from retrocast.datasets import (
@@ -18,15 +16,15 @@ from retrocast.datasets import (
     resolve_training_set_release,
 )
 
-from directmultistep.data.curation.utils import to_repo_relative_str
-from directmultistep.logging import logger
+from directmultistep.logging import configure_logging_for_cli, logger
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-DEFAULT_OUTPUT_ROOT = BASE_DIR / "data" / "processed" / "retrocast"
+DEFAULT_OUTPUT_ROOT = BASE_DIR / "data" / "retrocast" / "training"
 DEFAULT_SPLITS = ["all", "training", "validation"]
 
 
 def main() -> None:
+    configure_logging_for_cli()
     parser = argparse.ArgumentParser(description="download verified retrocast training-set artifacts.")
     parser.add_argument("--artifact", default="reaction-holdout-n1-n5", help="retrocast training-set artifact name.")
     parser.add_argument("--dataset", default="paroutes", help="retrocast dataset name.")
@@ -69,20 +67,7 @@ def main() -> None:
     }
 
     dataset_dir = next(iter(downloaded_paths.values())).parent
-    manifest = {
-        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "dataset": args.dataset,
-        "artifact": args.artifact,
-        "release": resolved_release,
-        "dataset_output_dir": to_repo_relative_str(dataset_output_dir),
-        "files": {split: path.name for split, path in downloaded_paths.items()},
-    }
-    manifest_path = dataset_dir / "download.manifest.json"
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
-
     logger.info(f"downloaded retrocast training set into {dataset_dir}")
-    logger.info(f"wrote manifest to {manifest_path}")
 
 
 if __name__ == "__main__":
