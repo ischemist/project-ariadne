@@ -1,8 +1,8 @@
 import pytest
 
-from directmultistep.configs import VocabConfig
-from directmultistep.data.representation import RouteNode
-from directmultistep.data.tokenizer import SExpressionTokenizer
+from icariadne.configs import VocabConfig
+from icariadne.data.representation import RouteNode
+from icariadne.data.tokenizer import SExpressionTokenizer
 
 
 @pytest.mark.contract

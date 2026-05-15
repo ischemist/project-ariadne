@@ -20,12 +20,12 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from directmultistep.data.curation.analysis import create_vocabulary_from_sequences, scan_sequence_files
-from directmultistep.data.io import load_yaml, save_yaml, to_repo_relative_str
+from icariadne.data.curation.analysis import create_vocabulary_from_sequences, scan_sequence_files
+from icariadne.data.io import load_yaml, save_yaml, to_repo_relative_str
 
 base_dir = Path(__file__).resolve().parents[2]
 default_test_seq_dir = base_dir / "data" / "processed" / "paroutes" / "test_sequences"
-default_vocab_dir = base_dir / "src" / "directmultistep" / "assets" / "vocabulary"
+default_vocab_dir = base_dir / "src" / "icariadne" / "assets" / "vocabulary"
 
 
 def _collect_sequence_files(paths: list[str]) -> list[Path]:

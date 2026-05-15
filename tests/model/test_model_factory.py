@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from directmultistep.model import ModelConfig, create_model
+from icariadne.model import ModelConfig, create_model
 
 
 @pytest.mark.contract

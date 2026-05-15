@@ -1,7 +1,7 @@
 import pytest
 
-from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.exceptions import TokenizationError
+from icariadne.data.tokenizer import SExpressionTokenizer
+from icariadne.exceptions import TokenizationError
 from tests.vocab import make_v21_vocab_config
 
 

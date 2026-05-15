@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from directmultistep.data.curation.paroutes import _extract_patent_ids_from_paroutes_dict, process_paroutes_file
-from directmultistep.data.io import load_routes_from_sexpr
-from directmultistep.data.representation import RouteNode
-from directmultistep.exceptions import FileFormatError, FileIOError
+from icariadne.data.curation.paroutes import _extract_patent_ids_from_paroutes_dict, process_paroutes_file
+from icariadne.data.io import load_routes_from_sexpr
+from icariadne.data.representation import RouteNode
+from icariadne.exceptions import FileFormatError, FileIOError
 
 
 @pytest.mark.unit

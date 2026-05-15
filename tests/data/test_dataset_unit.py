@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import torch
 
-from directmultistep.data.dataset import (
+from icariadne.data.dataset import (
     BucketSampler,
     DatasetItem,
     IndexedSequenceDataset,
@@ -371,7 +371,7 @@ class TestIndexedSequenceDataset:
         _ = IndexedSequenceDataset(data_path=uncompressed_sequences_path, tokenizer=tokenizer)
 
         # now, patch _build_index to fail if it's called
-        with patch("directmultistep.data.dataset.IndexedSequenceDataset._build_index") as mock_build_index:
+        with patch("icariadne.data.dataset.IndexedSequenceDataset._build_index") as mock_build_index:
             mock_build_index.side_effect = AssertionError("_build_index was called unexpectedly")
 
             # act: instantiate the dataset again. this should load, not build.

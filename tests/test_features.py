@@ -1,6 +1,6 @@
 import pytest
 
-from directmultistep.features import locate_query_tokens
+from icariadne.features import locate_query_tokens
 
 
 @pytest.mark.unit

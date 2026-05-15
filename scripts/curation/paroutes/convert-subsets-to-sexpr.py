@@ -13,8 +13,8 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from directmultistep.data.representation import RouteNode
-from directmultistep.logging import logger
+from icariadne.data.representation import RouteNode
+from icariadne.logging import logger
 
 base_dir = Path(__file__).resolve().parents[3]
 

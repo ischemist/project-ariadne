@@ -1,5 +1,5 @@
 """
-tests for directmultistep.evaluation.processing module.
+tests for icariadne.evaluation.processing module.
 
 tests the filter_and_deduplicate_beam function which post-processes beam search
 outputs into valid, unique RouteNode objects.
@@ -7,10 +7,10 @@ outputs into valid, unique RouteNode objects.
 
 import pytest
 
-from directmultistep.data.prompt import SynthesisSpec
-from directmultistep.data.representation import RouteNode
-from directmultistep.evaluation.processing import filter_and_deduplicate_beam
-from directmultistep.types import SmilesStr
+from icariadne.data.prompt import SynthesisSpec
+from icariadne.data.representation import RouteNode
+from icariadne.evaluation.processing import filter_and_deduplicate_beam
+from icariadne.types import SmilesStr
 
 
 def _generation(*, query: str = "CCO", route: str, spec_fields: str = "") -> str:

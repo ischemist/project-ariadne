@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from directmultistep.model.components.moe import FFN, NoisyTopkRouter, SparseMoE
+from icariadne.model.components.moe import FFN, NoisyTopkRouter, SparseMoE
 
 # --- Fixtures for reusable setup ---
 

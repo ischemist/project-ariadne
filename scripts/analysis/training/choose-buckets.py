@@ -8,7 +8,7 @@ usage:
 import argparse
 from pathlib import Path
 
-from directmultistep.data.curation.analysis import create_bucket_boundaries
+from icariadne.data.curation.analysis import create_bucket_boundaries
 
 
 def main() -> None:

@@ -8,8 +8,8 @@ from pathlib import Path
 
 import yaml
 
-from directmultistep.training.config import TrainConfig
-from directmultistep.training.runner import launch_lr_finder
+from icariadne.training.config import TrainConfig
+from icariadne.training.runner import launch_lr_finder
 
 base_dir = Path(__file__).resolve().parents[2]
 

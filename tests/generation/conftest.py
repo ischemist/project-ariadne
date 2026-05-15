@@ -2,8 +2,8 @@ import pytest
 import torch
 import torch.nn as nn
 
-from directmultistep.generation.beam_search import BeamSearchScorer
-from directmultistep.generation.generator import Generator
+from icariadne.generation.beam_search import BeamSearchScorer
+from icariadne.generation.generator import Generator
 
 type Tensor = torch.Tensor
 

@@ -9,31 +9,31 @@ import yaml
 from pytest_mock import MockerFixture
 from retrocast.io import load_benchmark
 
-from directmultistep.data.curation.analysis import (
+from icariadne.data.curation.analysis import (
     align_to_multiple,
     choose_bucket_boundaries,
     create_bucket_boundaries,
     create_vocabulary_from_sequences,
     scan_sequence_files,
 )
-from directmultistep.data.curation.retrocast import stream_primary_routes_from_benchmark
-from directmultistep.data.curation.sequences import (
+from icariadne.data.curation.retrocast import stream_primary_routes_from_benchmark
+from icariadne.data.curation.sequences import (
     create_spec_variations,
     write_evaluation_sequences,
     write_training_sequences,
 )
-from directmultistep.data.io import (
+from icariadne.data.io import (
     ContentHasher,
     build_file_info,
     stream_retrocast_training_route_records,
     stream_routes_from_retrocast_training_records,
     write_manifest,
 )
-from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
-from directmultistep.data.representation import RouteNode
-from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.exceptions import FileFormatError, VocabularyError
-from directmultistep.types import RouteDict
+from icariadne.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
+from icariadne.data.representation import RouteNode
+from icariadne.data.tokenizer import SExpressionTokenizer
+from icariadne.exceptions import FileFormatError, VocabularyError
+from icariadne.types import RouteDict
 
 
 @pytest.mark.unit

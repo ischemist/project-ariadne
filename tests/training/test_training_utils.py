@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from directmultistep.training.config import TrainConfig
-from directmultistep.training.utils import (
+from icariadne.training.config import TrainConfig
+from icariadne.training.utils import (
     find_latest_checkpoint,
     smooth_warmup_and_cosine_decay,
     vibe_check_config_and_path,

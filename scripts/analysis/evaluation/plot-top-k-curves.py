@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from directmultistep.analysis.evaluation import (
+from icariadne.analysis.evaluation import (
     generate_summary_table,
     load_all_evaluation_data,
     plot_evaluation_curves,

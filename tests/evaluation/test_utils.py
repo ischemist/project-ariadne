@@ -1,14 +1,14 @@
 """
-tests for directmultistep.evaluation.utils module.
+tests for icariadne.evaluation.utils module.
 
 tests utility functions for evaluation: format_token_count and create_balanced_batches.
 """
 
 import pytest
 
-from directmultistep.data.prompt import SynthesisSpec
-from directmultistep.evaluation.spec_generator import SpecWithMeta
-from directmultistep.evaluation.utils import create_balanced_batches, format_token_count
+from icariadne.data.prompt import SynthesisSpec
+from icariadne.evaluation.spec_generator import SpecWithMeta
+from icariadne.evaluation.utils import create_balanced_batches, format_token_count
 
 
 def _meta(smiles: str, route_depth: int | None = None, tid: str = "t") -> SpecWithMeta:

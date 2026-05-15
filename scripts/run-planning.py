@@ -7,10 +7,10 @@ from pathlib import Path
 
 import yaml
 
-from directmultistep.data.prompt import SynthesisSpec
-from directmultistep.model.config import ModelConfig
-from directmultistep.planner import SynthesisPlanner
-from directmultistep.training.utils import find_latest_checkpoint
+from icariadne.data.prompt import SynthesisSpec
+from icariadne.model.config import ModelConfig
+from icariadne.planner import SynthesisPlanner
+from icariadne.training.utils import find_latest_checkpoint
 
 base_dir = Path(__file__).resolve().parent
 

@@ -14,11 +14,11 @@ from pathlib import Path
 import yaml
 from tqdm import tqdm
 
-from directmultistep.data.io import stream_sequence_from_sexpr
-from directmultistep.data.prompt import SynthesisSpec, parse_synthesis_generation
-from directmultistep.evaluation.utils import create_balanced_batches
-from directmultistep.model.config import ModelConfig
-from directmultistep.planner import SynthesisPlanner
+from icariadne.data.io import stream_sequence_from_sexpr
+from icariadne.data.prompt import SynthesisSpec, parse_synthesis_generation
+from icariadne.evaluation.utils import create_balanced_batches
+from icariadne.model.config import ModelConfig
+from icariadne.planner import SynthesisPlanner
 
 # configuration
 BASE_DIR = Path(__file__).resolve().parent.parent.parent

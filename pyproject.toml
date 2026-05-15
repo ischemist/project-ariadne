@@ -1,5 +1,5 @@
 [project]
-name = "dms-dev"
+name = "icariadne"
 version = "2.0.0-alpha.2"
 description = "Add your description here"
 readme = "README.md"
@@ -15,8 +15,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/batistagroup/dms-dev"
-Issues = "https://github.com/batistagroup/dms-dev/issues"
+Homepage = "https://github.com/ischemist/project-ariadne"
+Issues = "https://github.com/ischemist/project-ariadne/issues"
 
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]
@@ -26,7 +26,7 @@ build-backend = "setuptools.build_meta"
 package-dir = { "" = "src" }
 
 [tool.setuptools.package-data]
-"directmultistep.assets.vocabulary" = ["*.yaml"]
+"icariadne.assets.vocabulary" = ["*.yaml"]
 
 [tool.uv]
 required-version = ">=0.9.17"
@@ -106,11 +106,11 @@ omit = [
   "*/analysis/evaluation.py",
   "*/constants/*",
   "*/__init__.py",
-  "*/directmultistep/types.py",
-  "*/directmultistep/logging.py",
-  "*/directmultistep/exceptions.py",
-  "src/directmultistep/training/runner.py",
-  "src/directmultistep/rl/runner.py"
+  "*/icariadne/types.py",
+  "*/icariadne/logging.py",
+  "*/icariadne/exceptions.py",
+  "src/icariadne/training/runner.py",
+  "src/icariadne/rl/runner.py"
 ]
 
 [tool.coverage.report]

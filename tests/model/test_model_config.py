@@ -3,7 +3,7 @@ from typing import TypedDict
 import pytest
 from pydantic import ValidationError
 
-from directmultistep.model import ModelConfig
+from icariadne.model import ModelConfig
 
 
 class ModelConfigParams(TypedDict, total=False):

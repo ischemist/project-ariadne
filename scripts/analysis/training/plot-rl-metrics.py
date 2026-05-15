@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from directmultistep.analysis.training import plot_rl_metrics
+from icariadne.analysis.training import plot_rl_metrics
 
 base_dir = Path(__file__).resolve().parents[3]
 

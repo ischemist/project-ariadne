@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 import torch
 
-from directmultistep.data.representation import RouteNode
-from directmultistep.data.tokenizer import SExpressionTokenizer, Tokenizer
-from directmultistep.types import RouteDict
+from icariadne.data.representation import RouteNode
+from icariadne.data.tokenizer import SExpressionTokenizer, Tokenizer
+from icariadne.types import RouteDict
 from tests.vocab import make_v21_vocab_config
 
 type Tensor = torch.Tensor

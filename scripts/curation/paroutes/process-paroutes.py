@@ -11,8 +11,8 @@ Usage:
 import argparse
 from pathlib import Path
 
-from directmultistep.data.curation.paroutes import process_paroutes_file
-from directmultistep.logging import logger
+from icariadne.data.curation.paroutes import process_paroutes_file
+from icariadne.logging import logger
 
 base_dir = Path(__file__).resolve().parents[3]
 

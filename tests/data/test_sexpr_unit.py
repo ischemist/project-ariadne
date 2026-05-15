@@ -1,13 +1,13 @@
 import pytest
 
-from directmultistep.data.sexpr import (
+from icariadne.data.sexpr import (
     Atom,
     List,
     _parse_expr,
     _parse_list,
     parse,
 )
-from directmultistep.exceptions import RouteParsingError
+from icariadne.exceptions import RouteParsingError
 
 
 @pytest.mark.unit

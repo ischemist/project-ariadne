@@ -10,20 +10,20 @@ usage:
 import argparse
 from pathlib import Path
 
-from directmultistep.data.curation.sequences import (
+from icariadne.data.curation.sequences import (
     AUGMENTATION_STRATEGIES,
     write_evaluation_sequences,
     write_training_sequences,
 )
-from directmultistep.data.io import (
+from icariadne.data.io import (
     build_file_info,
     stream_retrocast_training_route_records,
     stream_routes_from_retrocast_training_records,
     write_manifest,
 )
-from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY
-from directmultistep.exceptions import FileIOError
-from directmultistep.logging import configure_logging_for_cli, logger
+from icariadne.data.prompt import PROMPT_VARIATION_REGISTRY
+from icariadne.exceptions import FileIOError
+from icariadne.logging import configure_logging_for_cli, logger
 
 DEFAULT_TRAIN_VARS = ["T", "TL", "TLSe", "TSe"]
 DEFAULT_EVAL_VARS = ["T", "TL", "TSd", "TLSd"]

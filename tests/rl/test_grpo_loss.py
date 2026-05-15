@@ -17,7 +17,7 @@ Test Categories:
 import pytest
 import torch
 
-from directmultistep.rl.loss import calculate_grpo_loss
+from icariadne.rl.loss import calculate_grpo_loss
 
 type Tensor = torch.Tensor
 

@@ -4,10 +4,10 @@ unit tests for RouteNode.from_s_expr method.
 
 import pytest
 
-from directmultistep.data.representation import RouteNode
-from directmultistep.data.sexpr import Atom, List
-from directmultistep.exceptions import RouteParsingError
-from directmultistep.types import RouteDict, SmilesStr
+from icariadne.data.representation import RouteNode
+from icariadne.data.sexpr import Atom, List
+from icariadne.exceptions import RouteParsingError
+from icariadne.types import RouteDict, SmilesStr
 
 
 class TestFromSExpr:

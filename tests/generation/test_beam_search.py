@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from directmultistep.generation.beam_search import BeamSearchScorer
+from icariadne.generation.beam_search import BeamSearchScorer
 
 type Tensor = torch.Tensor
 

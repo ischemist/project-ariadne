@@ -14,13 +14,13 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-from directmultistep.data.prompt import SynthesisSpec
-from directmultistep.model.config import ModelConfig
-from directmultistep.rl.buffer import RLExperience, RolloutBuffer, rl_collate_fn
-from directmultistep.rl.engine import collect_rollouts, train_grpo
-from directmultistep.training.config import CheckpointConfig, DataConfig, GRPOConfig, OptimizerConfig, TrainConfig
-from directmultistep.training.engine import TrainingStateTracker
-from directmultistep.types import SmilesStr
+from icariadne.data.prompt import SynthesisSpec
+from icariadne.model.config import ModelConfig
+from icariadne.rl.buffer import RLExperience, RolloutBuffer, rl_collate_fn
+from icariadne.rl.engine import collect_rollouts, train_grpo
+from icariadne.training.config import CheckpointConfig, DataConfig, GRPOConfig, OptimizerConfig, TrainConfig
+from icariadne.training.engine import TrainingStateTracker
+from icariadne.types import SmilesStr
 
 
 @pytest.fixture

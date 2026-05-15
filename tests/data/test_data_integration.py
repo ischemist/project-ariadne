@@ -6,15 +6,15 @@ These tests verify round-trip conversions and interactions between modules.
 
 import pytest
 
-from directmultistep.data.prompt import (
+from icariadne.data.prompt import (
     SynthesisResult,
     build_training_sequence,
     infer_spec_from_route,
     parse_synthesis_generation,
 )
-from directmultistep.data.representation import RouteNode
-from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.types import RouteDict
+from icariadne.data.representation import RouteNode
+from icariadne.data.tokenizer import SExpressionTokenizer
+from icariadne.types import RouteDict
 from tests.vocab import make_v21_vocab_config
 
 
