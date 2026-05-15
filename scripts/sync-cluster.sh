@@ -76,6 +76,7 @@ RSYNC_OPTS=("-azu" "--info=progress2")
 
 if $UPLOAD; then
     echo -e "${CYAN}--- uploading sequence data ---${NC}"
+    uploaded=0
     for data_path in "${DATA_TO_UPLOAD[@]}"; do
         LOCAL_DATA_SRC="${PROJECT_ROOT}/${data_path}"
         REMOTE_DATA_DEST_PARENT="${REMOTE_PROJECT_ROOT}/$(dirname "${data_path}")"
@@ -87,9 +88,14 @@ if $UPLOAD; then
             echo "remote dest:   ${REMOTE_SSH}:${REMOTE_DATA_DEST_PARENT}/"
             ssh "${REMOTE_SSH}" "mkdir -p ${REMOTE_DATA_DEST_PARENT}"
             rsync "${RSYNC_OPTS[@]}" "${LOCAL_DATA_SRC}" "${REMOTE_SSH}:${REMOTE_DATA_DEST_PARENT}/"
+            uploaded=$((uploaded + 1))
         fi
     done
-    echo -e "${GREEN}upload complete.${NC}"
+    if [ "$uploaded" -gt 0 ]; then
+        echo -e "${GREEN}upload complete (${uploaded}/${#DATA_TO_UPLOAD[@]} paths synced).${NC}"
+    else
+        echo -e "${YELLOW}no paths were uploaded (all local directories missing).${NC}"
+    fi
     echo
 fi
 

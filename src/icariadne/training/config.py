@@ -54,8 +54,9 @@ class DataConfig(BaseModel):
     def test_paths(self) -> dict[str, Path]:
         if not self.test_files:
             return {}
-        sequences_dir = self.test_sequences_dir or self.dataset_dir / "test-sequences"
-        return {name: sequences_dir / path for name, path in self.test_files.items()}
+        if self.test_sequences_dir is None:
+            raise ValueError("test_sequences_dir must be set when test_files is non-empty.")
+        return {name: self.test_sequences_dir / path for name, path in self.test_files.items()}
 
     @property
     def loss_eval_paths(self) -> dict[str, dict[str, Path]]:
@@ -64,7 +65,10 @@ class DataConfig(BaseModel):
             paths_by_split["val"] = self.val_paths
         if self.test_files:
             paths_by_split["test"] = self.test_paths
+        reserved_split_names = {"val", "test"}
         for split_name, eval_set in self.eval_sets.items():
+            if split_name in reserved_split_names:
+                raise ValueError(f"eval_sets key '{split_name}' is reserved; use val_files/test_files instead.")
             paths_by_split[split_name] = {name: eval_set.sequences_dir / path for name, path in eval_set.files.items()}
         return paths_by_split
 

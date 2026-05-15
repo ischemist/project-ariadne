@@ -47,6 +47,42 @@ def test_data_config_derives_correct_paths():
 
 
 @pytest.mark.unit
+def test_data_config_requires_test_sequences_dir_with_test_files():
+    config = DataConfig(
+        logbook_dir=Path("/tmp/logbook"),
+        dataset_dir=Path("/tmp/dataset"),
+        train_file="training.sexpr",
+        test_files={"query": "benchmark-query.sexpr.gz"},
+        vocab_name="v1",
+        bucket_boundaries=[100],
+    )
+
+    with pytest.raises(ValueError, match="test_sequences_dir must be set"):
+        _ = config.test_paths
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reserved_split_name", ["val", "test"])
+def test_data_config_rejects_reserved_eval_set_names(reserved_split_name: str):
+    config = DataConfig(
+        logbook_dir=Path("/tmp/logbook"),
+        dataset_dir=Path("/tmp/dataset"),
+        train_file="training.sexpr",
+        eval_sets={
+            reserved_split_name: LossEvalSetConfig(
+                sequences_dir=Path("/tmp/eval-sequences"),
+                files={"query": "query.sexpr.gz"},
+            )
+        },
+        vocab_name="v1",
+        bucket_boundaries=[100],
+    )
+
+    with pytest.raises(ValueError, match=f"eval_sets key '{reserved_split_name}' is reserved"):
+        _ = config.loss_eval_paths
+
+
+@pytest.mark.unit
 def test_train_config_derives_correct_paths():
     """
     verifies that the checkpoint_dir and metrics_dir properties
