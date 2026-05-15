@@ -2,18 +2,17 @@
 set -euo pipefail
 
 # --- configuration ---
-REMOTE_USER="ubuntu"
-REMOTE_HOST="192.222.57.100"
+REMOTE_SSH="lama100"
 REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
-REMOTE_SSH="${REMOTE_USER}@${REMOTE_HOST}"
 
-REMOTE_SSH="nersc"
-REMOTE_PROJECT_ROOT="/pscratch/sd/m/morgunov/project-ariadne"
-
-# path to the specific data folder you want to upload
-DATA_TO_UPLOAD="data/processed/retrocast/paroutes/v2026-05-12/reaction-holdout-n1-n5"
-# DATA_TO_UPLOAD="data/processed/paroutes/test_sequences"
-# DATA_TO_UPLOAD="data/processed/paroutes/test_prompts"
+# sequence roots needed by current training configs:
+# - training + validation sequences live under the retrocast training dataset root
+# - benchmark eval sequences are used as test-loss sets
+DATA_TO_UPLOAD=(
+    "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5"
+    "data/retrocast/1-benchmarks/mkt-cnv-160/eval-sequences"
+    "data/retrocast/1-benchmarks/mkt-lin-500/eval-sequences"
+)
 
 # --- color codes for output ---
 GREEN='\033[0;32m'
@@ -38,7 +37,7 @@ usage() {
     echo "  sync data with the remote training server."
     echo
     echo "  options:"
-    echo "    -u    upload training data (${DATA_TO_UPLOAD})"
+    echo "    -u    upload training/validation/test sequence data"
     echo "    -m    download metrics (from data/logbooks/**/training/metrics)"
     echo "    -c    download checkpoints (from data/logbooks/**/training/checkpoints)"
     echo "    -e    download evaluations (from data/logbooks/**/evaluations)"
@@ -76,19 +75,21 @@ RSYNC_OPTS=("-azu" "--info=progress2")
 # --- execute actions ---
 
 if $UPLOAD; then
-    echo -e "${CYAN}--- uploading training data ---${NC}"
-    LOCAL_DATA_SRC="${PROJECT_ROOT}/${DATA_TO_UPLOAD}"
-    REMOTE_DATA_DEST_PARENT="${REMOTE_PROJECT_ROOT}/$(dirname "${DATA_TO_UPLOAD}")"
+    echo -e "${CYAN}--- uploading sequence data ---${NC}"
+    for data_path in "${DATA_TO_UPLOAD[@]}"; do
+        LOCAL_DATA_SRC="${PROJECT_ROOT}/${data_path}"
+        REMOTE_DATA_DEST_PARENT="${REMOTE_PROJECT_ROOT}/$(dirname "${data_path}")"
 
-    if [ ! -d "$LOCAL_DATA_SRC" ]; then
-        echo -e "${YELLOW}warning: local data directory not found, skipping upload:${NC} ${LOCAL_DATA_SRC}"
-    else
-        echo "local source:  ./${DATA_TO_UPLOAD}"
-        echo "remote dest:   ${REMOTE_SSH}:${REMOTE_DATA_DEST_PARENT}/"
-        ssh "${REMOTE_SSH}" "mkdir -p ${REMOTE_DATA_DEST_PARENT}"
-        rsync "${RSYNC_OPTS[@]}" "${LOCAL_DATA_SRC}" "${REMOTE_SSH}:${REMOTE_DATA_DEST_PARENT}/"
-        echo -e "${GREEN}upload complete.${NC}"
-    fi
+        if [ ! -d "$LOCAL_DATA_SRC" ]; then
+            echo -e "${YELLOW}warning: local data directory not found, skipping upload:${NC} ${LOCAL_DATA_SRC}"
+        else
+            echo "local source:  ./${data_path}"
+            echo "remote dest:   ${REMOTE_SSH}:${REMOTE_DATA_DEST_PARENT}/"
+            ssh "${REMOTE_SSH}" "mkdir -p ${REMOTE_DATA_DEST_PARENT}"
+            rsync "${RSYNC_OPTS[@]}" "${LOCAL_DATA_SRC}" "${REMOTE_SSH}:${REMOTE_DATA_DEST_PARENT}/"
+        fi
+    done
+    echo -e "${GREEN}upload complete.${NC}"
     echo
 fi
 

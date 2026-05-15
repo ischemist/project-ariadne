@@ -225,7 +225,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
         optimizer=opt,
         scheduler=sched,
         train_loader=tl,
-        val_loaders=val_loaders,
+        eval_loaders={"val": val_loaders},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
@@ -275,7 +275,7 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
         optimizer=opt,
         scheduler=sched,
         train_loader=tl,
-        val_loaders=val_loaders,
+        eval_loaders={"val": val_loaders},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
@@ -320,7 +320,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         optimizer=opt1,
         scheduler=sched1,
         train_loader=tl1,
-        val_loaders=dict(zip(components["val_loaders"].keys(), vls1, strict=False)),
+        eval_loaders={"val": dict(zip(components["val_loaders"].keys(), vls1, strict=False))},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
@@ -366,7 +366,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         optimizer=opt2,
         scheduler=sched2,
         train_loader=tl2,
-        val_loaders=dict(zip(components["val_loaders"].keys(), vls2, strict=False)),
+        eval_loaders={"val": dict(zip(components["val_loaders"].keys(), vls2, strict=False))},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=resume_logger,
@@ -411,7 +411,7 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
         optimizer=opt,
         scheduler=sched,
         train_loader=tl,
-        val_loaders=val_loaders,
+        eval_loaders={"val": val_loaders, "test": val_loaders},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
@@ -430,6 +430,7 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
     val_set_name = list(config.data.val_files.keys())[0]
     total_loss_key = f"val_loss_total/{val_set_name}"
     semantic_loss_key = f"val_loss_semantic/{val_set_name}"
+    test_total_loss_key = f"test_loss_total/{val_set_name}"
 
     # find the log entry for the validation step
     val_log_entries = [row for row in logs if total_loss_key in row and row[total_loss_key]]
@@ -443,6 +444,10 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
     assert semantic_loss_key in val_log_entry
     assert val_log_entry[semantic_loss_key] != ""
     assert float(val_log_entry[semantic_loss_key]) > 0
+
+    assert test_total_loss_key in val_log_entry
+    assert val_log_entry[test_total_loss_key] != ""
+    assert float(val_log_entry[test_total_loss_key]) > 0
 
 
 def test_train_engine_logs_aux_loss_averaged_across_microbatches(toy_config, tmp_path):
@@ -499,7 +504,7 @@ def test_train_engine_logs_aux_loss_averaged_across_microbatches(toy_config, tmp
             optimizer=optimizer,
             scheduler=scheduler,
             train_loader=train_loader,
-            val_loaders={},
+            eval_loaders={},
             pad_token_id=99,
             structural_token_ids=set(),
             logger=logger,

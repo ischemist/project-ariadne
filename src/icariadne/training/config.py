@@ -5,11 +5,21 @@ from pydantic import BaseModel, Field
 from icariadne.model.config import ModelConfig
 
 
+class LossEvalSetConfig(BaseModel):
+    """configuration for a named non-training loss evaluation split."""
+
+    sequences_dir: Path
+    files: dict[str, str]
+
+
 class DataConfig(BaseModel):
     logbook_dir: Path
     dataset_dir: Path
     train_file: str
-    val_files: dict[str, str]
+    val_files: dict[str, str] = Field(default_factory=dict)
+    test_sequences_dir: Path | None = None
+    test_files: dict[str, str] = Field(default_factory=dict)
+    eval_sets: dict[str, LossEvalSetConfig] = Field(default_factory=dict)
     vocab_name: str
     batch_size: int = 32
     val_batch_size: int = 32
@@ -39,6 +49,24 @@ class DataConfig(BaseModel):
     @property
     def val_paths(self) -> dict[str, Path]:
         return {name: self.validation_sequences_dir / path for name, path in self.val_files.items()}
+
+    @property
+    def test_paths(self) -> dict[str, Path]:
+        if not self.test_files:
+            return {}
+        sequences_dir = self.test_sequences_dir or self.dataset_dir / "test-sequences"
+        return {name: sequences_dir / path for name, path in self.test_files.items()}
+
+    @property
+    def loss_eval_paths(self) -> dict[str, dict[str, Path]]:
+        paths_by_split: dict[str, dict[str, Path]] = {}
+        if self.val_files:
+            paths_by_split["val"] = self.val_paths
+        if self.test_files:
+            paths_by_split["test"] = self.test_paths
+        for split_name, eval_set in self.eval_sets.items():
+            paths_by_split[split_name] = {name: eval_set.sequences_dir / path for name, path in eval_set.files.items()}
+        return paths_by_split
 
     @property
     def train_manifest(self) -> Path:
