@@ -1,0 +1,53 @@
+{
+  "action": "scripts/curation/3-prepare-retrocast-benchmarks.py",
+  "created_at": "2026-05-15T02:12:55.203311+00:00",
+  "output_files": {
+    "query": {
+      "content_sha256": "42ecdf782f57b26199138075063a6b609596156f0e850e1ba367144f1b53d100",
+      "label": "query",
+      "path": "data/retrocast/1-benchmarks/mkt-cnv-160/eval-sequences/mkt-cnv-160-query.sexpr.gz",
+      "sha256": "835a03aa00c7f43830560b15e5e14f39e02c35628aa26803f2564b244113f7b8"
+    },
+    "query-depth": {
+      "content_sha256": "846a14fefdf730788091049ef1dd23021f12e0a883cbf94f032f8cb988845d73",
+      "label": "query-depth",
+      "path": "data/retrocast/1-benchmarks/mkt-cnv-160/eval-sequences/mkt-cnv-160-query-depth.sexpr.gz",
+      "sha256": "122de42366325cf0dd04ec525b906d1cfedda2ee3126482333c52e175daf4919"
+    }
+  },
+  "parameters": {
+    "benchmark_name": "mkt-cnv-160",
+    "output_prefix": "mkt-cnv-160",
+    "prompt_modes": [
+      "T",
+      "TL"
+    ],
+    "source_benchmark_file": "data/retrocast/1-benchmarks/definitions/mkt-cnv-160.json.gz",
+    "source_benchmark_manifest_file": "data/retrocast/1-benchmarks/definitions/mkt-cnv-160.manifest.json",
+    "source_format": "retrocast-benchmark-json-gz",
+    "stock_name": "buyables-stock",
+    "use_augmentation": false,
+    "variation_keys": [
+      "query",
+      "query-depth"
+    ]
+  },
+  "schema_version": "1.0",
+  "source_files": [
+    {
+      "label": "retrocast_benchmark",
+      "path": "data/retrocast/1-benchmarks/definitions/mkt-cnv-160.json.gz",
+      "sha256": "b7f960fb5c97d18a1776881423f3569e804b89dcd7f38fcec912749d86522084"
+    }
+  ],
+  "statistics": {
+    "sequence_counts_by_variation": {
+      "query": 160,
+      "query-depth": 160
+    },
+    "source_route_count": 160,
+    "targets_skipped_without_primary_route": 0,
+    "targets_total": 160,
+    "total_sequences": 320
+  }
+}

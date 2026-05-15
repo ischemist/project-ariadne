@@ -1,0 +1,53 @@
+{
+  "action": "scripts/curation/3-prepare-retrocast-benchmarks.py",
+  "created_at": "2026-05-15T02:12:55.264768+00:00",
+  "output_files": {
+    "query": {
+      "content_sha256": "898b0b47a7b76142b9cd6d9ba42b39e1c4bc13cf663ca0c92d901205e7bd6c75",
+      "label": "query",
+      "path": "data/retrocast/1-benchmarks/mkt-lin-500/eval-sequences/mkt-lin-500-query.sexpr.gz",
+      "sha256": "3121516ad38098d5c6f9d35cc0a43856db0eeab9784ac5b52f292ccbe332ee6b"
+    },
+    "query-depth": {
+      "content_sha256": "4ea8d730adf48b7d96997b6d3a1acc512bc5ab4e264344371029ef177ee91e07",
+      "label": "query-depth",
+      "path": "data/retrocast/1-benchmarks/mkt-lin-500/eval-sequences/mkt-lin-500-query-depth.sexpr.gz",
+      "sha256": "e4abe2ba12cab583b2fb5a2a49aaf8bee819257bc8757427b652b63b717267f1"
+    }
+  },
+  "parameters": {
+    "benchmark_name": "mkt-lin-500",
+    "output_prefix": "mkt-lin-500",
+    "prompt_modes": [
+      "T",
+      "TL"
+    ],
+    "source_benchmark_file": "data/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz",
+    "source_benchmark_manifest_file": "data/retrocast/1-benchmarks/definitions/mkt-lin-500.manifest.json",
+    "source_format": "retrocast-benchmark-json-gz",
+    "stock_name": "buyables-stock",
+    "use_augmentation": false,
+    "variation_keys": [
+      "query",
+      "query-depth"
+    ]
+  },
+  "schema_version": "1.0",
+  "source_files": [
+    {
+      "label": "retrocast_benchmark",
+      "path": "data/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz",
+      "sha256": "10aedb788717206977a72b64f1b3eb0779727dedd536aba90db28c564017490d"
+    }
+  ],
+  "statistics": {
+    "sequence_counts_by_variation": {
+      "query": 500,
+      "query-depth": 500
+    },
+    "source_route_count": 500,
+    "targets_skipped_without_primary_route": 0,
+    "targets_total": 500,
+    "total_sequences": 1000
+  }
+}

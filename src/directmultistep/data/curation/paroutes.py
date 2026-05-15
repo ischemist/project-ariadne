@@ -1,12 +1,12 @@
-"""Processing functions for paroutes data."""
+"""processing functions for paroutes data."""
 
-import gzip
-import json
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from tqdm import tqdm
 
+from directmultistep.data.io import load_json, save_lines
 from directmultistep.data.representation import RouteNode
 from directmultistep.exceptions import DMSException, FileFormatError, FileIOError
 from directmultistep.logging import logger
@@ -61,13 +61,7 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path, requi
         output_path = output_path.with_suffix(output_path.suffix + ".gz")
 
     try:
-        # Load JSON data (handle both compressed and uncompressed)
-        if input_path.suffix == ".gz":
-            with gzip.open(input_path, "rt", encoding="utf-8") as f:
-                data = json.load(f)
-        else:
-            with open(input_path, encoding="utf-8") as f:
-                data = json.load(f)
+        data = load_json(input_path)
 
         if not isinstance(data, list):
             raise FileFormatError(
@@ -76,54 +70,57 @@ def process_paroutes_file(input_path: str | Path, output_path: str | Path, requi
                 context={"input_path": str(input_path), "actual_type": type(data).__name__},
             )
 
-        processed_routes = []
         mixed_patent_count, no_patent_count = 0, 0
-        for i, route_data in tqdm(
-            enumerate(data), total=len(data), desc="Processing routes", unit="route", dynamic_ncols=True
-        ):
-            if require_single_patent:
-                patent_ids = _extract_patent_ids_from_paroutes_dict(route_data)
-                if len(patent_ids) > 1:
-                    mixed_patent_count += 1
-                    continue
-                if len(patent_ids) == 0:
-                    no_patent_count += 1
-                    continue
-            try:
-                # Convert from paroutes format to RouteNode
-                route = RouteNode.from_paroutes_dict(route_data)
+        kept_count = 0
 
-                # Canonicalize all SMILES
-                canonical_route = route.canonicalize()
-
-                # Convert to S-expression
-                sexpr = canonical_route.to_s_expr()
-                processed_routes.append(sexpr)
-
-            except Exception as e:
-                logger.warning(f"Failed to process route {i}: {e}")
+        def _iter_processed_routes() -> Iterator[str]:
+            nonlocal mixed_patent_count, no_patent_count, kept_count
+            for index, route_data in tqdm(
+                enumerate(data),
+                total=len(data),
+                desc="Processing routes",
+                unit="route",
+                dynamic_ncols=True,
+            ):
+                if require_single_patent:
+                    patent_ids = _extract_patent_ids_from_paroutes_dict(route_data)
+                    if len(patent_ids) > 1:
+                        mixed_patent_count += 1
+                        continue
+                    if len(patent_ids) == 0:
+                        no_patent_count += 1
+                        continue
+                try:
+                    route = RouteNode.from_paroutes_dict(route_data)
+                    kept_count += 1
+                    yield route.canonicalize().to_s_expr()
+                except Exception as e:
+                    logger.warning(f"Failed to process route {index}: {e}")
 
         if require_single_patent:
-            logger.info(f"Kept {len(processed_routes)} single-patent routes.")
+            save_lines(_iter_processed_routes(), output_path)
+            logger.info(f"Kept {kept_count} single-patent routes.")
             logger.info(f"Discarded {mixed_patent_count} routes with mixed patents.")
             logger.info(f"Discarded {no_patent_count} routes with no patent info.")
-        # Save as compressed S-expressions
-        with gzip.open(output_path, "wt", encoding="utf-8") as f:
-            for sexpr in processed_routes:
-                f.write(sexpr + "\n")
+        else:
+            save_lines(_iter_processed_routes(), output_path)
 
-    except FileNotFoundError as e:
-        raise FileIOError(
-            f"Input file not found: {input_path}",
-            code="io.not_found",
-            context={"path": str(input_path)},
-        ) from e
-    except json.JSONDecodeError as e:
-        raise FileFormatError(
-            f"Invalid JSON in {input_path}: {e}",
-            code="io.json_invalid",
-            context={"path": str(input_path)},
-        ) from e
+    except FileIOError as e:
+        if e.code == "io.not_found":
+            raise FileIOError(
+                f"Input file not found: {input_path}",
+                code="io.not_found",
+                context={"path": str(input_path)},
+            ) from e
+        raise
+    except FileFormatError as e:
+        if e.code == "io.json_invalid":
+            raise FileFormatError(
+                f"Invalid JSON in {input_path}: {e}",
+                code="io.json_invalid",
+                context={"path": str(input_path)},
+            ) from e
+        raise
     except DMSException:
         raise
     except Exception as e:

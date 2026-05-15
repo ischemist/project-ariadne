@@ -56,10 +56,10 @@ data/processed/**/*.sexpr.gz
 data/processed/**/*.sexpr.lengths
 data/logbooks/**/probing/**
 data/processed/enamine
-data/processed/retrocast/**
-!data/processed/retrocast/**/
-!data/processed/retrocast/**/manifest.json
-!data/processed/retrocast/**/*.manifest.json
+data/retrocast/**
+!data/retrocast/**/
+!data/retrocast/**/manifest.json
+!data/retrocast/**/*.manifest.json
 
 slurm-scripts/
 

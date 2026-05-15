@@ -23,19 +23,35 @@ class DataConfig(BaseModel):
 
     @property
     def train_file_gz(self) -> Path:
-        return self.dataset_dir / (self.train_file + ".gz")
+        train_path = self.train_path
+        if train_path.suffix == ".gz":
+            return train_path
+        return train_path.with_suffix(train_path.suffix + ".gz")
+
+    @property
+    def validation_sequences_dir(self) -> Path:
+        validation_dir = self.dataset_dir / "validation-sequences"
+        legacy_dir = self.dataset_dir / "eval-sequences"
+        if validation_dir.exists() or not legacy_dir.exists():
+            return validation_dir
+        return legacy_dir
 
     @property
     def val_paths(self) -> dict[str, Path]:
-        return {name: self.dataset_dir / "eval-sequences" / path for name, path in self.val_files.items()}
+        return {name: self.validation_sequences_dir / path for name, path in self.val_files.items()}
 
     @property
     def train_manifest(self) -> Path:
-        return self.dataset_dir / "train-augmented.manifest.json"
+        train_file = self.train_file_gz.with_suffix("") if self.train_file_gz.suffix == ".gz" else self.train_file_gz
+        return train_file.with_suffix(".manifest.json")
 
     @property
     def val_manifest(self) -> Path:
-        return Path(self.dataset_dir) / "val.manifest.json"
+        validation_manifest = self.validation_sequences_dir / "validation.manifest.json"
+        legacy_manifest = self.validation_sequences_dir / "val.manifest.json"
+        if validation_manifest.exists() or not legacy_manifest.exists():
+            return validation_manifest
+        return legacy_manifest
 
 
 class OptimizerConfig(BaseModel):

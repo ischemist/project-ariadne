@@ -17,18 +17,18 @@ def test_data_config_derives_correct_paths():
     config = DataConfig(
         logbook_dir=Path("/tmp/logbook"),
         dataset_dir=Path("/tmp/dataset"),
-        train_file="train.sexpr",
-        val_files={"val": "val.sexpr.gz"},
+        train_file="training-sequences-t-tl/training-augmented.sexpr",
+        val_files={"validation": "validation-query.sexpr.gz"},
         vocab_name="v1",
         bucket_boundaries=[100, 200, 300],
     )
 
     # act & assert
-    assert config.train_path == Path("/tmp/dataset/train.sexpr")
-    assert config.train_file_gz == Path("/tmp/dataset/train.sexpr.gz")
-    assert config.val_paths == {"val": Path("/tmp/dataset/eval-sequences/val.sexpr.gz")}
-    assert config.train_manifest == Path("/tmp/dataset/train-augmented.manifest.json")
-    assert config.val_manifest == Path("/tmp/dataset/val.manifest.json")
+    assert config.train_path == Path("/tmp/dataset/training-sequences-t-tl/training-augmented.sexpr")
+    assert config.train_file_gz == Path("/tmp/dataset/training-sequences-t-tl/training-augmented.sexpr.gz")
+    assert config.val_paths == {"validation": Path("/tmp/dataset/validation-sequences/validation-query.sexpr.gz")}
+    assert config.train_manifest == Path("/tmp/dataset/training-sequences-t-tl/training-augmented.manifest.json")
+    assert config.val_manifest == Path("/tmp/dataset/validation-sequences/validation.manifest.json")
 
 
 @pytest.mark.unit
@@ -44,8 +44,8 @@ def test_train_config_derives_correct_paths():
         data=DataConfig(
             logbook_dir=Path("/tmp/logbook"),
             dataset_dir=Path("/tmp/folder"),
-            train_file="train.sexpr.gz",
-            val_files={"val": "val.sexpr.gz"},
+            train_file="training-sequences-t-tl/training-augmented.sexpr",
+            val_files={"validation": "validation-query.sexpr.gz"},
             vocab_name="",
             bucket_boundaries=[100],
         ),

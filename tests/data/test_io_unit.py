@@ -6,9 +6,14 @@ import pytest
 
 from directmultistep.configs import VocabConfig
 from directmultistep.data.io import (
+    load_jsonl,
     load_routes_from_sexpr,
     load_stock,
     load_vocab_config,
+    load_yaml,
+    save_jsonl,
+    save_lines_gz,
+    save_yaml,
     stream_routes_from_sexpr,
     stream_sequence_from_sexpr,
 )
@@ -37,7 +42,7 @@ vocab:
     )
 
     # Act: Mock the file opening and load the config
-    with patch("directmultistep.data.io.resources.files") as mock_files:
+    with patch("directmultistep.data.io.data.resources.files") as mock_files:
         mock_file = mock_open(read_data=valid_yaml)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
         result = load_vocab_config("v2_1_sexp_dms")
@@ -47,9 +52,41 @@ vocab:
 
 
 @pytest.mark.unit
+def test_save_lines_gz_writes_deterministic_gzip_bytes(tmp_path: Path):
+    first_path = tmp_path / "first.sexpr.gz"
+    second_path = tmp_path / "second.sexpr.gz"
+    lines = ["line one", "line two", "line three"]
+
+    for path in (first_path, second_path):
+        save_lines_gz(lines, path)
+
+    assert first_path.read_bytes() == second_path.read_bytes()
+
+
+@pytest.mark.unit
+def test_save_jsonl_round_trips_gzip(tmp_path: Path):
+    path = tmp_path / "records.jsonl.gz"
+    rows = [{"a": 1}, {"b": [1, 2, 3]}]
+
+    save_jsonl(rows, path)
+
+    assert load_jsonl(path) == rows
+
+
+@pytest.mark.unit
+def test_save_yaml_round_trips_gzip(tmp_path: Path):
+    path = tmp_path / "config.yaml.gz"
+    payload = {"version": 1, "description": "test", "enabled": True}
+
+    save_yaml(payload, path, sort_keys=False)
+
+    assert load_yaml(path) == payload
+
+
+@pytest.mark.unit
 def test_load_vocab_config_file_not_found():
     # Arrange & Act & Assert: Mock open to raise FileNotFoundError
-    with patch("directmultistep.data.io.resources.files") as mock_files:
+    with patch("directmultistep.data.io.data.resources.files") as mock_files:
         mock_files.return_value.joinpath.return_value.open.side_effect = FileNotFoundError("File not found")
 
         with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' not found") as exc_info:
@@ -75,7 +112,7 @@ vocab:
 """
 
     # Act & Assert: Mock the file and expect ConfigurationError due to validation
-    with patch("directmultistep.data.io.resources.files") as mock_files:
+    with patch("directmultistep.data.io.data.resources.files") as mock_files:
         mock_file = mock_open(read_data=invalid_yaml)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
         with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' is invalid"):
@@ -96,7 +133,7 @@ vocab:
 """
 
     # Act & Assert: Should raise ConfigurationError due to invalid vocab value type
-    with patch("directmultistep.data.io.resources.files") as mock_files:
+    with patch("directmultistep.data.io.data.resources.files") as mock_files:
         mock_file = mock_open(read_data=yaml_with_invalid_vocab)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
         with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' is invalid"):
@@ -179,7 +216,7 @@ class TestStreamRoutesFromSexpr:
         p = tmp_path / "nonexistent.sexpr.gz"
 
         # 2. act & 3. assert
-        with pytest.raises(FileIOError, match="File not found"):
+        with pytest.raises(FileIOError, match="file not found"):
             list(stream_routes_from_sexpr(p))
 
     def test_raises_on_bad_sexpr(self, tmp_path: Path, valid_sexpr):
@@ -192,7 +229,7 @@ class TestStreamRoutesFromSexpr:
         # 2. act & 3. assert
         stream = stream_routes_from_sexpr(p)
         assert isinstance(next(stream), RouteNode)  # first one is good
-        with pytest.raises(FileFormatError, match="Failed to parse route on line 2") as exc_info:
+        with pytest.raises(FileFormatError, match="failed to parse route on line 2") as exc_info:
             next(stream)
 
         assert exc_info.value.code == "io.route_parse_failed"
@@ -209,7 +246,7 @@ class TestStreamRoutesFromSexpr:
 
         # 2. act & 3. assert
         with patch("builtins.open", m):  # noqa: SIM117
-            with pytest.raises(FileIOError, match=f"Unexpected error streaming from {p}") as exc_info:
+            with pytest.raises(FileIOError, match=f"unexpected error reading from {p}") as exc_info:
                 list(stream_routes_from_sexpr(p))
 
         assert exc_info.value.code == "io.read_failed"
@@ -302,7 +339,7 @@ class TestStreamSequenceFromSexpr:
         p = tmp_path / "nonexistent.sexpr.gz"
 
         # 2. act & 3. assert
-        with pytest.raises(FileIOError, match="File not found"):
+        with pytest.raises(FileIOError, match="file not found"):
             list(stream_sequence_from_sexpr(p))
 
     def test_raises_file_io_error_on_os_error(self, tmp_path: Path):
@@ -314,7 +351,7 @@ class TestStreamSequenceFromSexpr:
 
         # 2. act & 3. assert
         with patch("builtins.open", m):  # noqa: SIM117
-            with pytest.raises(FileIOError, match=f"Unexpected error streaming from {p}") as exc_info:
+            with pytest.raises(FileIOError, match=f"unexpected error reading from {p}") as exc_info:
                 list(stream_sequence_from_sexpr(p))
 
         assert exc_info.value.code == "io.read_failed"
@@ -367,3 +404,23 @@ def test_load_stock_with_header(tmp_path: Path):
     # 3. assert
     assert stock_set == {"C", "O"}
     assert "SMILES" not in stock_set
+
+
+def test_load_stock_from_gzipped_file(tmp_path: Path):
+    stock_file = tmp_path / "stock.smi.gz"
+    with gzip.open(stock_file, "wt") as f:
+        f.write("C\nO\n")
+
+    stock_set = load_stock(stock_file)
+
+    assert stock_set == {"C", "O"}
+
+
+@pytest.mark.unit
+def test_load_stock_strips_whitespace_and_skips_blank_lines(tmp_path: Path):
+    stock_file = tmp_path / "stock.smi"
+    stock_file.write_text("  C  \n\n\t \nO\r\n")
+
+    stock_set = load_stock(stock_file)
+
+    assert stock_set == {"C", "O"}

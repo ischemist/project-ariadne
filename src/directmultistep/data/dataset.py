@@ -8,7 +8,6 @@ routes for training language models.
 from __future__ import annotations
 
 import gzip
-import json
 import os
 import shutil
 import tempfile
@@ -21,7 +20,9 @@ import torch
 from torch.utils.data import Dataset, IterableDataset, Sampler
 from tqdm import tqdm
 
+from directmultistep.data.io import load_json, stream_sequence_from_sexpr
 from directmultistep.data.tokenizer import PromptAwareTokenizer, Tokenizer
+from directmultistep.exceptions import FileFormatError, FileIOError
 
 type Tensor = torch.Tensor
 
@@ -250,7 +251,8 @@ class StreamedSequenceDataset(IterableDataset[DatasetItem]):
             data_path: path to the gzipped file of sequences.
             tokenizer: tokenizer to convert strings to token ids.
             manifest_path: optional path to a manifest json file containing
-                           a 'total_sequences' key. if provided, enables `len()`.
+                           either a top-level `total_sequences` key or
+                           `statistics.total_sequences`. if provided, enables `len()`.
         """
         super().__init__()
         self.data_path = resolve_sequence_file_path(data_path)
@@ -261,10 +263,14 @@ class StreamedSequenceDataset(IterableDataset[DatasetItem]):
 
         if manifest_path:
             try:
-                with open(manifest_path) as f:
-                    manifest = json.load(f)
-                self.num_sequences = int(manifest["total_sequences"])
-            except (FileNotFoundError, KeyError, TypeError, json.JSONDecodeError):
+                manifest = load_json(manifest_path)
+                total_sequences = manifest.get("total_sequences")
+                if total_sequences is None:
+                    statistics = manifest.get("statistics")
+                    if isinstance(statistics, dict):
+                        total_sequences = statistics.get("total_sequences")
+                self.num_sequences = int(total_sequences)
+            except (FileIOError, FileFormatError, KeyError, TypeError):
                 # if manifest is missing, malformed, or lacks the key,
                 # we just can't provide a length. fail silently.
                 self.num_sequences = None
@@ -277,15 +283,12 @@ class StreamedSequenceDataset(IterableDataset[DatasetItem]):
 
     def __iter__(self) -> Iterator[DatasetItem]:
         """yields tokenized sequences one by one."""
-        with gzip.open(self.data_path, "rt", encoding="utf-8") as f:
-            for line in f:
-                sequence_str = line.strip()
-                if sequence_str:
-                    token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
-                    item: DatasetItem = {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
-                    if self._prompt_tokenizer is not None:
-                        item["prompt_length"] = self._prompt_tokenizer.find_prompt_end_index(token_ids)
-                    yield item
+        for sequence_str in stream_sequence_from_sexpr(self.data_path):
+            token_ids = self.tokenizer.encode(sequence_str, add_special_tokens=False)
+            item: DatasetItem = {"input_ids": torch.tensor(token_ids, dtype=torch.long)}
+            if self._prompt_tokenizer is not None:
+                item["prompt_length"] = self._prompt_tokenizer.find_prompt_end_index(token_ids)
+            yield item
 
 
 class IndexedSequenceDataset(Dataset[DatasetItem]):

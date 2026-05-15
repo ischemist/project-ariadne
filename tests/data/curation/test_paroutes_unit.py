@@ -10,7 +10,7 @@ import pytest
 from directmultistep.data.curation.paroutes import _extract_patent_ids_from_paroutes_dict, process_paroutes_file
 from directmultistep.data.io import load_routes_from_sexpr
 from directmultistep.data.representation import RouteNode
-from directmultistep.exceptions import DMSException, FileFormatError, FileIOError
+from directmultistep.exceptions import FileFormatError, FileIOError
 
 
 @pytest.mark.unit
@@ -321,7 +321,7 @@ class TestLoadProcessedParoutes:
         with tempfile.TemporaryDirectory() as tmpdir:
             missing_file = Path(tmpdir) / "missing.gz"
 
-            with pytest.raises(FileIOError, match="File not found"):
+            with pytest.raises(FileIOError, match="file not found"):
                 load_routes_from_sexpr(missing_file)
 
     def test_load_invalid_sexpr(self):
@@ -333,5 +333,5 @@ class TestLoadProcessedParoutes:
             with gzip.open(output_file, "wt") as f:
                 f.write("invalid sexpr\n")
 
-            with pytest.raises(DMSException, match="Failed to parse route on line 1"):
+            with pytest.raises(FileFormatError, match="failed to parse route on line 1"):
                 load_routes_from_sexpr(output_file)
