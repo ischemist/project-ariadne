@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from directmultistep.chem import canonicalize_smiles
-from directmultistep.data.io import iter_text_lines
+from directmultistep.data.io import stream_text_lines
 from directmultistep.exceptions import FileFormatError, FileIOError
 from directmultistep.logging import logger
 
@@ -89,7 +89,7 @@ def process_enamine_file(
 
     count = 0
     try:
-        for line_number, line in enumerate(iter_text_lines(path), start=1):
+        for line_number, line in enumerate(stream_text_lines(path), start=1):
             if line_number == 1:
                 continue
             record = parse_enamine_line(line)

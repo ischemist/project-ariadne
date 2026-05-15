@@ -2,7 +2,6 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from directmultistep.data.io import sexpr_manifest_path
 from directmultistep.model.config import ModelConfig
 
 
@@ -43,7 +42,8 @@ class DataConfig(BaseModel):
 
     @property
     def train_manifest(self) -> Path:
-        return sexpr_manifest_path(self.train_file_gz)
+        train_file = self.train_file_gz.with_suffix("") if self.train_file_gz.suffix == ".gz" else self.train_file_gz
+        return train_file.with_suffix(".manifest.json")
 
     @property
     def val_manifest(self) -> Path:

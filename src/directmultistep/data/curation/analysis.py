@@ -9,7 +9,7 @@ import numpy.typing as npt
 import torch
 from tqdm import tqdm
 
-from directmultistep.data.io import save_json, save_yaml, sequence_lengths_path, stream_sequence_from_sexpr
+from directmultistep.data.io import save_json, save_yaml, stream_sequence_from_sexpr
 from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import VocabularyError
 from directmultistep.logging import logger
@@ -59,7 +59,8 @@ def scan_sequence_files(
             total_sequences += 1
 
         if write_lengths:
-            torch.save(torch.tensor(file_lens, dtype=torch.int32), sequence_lengths_path(file_path))
+            lengths_path = file_path.with_suffix("") if file_path.suffix == ".gz" else file_path
+            torch.save(torch.tensor(file_lens, dtype=torch.int32), lengths_path.with_suffix(".sexpr.lengths"))
 
     return SequenceScanSummary(
         unique_tokens=unique_tokens,

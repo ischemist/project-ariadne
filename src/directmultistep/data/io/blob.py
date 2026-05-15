@@ -19,7 +19,7 @@ def _open_text_reader(path: Path) -> TextIO:
     return open(path, encoding="utf-8")
 
 
-def iter_text_lines(path: str | Path) -> Iterator[str]:
+def stream_text_lines(path: str | Path) -> Iterator[str]:
     """stream text lines from plain, gzipped, or bz2-compressed files."""
     file_path = Path(path)
     try:
@@ -140,10 +140,10 @@ def save_yaml(
     save_text(text, path)
 
 
-def iter_jsonl(path: str | Path, *, skip_empty: bool = True) -> Iterator[Any]:
+def stream_jsonl(path: str | Path, *, skip_empty: bool = True) -> Iterator[Any]:
     """stream newline-delimited json rows from plain, gzipped, or bz2-compressed files."""
     file_path = Path(path)
-    for line_number, line in enumerate(iter_text_lines(file_path), start=1):
+    for line_number, line in enumerate(stream_text_lines(file_path), start=1):
         if not line.strip():
             if skip_empty:
                 continue
@@ -164,7 +164,7 @@ def iter_jsonl(path: str | Path, *, skip_empty: bool = True) -> Iterator[Any]:
 
 def load_jsonl(path: str | Path, *, skip_empty: bool = True) -> list[Any]:
     """load newline-delimited json rows into memory."""
-    return list(iter_jsonl(path, skip_empty=skip_empty))
+    return list(stream_jsonl(path, skip_empty=skip_empty))
 
 
 def save_jsonl(rows: Iterable[Any], path: str | Path) -> int:
@@ -175,7 +175,7 @@ def save_jsonl(rows: Iterable[Any], path: str | Path) -> int:
 
 def load_lines(path: str | Path) -> list[str]:
     """load newline-delimited text into memory."""
-    return list(iter_text_lines(path))
+    return list(stream_text_lines(path))
 
 
 def save_lines(lines: Iterable[str], path: str | Path) -> int:

@@ -16,25 +16,23 @@ from directmultistep.data.curation.analysis import (
     create_vocabulary_from_sequences,
     scan_sequence_files,
 )
-from directmultistep.data.curation.retrocast import write_benchmark_primary_routes_to_sexpr
+from directmultistep.data.curation.retrocast import stream_primary_routes_from_benchmark
 from directmultistep.data.curation.sequences import (
     create_spec_variations,
     write_evaluation_sequences,
-    write_retrocast_training_sequences,
-    write_retrocast_validation_sequences,
     write_training_sequences,
 )
 from directmultistep.data.io import (
     ContentHasher,
     build_file_info,
-    iter_retrocast_training_route_records,
-    sequence_lengths_path,
+    stream_retrocast_training_route_records,
+    stream_routes_from_retrocast_training_records,
     write_manifest,
 )
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.exceptions import VocabularyError
+from directmultistep.exceptions import FileFormatError, VocabularyError
 from directmultistep.types import RouteDict
 
 
@@ -248,7 +246,7 @@ class TestRetrocastTrainingSetHelpers:
             "split": split,
         }
 
-    def test_write_retrocast_training_sequences_writes_sequences_and_manifest(self, tmp_path: Path):
+    def test_write_training_sequences_from_retrocast_records(self, tmp_path: Path):
         input_path = tmp_path / "training.jsonl.gz"
         output_path = tmp_path / "training-augmented.sexpr.gz"
         records = [
@@ -260,8 +258,11 @@ class TestRetrocastTrainingSetHelpers:
             for record in records:
                 f.write(json.dumps(record) + "\n")
 
-        summary = write_retrocast_training_sequences(
-            iter_retrocast_training_route_records(input_path),
+        summary = write_training_sequences(
+            stream_routes_from_retrocast_training_records(
+                stream_retrocast_training_route_records(input_path),
+                expected_split="training",
+            ),
             variations=[PROMPT_VARIATION_REGISTRY[PromptMode.T]],
             output_path=output_path,
         )
@@ -271,7 +272,6 @@ class TestRetrocastTrainingSetHelpers:
 
         assert len(lines) == 8
         assert lines[0].startswith("<sos> (task")
-        assert summary.source_split == "training"
         assert summary.source_route_count == 2
         assert summary.total_sequences == 8
 
@@ -286,7 +286,7 @@ class TestRetrocastTrainingSetHelpers:
             },
             parameters={
                 "source_format": "retrocast-route-records-jsonl-gz",
-                "source_split": summary.source_split,
+                "source_split": "training",
             },
             statistics={
                 "source_route_count": summary.source_route_count,
@@ -303,7 +303,7 @@ class TestRetrocastTrainingSetHelpers:
         assert manifest["statistics"]["total_sequences"] == 8
         assert manifest["output_files"]["training_sequences"]["path"].endswith("training-augmented.sexpr.gz")
 
-    def test_write_retrocast_validation_sequences_writes_variation_files(self, tmp_path: Path):
+    def test_write_evaluation_sequences_from_retrocast_records(self, tmp_path: Path):
         input_path = tmp_path / "validation.jsonl.gz"
         output_dir = tmp_path / "validation-sequences"
         records = [
@@ -315,14 +315,16 @@ class TestRetrocastTrainingSetHelpers:
             for record in records:
                 f.write(json.dumps(record) + "\n")
 
-        summary = write_retrocast_validation_sequences(
-            iter_retrocast_training_route_records(input_path),
+        summary = write_evaluation_sequences(
+            stream_routes_from_retrocast_training_records(
+                stream_retrocast_training_route_records(input_path),
+                expected_split="validation",
+            ),
             output_dir=output_dir,
             output_prefix="validation",
             variations=[PROMPT_VARIATION_REGISTRY[PromptMode.TL], PROMPT_VARIATION_REGISTRY[PromptMode.TSe]],
         )
 
-        assert summary.source_split == "validation"
         assert summary.source_route_count == 2
         assert summary.total_sequences == 6
         assert summary.output_files["query-depth"].line_count == 2
@@ -330,9 +332,24 @@ class TestRetrocastTrainingSetHelpers:
         assert (output_dir / "validation-query-depth.sexpr.gz").exists()
         assert (output_dir / "validation-query-leaves-each.sexpr.gz").exists()
 
-    def test_write_benchmark_primary_routes_to_sexpr_writes_routes_and_manifest(self, tmp_path: Path):
+    def test_stream_routes_from_retrocast_records_rejects_unexpected_split(self, tmp_path: Path):
+        input_path = tmp_path / "training.jsonl.gz"
+        records = [self._make_route_record(target_smiles="CO", split="validation")]
+
+        with gzip.open(input_path, "wt", encoding="utf-8") as f:
+            for record in records:
+                f.write(json.dumps(record) + "\n")
+
+        with pytest.raises(FileFormatError, match="expected split 'training' but found 'validation'"):
+            list(
+                stream_routes_from_retrocast_training_records(
+                    stream_retrocast_training_route_records(input_path),
+                    expected_split="training",
+                )
+            )
+
+    def test_stream_primary_routes_from_benchmark(self, tmp_path: Path):
         input_path = tmp_path / "mkt-cnv-160.json.gz"
-        output_path = tmp_path / "primary-routes.sexpr.gz"
         route_a = self._make_route_record(target_smiles="CO", split="training")["route"]
         route_b = self._make_route_record(target_smiles="CCO", split="training")["route"]
         benchmark = {
@@ -367,49 +384,11 @@ class TestRetrocastTrainingSetHelpers:
         with gzip.open(input_path, "wt", encoding="utf-8") as f:
             json.dump(benchmark, f)
 
-        summary = write_benchmark_primary_routes_to_sexpr(
-            load_benchmark(input_path),
-            output_path=output_path,
-        )
+        routes = list(stream_primary_routes_from_benchmark(load_benchmark(input_path)))
 
-        with gzip.open(output_path, "rt", encoding="utf-8") as f:
-            lines = [line.strip() for line in f if line.strip()]
-
-        assert len(lines) == 2
-        assert "(reaction (mol CO)" in lines[0]
-        assert "(reaction (mol CCO)" in lines[1]
-
-        manifest_path = tmp_path / "benchmark.manifest.json"
-        write_manifest(
-            manifest_path,
-            action="test.benchmark",
-            source_files=[build_file_info(input_path, label="retrocast_benchmark")],
-            output_files={
-                "routes": build_file_info(
-                    summary.output_file.path,
-                    label="primary_routes",
-                    content_sha256=summary.output_file.content_sha256,
-                )
-            },
-            parameters={
-                "benchmark_name": summary.benchmark_name,
-                "stock_name": summary.stock_name,
-            },
-            statistics={
-                "targets_total": summary.targets_total,
-                "routes_written": summary.routes_written,
-                "targets_skipped_without_primary_route": summary.targets_skipped_without_primary_route,
-            },
-        )
-
-        with open(manifest_path, encoding="utf-8") as f:
-            manifest = json.load(f)
-
-        assert manifest["parameters"]["benchmark_name"] == "mkt-cnv-160"
-        assert manifest["statistics"]["targets_total"] == 3
-        assert manifest["statistics"]["routes_written"] == 2
-        assert manifest["statistics"]["targets_skipped_without_primary_route"] == 1
-        assert manifest["output_files"]["routes"]["path"].endswith("primary-routes.sexpr.gz")
+        assert len(routes) == 2
+        assert routes[0].smiles == "CO"
+        assert routes[1].smiles == "CCO"
 
 
 @pytest.mark.unit
@@ -469,7 +448,7 @@ class TestCreateVocabularyFromSequences:
 
         # check that torch.save was called for length files
         saved_calls = {c.args[1]: c.args[0] for c in mock_torch_save.call_args_list}
-        train_lengths_path = sequence_lengths_path(train_dir / "train.sexpr.gz")
+        train_lengths_path = (train_dir / "train.sexpr.gz").with_suffix("").with_suffix(".sexpr.lengths")
         assert train_lengths_path in saved_calls
         assert saved_calls[train_lengths_path].tolist() == [expected_train_len]
 
@@ -535,7 +514,7 @@ class TestCreateVocabularyFromSequences:
         assert summary.total_sequences == 2
         assert summary.total_tokens == sum(expected_lengths)
         assert summary.max_sequence_length == max(expected_lengths)
-        assert sequence_lengths_path(seq_path).exists()
+        assert seq_path.with_suffix("").with_suffix(".sexpr.lengths").exists()
 
     def test_scan_sequence_files_uses_consistent_lengths_path_for_plaintext_sequences(self, tmp_path: Path):
         seq_path = tmp_path / "extra.sexpr"
@@ -551,7 +530,7 @@ class TestCreateVocabularyFromSequences:
         expected_lengths = [len(tokenizer.tokenize(seq)) for seq in sequences]
         assert summary.total_sequences == 2
         assert summary.total_tokens == sum(expected_lengths)
-        assert sequence_lengths_path(seq_path).exists()
+        assert seq_path.with_suffix("").with_suffix(".sexpr.lengths").exists()
 
 
 @pytest.mark.unit
