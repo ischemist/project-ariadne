@@ -130,8 +130,11 @@ def load_stock(path: str | Path, skip_header: bool = False) -> set[SmilesStr]:
     this function ASSUMES the stock file is already canonicalized for performance.
     """
     logger.warning("loading stock without canonicalization. ensure stock file is pre-canonicalized.")
-    return {
-        SmilesStr(line)
-        for line_number, line in enumerate(stream_text_lines(path), start=1)
-        if line and (not skip_header or line_number > 1)
-    }
+    stock: set[SmilesStr] = set()
+    for line_number, line in enumerate(stream_text_lines(path), start=1):
+        if skip_header and line_number == 1:
+            continue
+        smiles = line.strip()
+        if smiles:
+            stock.add(SmilesStr(smiles))
+    return stock

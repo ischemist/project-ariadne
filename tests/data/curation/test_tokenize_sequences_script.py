@@ -8,7 +8,7 @@ import yaml
 
 
 def _load_tokenize_sequences_module():
-    script_path = Path(__file__).resolve().parents[3] / "scripts" / "curation" / "5-tokenize-sequences.py"
+    script_path = Path(__file__).resolve().parents[3] / "scripts" / "curation" / "4-tokenize-sequences.py"
     spec = importlib.util.spec_from_file_location("tokenize_sequences_script", script_path)
     assert spec is not None
     assert spec.loader is not None
@@ -65,7 +65,7 @@ def test_main_does_not_write_lengths_without_apply_updates(tmp_path: Path):
     with patch(
         "sys.argv",
         [
-            "5-tokenize-sequences.py",
+            "4-tokenize-sequences.py",
             "--existing-vocab",
             str(vocab_path),
             "--extra-coverage-paths",

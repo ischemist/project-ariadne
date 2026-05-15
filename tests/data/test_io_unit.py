@@ -414,3 +414,13 @@ def test_load_stock_from_gzipped_file(tmp_path: Path):
     stock_set = load_stock(stock_file)
 
     assert stock_set == {"C", "O"}
+
+
+@pytest.mark.unit
+def test_load_stock_strips_whitespace_and_skips_blank_lines(tmp_path: Path):
+    stock_file = tmp_path / "stock.smi"
+    stock_file.write_text("  C  \n\n\t \nO\r\n")
+
+    stock_set = load_stock(stock_file)
+
+    assert stock_set == {"C", "O"}

@@ -199,12 +199,11 @@ def create_bucket_boundaries(
     aligned_boundaries = [align_to_multiple(boundary) for boundary in combined_boundaries]
     deduped_boundaries = sorted(set(aligned_boundaries))
 
-    counts: Counter[int] = Counter()
-    for length in lengths_np:
-        for boundary in deduped_boundaries:
-            if length <= boundary:
-                counts[boundary] += 1
-                break
+    boundaries_np = np.asarray(deduped_boundaries, dtype=lengths_np.dtype)
+    bucket_indices = np.searchsorted(boundaries_np, lengths_np, side="left")
+    valid_mask = bucket_indices < len(boundaries_np)
+    counts_array = np.bincount(bucket_indices[valid_mask], minlength=len(boundaries_np))
+    counts: Counter[int] = Counter(dict(zip(deduped_boundaries, counts_array.tolist(), strict=True)))
 
     logger.info("bucket distribution analysis:")
     logger.info(f"{'aligned max len':<15} | {'# samples':>12} | {'% of total':>12}")
