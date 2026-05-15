@@ -257,20 +257,24 @@ def launch_training(
         **dataloader_kwargs,
     )
 
-    val_loaders = {}
-    for name, path in config.data.val_paths.items():
-        val_dataset = IndexedSequenceDataset(path, tokenizer)
-        val_lengths_path = (
-            val_dataset.data_path.with_suffix("") if val_dataset.data_path.suffix == ".gz" else val_dataset.data_path
-        ).with_suffix(".lengths.pt")
-        val_lengths = torch.load(val_lengths_path)
-        val_sampler = BucketSampler(val_lengths, config.data.bucket_boundaries, config.data.val_batch_size)
-        val_loaders[name] = DataLoader(
-            val_dataset,
-            batch_sampler=val_sampler,
-            collate_fn=val_collate_fn,
-            **dataloader_kwargs,
-        )
+    eval_loaders: dict[str, dict[str, DataLoader[Any]]] = {}
+    for split_name, paths in config.data.loss_eval_paths.items():
+        eval_loaders[split_name] = {}
+        for name, path in paths.items():
+            eval_dataset = IndexedSequenceDataset(path, tokenizer)
+            eval_lengths_path = (
+                eval_dataset.data_path.with_suffix("")
+                if eval_dataset.data_path.suffix == ".gz"
+                else eval_dataset.data_path
+            ).with_suffix(".lengths.pt")
+            eval_lengths = torch.load(eval_lengths_path)
+            eval_sampler = BucketSampler(eval_lengths, config.data.bucket_boundaries, config.data.val_batch_size)
+            eval_loaders[split_name][name] = DataLoader(
+                eval_dataset,
+                batch_sampler=eval_sampler,
+                collate_fn=val_collate_fn,
+                **dataloader_kwargs,
+            )
 
     # 4. build model, optimizer, and scheduler
     model = create_model(config.model)
@@ -378,10 +382,15 @@ def launch_training(
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 
     # 5. prepare with accelerator
-    model, optimizer, scheduler, train_loader, *prepared_val_loaders = accelerator.prepare(
-        model, optimizer, scheduler, train_loader, *val_loaders.values()
+    eval_loader_items = [
+        (split_name, name, loader) for split_name, loaders in eval_loaders.items() for name, loader in loaders.items()
+    ]
+    model, optimizer, scheduler, train_loader, *prepared_eval_loaders = accelerator.prepare(
+        model, optimizer, scheduler, train_loader, *(loader for _, _, loader in eval_loader_items)
     )
-    val_loaders = dict(zip(val_loaders.keys(), prepared_val_loaders, strict=True))
+    eval_loaders = {}
+    for (split_name, name, _), loader in zip(eval_loader_items, prepared_eval_loaders, strict=True):
+        eval_loaders.setdefault(split_name, {})[name] = loader
     accelerator.register_for_checkpointing(train_sampler)
     cli_logger.info("Executed accelerator preparation")
 
@@ -411,7 +420,7 @@ def launch_training(
         optimizer=optimizer,
         scheduler=scheduler,
         train_loader=train_loader,
-        val_loaders=val_loaders,
+        eval_loaders=eval_loaders,
         pad_token_id=pad_token_id,
         structural_token_ids=structural_token_ids,
         logger=logger,

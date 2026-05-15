@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from icariadne.data.dataset import BucketSampler, collate_synthesis_routes
 from icariadne.data.tokenizer import PromptAwareTokenizer
+from icariadne.exceptions import ConfigurationError
 from icariadne.model.config import ModelConfig
 from icariadne.training.config import (
     CheckpointConfig,
@@ -25,7 +26,6 @@ from icariadne.training.engine import TrainingStateTracker, _compute_moe_aux_los
 from icariadne.training.logging import CSVLogger
 from icariadne.training.optimizer import Muon
 from icariadne.training.runner import launch_training, partition_parameters
-from icariadne.exceptions import ConfigurationError
 
 # mark all tests in this file as 'integration'
 pytestmark = pytest.mark.integration
@@ -226,7 +226,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
         optimizer=opt,
         scheduler=sched,
         train_loader=tl,
-        val_loaders=val_loaders,
+        eval_loaders={"val": val_loaders},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
@@ -276,7 +276,7 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
         optimizer=opt,
         scheduler=sched,
         train_loader=tl,
-        val_loaders=val_loaders,
+        eval_loaders={"val": val_loaders},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
@@ -321,7 +321,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         optimizer=opt1,
         scheduler=sched1,
         train_loader=tl1,
-        val_loaders=dict(zip(components["val_loaders"].keys(), vls1, strict=False)),
+        eval_loaders={"val": dict(zip(components["val_loaders"].keys(), vls1, strict=False))},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
@@ -367,7 +367,7 @@ def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_compon
         optimizer=opt2,
         scheduler=sched2,
         train_loader=tl2,
-        val_loaders=dict(zip(components["val_loaders"].keys(), vls2, strict=False)),
+        eval_loaders={"val": dict(zip(components["val_loaders"].keys(), vls2, strict=False))},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=resume_logger,
@@ -412,7 +412,7 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
         optimizer=opt,
         scheduler=sched,
         train_loader=tl,
-        val_loaders=val_loaders,
+        eval_loaders={"val": val_loaders, "test": val_loaders},
         pad_token_id=components["pad_token_id"],
         structural_token_ids=components["structural_token_ids"],
         logger=components["logger"],
@@ -431,6 +431,7 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
     val_set_name = list(config.data.val_files.keys())[0]
     total_loss_key = f"val_loss_total/{val_set_name}"
     semantic_loss_key = f"val_loss_semantic/{val_set_name}"
+    test_total_loss_key = f"test_loss_total/{val_set_name}"
 
     # find the log entry for the validation step
     val_log_entries = [row for row in logs if total_loss_key in row and row[total_loss_key]]
@@ -444,6 +445,10 @@ def test_train_engine_runs_periodic_evaluation(toy_training_components):
     assert semantic_loss_key in val_log_entry
     assert val_log_entry[semantic_loss_key] != ""
     assert float(val_log_entry[semantic_loss_key]) > 0
+
+    assert test_total_loss_key in val_log_entry
+    assert val_log_entry[test_total_loss_key] != ""
+    assert float(val_log_entry[test_total_loss_key]) > 0
 
 
 def test_train_engine_logs_aux_loss_averaged_across_microbatches(toy_config, tmp_path):
@@ -500,7 +505,7 @@ def test_train_engine_logs_aux_loss_averaged_across_microbatches(toy_config, tmp
             optimizer=optimizer,
             scheduler=scheduler,
             train_loader=train_loader,
-            val_loaders={},
+            eval_loaders={},
             pad_token_id=99,
             structural_token_ids=set(),
             logger=logger,
@@ -694,9 +699,7 @@ def test_launch_training_initializes_from_weights(toy_config, tmp_path):
 
         def mock_set_vocab(vocab_config):
             mock_tokenizer_instance.vocab = {"<pad>": 0}
-            mock_tokenizer_instance.vocab.update(
-                {f"tok_{idx}": idx for idx in range(1, toy_config.model.vocab_dim)}
-            )
+            mock_tokenizer_instance.vocab.update({f"tok_{idx}": idx for idx in range(1, toy_config.model.vocab_dim)})
 
         mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
 
@@ -749,9 +752,7 @@ def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_pat
 
         def mock_set_vocab(vocab_config):
             mock_tokenizer_instance.vocab = {"<pad>": 0}
-            mock_tokenizer_instance.vocab.update(
-                {f"tok_{idx}": idx for idx in range(1, toy_config.model.vocab_dim)}
-            )
+            mock_tokenizer_instance.vocab.update({f"tok_{idx}": idx for idx in range(1, toy_config.model.vocab_dim)})
 
         mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
 

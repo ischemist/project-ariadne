@@ -24,6 +24,7 @@ data/datasets/
 _backups/
 # AI
 _prompts/
+.codex/
 
 clone.sh
 qual.sh

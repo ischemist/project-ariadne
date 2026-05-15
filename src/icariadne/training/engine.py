@@ -138,50 +138,52 @@ def train_step(model: nn.Module, batch: dict[str, BatchValue], pad_token_id: int
 
 def evaluate(
     model: nn.Module,
-    val_loaders: dict[str, DataLoader[Any]],
+    eval_loaders: dict[str, dict[str, DataLoader[Any]]],
     pad_token_id: int,
     structural_token_ids: set[int],
     accelerator: Accelerator,
 ) -> dict[str, float]:
     """
-    orchestrates the evaluation loop across multiple validation sets.
+    orchestrates the loss evaluation loop across multiple non-training splits.
     """
     # MoE model in eval has a different graph (no noise in top k router and no capacity)
     # so to prevent OOMs, we unwrap the model
     unwrapped_model = accelerator.unwrap_model(model)
     unwrapped_model.eval()
-    val_metrics = {}
+    eval_metrics = {}
 
-    for name, loader in val_loaders.items():
-        # store per-batch losses here
-        batch_total_losses = []
-        batch_semantic_losses = []
-        batch_aux_losses = []
+    for split_name, loaders in eval_loaders.items():
+        metric_prefix = "val_loss" if split_name == "val" else f"{split_name}_loss"
+        for name, loader in loaders.items():
+            # store per-batch losses here
+            batch_total_losses = []
+            batch_semantic_losses = []
+            batch_aux_losses = []
 
-        desc = f"evaluating on '{name}'"
-        for batch in tqdm(loader, desc=desc, disable=not accelerator.is_local_main_process):
-            with torch.no_grad(), accelerator.autocast():
-                logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(unwrapped_model, batch, pad_token_id)
-                batch_metrics = _compute_metrics_for_batch(logits_BLV, labels_BL, structural_token_ids)
-                aux_loss = (
-                    _compute_moe_aux_loss(aux_outputs) if aux_outputs else batch_metrics["total_loss"].new_zeros(())
-                )
+            desc = f"evaluating on '{split_name}/{name}'"
+            for batch in tqdm(loader, desc=desc, disable=not accelerator.is_local_main_process):
+                with torch.no_grad(), accelerator.autocast():
+                    logits_BLV, labels_BL, aux_outputs = _get_logits_and_labels(unwrapped_model, batch, pad_token_id)
+                    batch_metrics = _compute_metrics_for_batch(logits_BLV, labels_BL, structural_token_ids)
+                    aux_loss = (
+                        _compute_moe_aux_loss(aux_outputs) if aux_outputs else batch_metrics["total_loss"].new_zeros(())
+                    )
 
-            # gather and weight by batch size
-            batch_size = batch["input_ids"].size(0)
-            batch_total_losses.append(accelerator.gather(batch_metrics["total_loss"].repeat(batch_size)))
-            batch_semantic_losses.append(accelerator.gather(batch_metrics["semantic_loss"].repeat(batch_size)))
-            batch_aux_losses.append(accelerator.gather(aux_loss.repeat(batch_size)))
+                # gather and weight by batch size
+                batch_size = batch["input_ids"].size(0)
+                batch_total_losses.append(accelerator.gather(batch_metrics["total_loss"].repeat(batch_size)))
+                batch_semantic_losses.append(accelerator.gather(batch_metrics["semantic_loss"].repeat(batch_size)))
+                batch_aux_losses.append(accelerator.gather(aux_loss.repeat(batch_size)))
 
-        # aggregate results for this dataloader
-        val_metrics[f"val_loss_total/{name}"] = torch.mean(torch.cat(batch_total_losses)).item()
-        val_metrics[f"val_loss_semantic/{name}"] = torch.mean(torch.cat(batch_semantic_losses)).item()
-        avg_aux_loss = torch.mean(torch.cat(batch_aux_losses)).item()
-        if avg_aux_loss > 0:
-            val_metrics[f"val_loss_aux/{name}"] = avg_aux_loss
+            # aggregate results for this dataloader
+            eval_metrics[f"{metric_prefix}_total/{name}"] = torch.mean(torch.cat(batch_total_losses)).item()
+            eval_metrics[f"{metric_prefix}_semantic/{name}"] = torch.mean(torch.cat(batch_semantic_losses)).item()
+            avg_aux_loss = torch.mean(torch.cat(batch_aux_losses)).item()
+            if avg_aux_loss > 0:
+                eval_metrics[f"{metric_prefix}_aux/{name}"] = avg_aux_loss
 
     model.train()
-    return val_metrics
+    return eval_metrics
 
 
 def train(
@@ -191,7 +193,7 @@ def train(
     optimizer: Optimizer,
     scheduler: LambdaLR,
     train_loader: DataLoader[Any],
-    val_loaders: dict[str, DataLoader[Any]],
+    eval_loaders: dict[str, dict[str, DataLoader[Any]]],
     pad_token_id: int,
     structural_token_ids: set[int],
     logger: CSVLogger,
@@ -315,7 +317,7 @@ def train(
 
                     if training_state.tokens_processed >= next_val_token:
                         accelerator.print(f"\nstep {training_state.global_step}: running validation...")
-                        val_metrics = evaluate(model, val_loaders, pad_token_id, structural_token_ids, accelerator)
+                        val_metrics = evaluate(model, eval_loaders, pad_token_id, structural_token_ids, accelerator)
                         logs.update(val_metrics)
                         next_val_token += config.val_every_n_tokens
                     logger.log(logs)
