@@ -1,10 +1,11 @@
 import hashlib
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from directmultistep.data.io.blob import save_json
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
@@ -96,7 +97,5 @@ def write_manifest(
         "output_files": {label: file_info.to_manifest_dict() for label, file_info in output_files.items()},
         "statistics": statistics or {},
     }
-    with path.open("w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, sort_keys=True)
-        f.write("\n")
+    save_json(manifest, path, indent=2, sort_keys=True)
     return path

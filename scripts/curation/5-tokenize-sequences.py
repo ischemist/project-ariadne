@@ -15,11 +15,8 @@ from typing import Any
 
 import yaml
 
-from directmultistep.data.curation.utils import (
-    create_vocabulary_from_sequences,
-    scan_sequence_files,
-    to_repo_relative_str,
-)
+from directmultistep.data.curation.analysis import create_vocabulary_from_sequences, scan_sequence_files
+from directmultistep.data.io import to_repo_relative_str
 
 base_dir = Path(__file__).resolve().parents[2]
 default_test_seq_dir = base_dir / "data" / "processed" / "paroutes" / "test_sequences"

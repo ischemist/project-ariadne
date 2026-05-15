@@ -1,8 +1,9 @@
-import bz2
 from collections.abc import Generator
 from dataclasses import dataclass
+from pathlib import Path
 
 from directmultistep.chem import canonicalize_smiles
+from directmultistep.data.io import iter_text_lines
 from directmultistep.exceptions import FileFormatError, FileIOError
 from directmultistep.logging import logger
 
@@ -62,7 +63,9 @@ def parse_enamine_line(line: str) -> EnamineRecord | None:
 
 
 def process_enamine_file(
-    file_path: str, canonicalize: bool = False, limit: int | None = None
+    file_path: str | Path,
+    canonicalize: bool = False,
+    limit: int | None = None,
 ) -> Generator[EnamineRecord]:
     """
     Process the Enamine file and yield records for memory efficiency.
@@ -75,7 +78,9 @@ def process_enamine_file(
     Yields:
         EnamineRecord objects.
     """
-    if not file_path.endswith(".bz2"):
+    path = Path(file_path)
+
+    if path.suffix != ".bz2":
         raise FileFormatError(
             f"Enamine file must be bz2 compressed, got: {file_path}",
             code="io.compression_required",
@@ -84,24 +89,21 @@ def process_enamine_file(
 
     count = 0
     try:
-        with bz2.open(file_path, "rt", encoding="utf-8") as f:
-            next(f)
-            for line in f:
-                record = parse_enamine_line(line)
-                if record:
-                    if canonicalize:
-                        record.smiles = canonicalize_smiles(record.smiles)
-                    yield record
-                    count += 1
-                    if limit is not None and count >= limit:
-                        break
-    except FileNotFoundError as e:
-        raise FileIOError(
-            f"Enamine file not found: {file_path}",
-            code="io.not_found",
-            context={"path": file_path},
-        ) from e
-    except OSError as e:
+        for line_number, line in enumerate(iter_text_lines(path), start=1):
+            if line_number == 1:
+                continue
+            record = parse_enamine_line(line)
+            if record is None:
+                continue
+            if canonicalize:
+                record.smiles = canonicalize_smiles(record.smiles)
+            yield record
+            count += 1
+            if limit is not None and count >= limit:
+                break
+    except FileIOError as e:
+        if e.code in {"io.not_found", "io.read_failed"}:
+            raise
         raise FileIOError(
             f"Failed to read Enamine file: {file_path}",
             code="io.read_failed",

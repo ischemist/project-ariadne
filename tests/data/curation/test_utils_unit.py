@@ -1,6 +1,5 @@
 import gzip
 import json
-import random
 from pathlib import Path
 
 import numpy as np
@@ -8,34 +7,34 @@ import pytest
 import torch
 import yaml
 from pytest_mock import MockerFixture
+from retrocast.io import load_benchmark
 
-from directmultistep.data.curation.utils import (
+from directmultistep.data.curation.analysis import (
     align_to_multiple,
     choose_bucket_boundaries,
-    convert_retrocast_benchmark_primary_routes_to_sexpr,
     create_bucket_boundaries,
-    create_spec_variations,
-    create_train_val_split,
     create_vocabulary_from_sequences,
-    exclude_routes,
-    pre_generate_evaluation_prompts,
-    pre_generate_evaluation_sequences,
-    pre_generate_retrocast_training_sequences,
-    pre_generate_retrocast_validation_sequences,
-    pre_generate_training_sequences,
     scan_sequence_files,
+)
+from directmultistep.data.curation.retrocast import write_benchmark_primary_routes_to_sexpr
+from directmultistep.data.curation.sequences import (
+    create_spec_variations,
+    write_evaluation_sequences,
+    write_retrocast_training_sequences,
+    write_retrocast_validation_sequences,
+    write_training_sequences,
 )
 from directmultistep.data.io import (
     ContentHasher,
     build_file_info,
-    calculate_file_sha256,
+    iter_retrocast_training_route_records,
     sequence_lengths_path,
     write_manifest,
 )
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
-from directmultistep.exceptions import ConfigurationError, VocabularyError
+from directmultistep.exceptions import VocabularyError
 from directmultistep.types import RouteDict
 
 
@@ -69,154 +68,6 @@ class TestContentHasher:
 
         # 3. assert
         assert hasher1.hexdigest() != hasher2.hexdigest()
-
-
-@pytest.mark.unit
-class TestExcludeRoutes:
-    @pytest.fixture
-    def routes_for_filtering(self) -> list[RouteNode]:
-        """provides a simple list of RouteNode objects for filtering tests."""
-        return [
-            RouteNode.from_s_expr("(leaf (mol A))"),
-            RouteNode.from_s_expr("(leaf (mol B))"),
-            RouteNode.from_s_expr("(leaf (mol C))"),
-            RouteNode.from_s_expr("(leaf (mol D))"),
-        ]
-
-    @pytest.fixture
-    def main_routes_file(self, tmp_path: Path, routes_for_filtering: list[RouteNode]) -> Path:
-        """creates a gzipped s-expression file from a list of routes."""
-        p = tmp_path / "main.sexpr.gz"
-        with gzip.open(p, "wt") as f:
-            for route in routes_for_filtering:
-                f.write(route.to_s_expr() + "\n")
-        return p
-
-    def test_excludes_correct_routes(self, tmp_path: Path, main_routes_file: Path):
-        # 1. arrange
-        exclusion_file = tmp_path / "exclude.sexpr.gz"
-        output_path = tmp_path / "filtered.sexpr.gz"
-        with gzip.open(exclusion_file, "wt") as f:
-            f.write(RouteNode.from_s_expr("(leaf (mol B))").to_s_expr() + "\n")
-            f.write(RouteNode.from_s_expr("(leaf (mol D))").to_s_expr() + "\n")
-
-        # 2. act
-        exclude_routes(
-            main_routes_path=main_routes_file,
-            exclusion_paths=[exclusion_file],
-            output_path=output_path,
-        )
-
-        # 3. assert
-        with gzip.open(output_path, "rt") as f:
-            content = f.read()
-        assert "(mol A)" in content
-        assert "(mol C)" in content
-        assert "(mol B)" not in content
-        assert "(mol D)" not in content
-
-    def test_enforces_uniqueness_by_default(self, tmp_path: Path):
-        # 1. arrange
-        main_path = tmp_path / "main_with_dupes.sexpr.gz"
-        output_path = tmp_path / "filtered.sexpr.gz"
-        with gzip.open(main_path, "wt") as f:
-            f.write("(leaf (mol A))\n")
-            f.write("(leaf (mol B))\n")
-            f.write("(leaf (mol A))\n")
-
-        # 2. act
-        exclude_routes(main_routes_path=main_path, exclusion_paths=[], output_path=output_path)
-
-        # 3. assert
-        with gzip.open(output_path, "rt") as f:
-            lines = f.readlines()
-        assert len(lines) == 2
-        assert lines[0].strip() == "(leaf (mol A))"
-        assert lines[1].strip() == "(leaf (mol B))"
-
-    def test_skips_uniqueness_when_disabled(self, tmp_path: Path):
-        # 1. arrange
-        main_path = tmp_path / "main_with_dupes.sexpr.gz"
-        output_path = tmp_path / "filtered.sexpr.gz"
-        with gzip.open(main_path, "wt") as f:
-            f.write("(leaf (mol A))\n")
-            f.write("(leaf (mol B))\n")
-            f.write("(leaf (mol A))\n")
-
-        # 2. act
-        exclude_routes(
-            main_routes_path=main_path,
-            exclusion_paths=[],
-            output_path=output_path,
-            enforce_uniqueness=False,
-        )
-
-        # 3. assert
-        with gzip.open(output_path, "rt") as f:
-            lines = f.readlines()
-        assert len(lines) == 3
-
-    def test_raises_configuration_error_on_missing_exclusion_file(self, tmp_path: Path, main_routes_file: Path):
-        # 1. arrange
-        missing_path = tmp_path / "nonexistent.sexpr.gz"
-        output_path = tmp_path / "output.sexpr.gz"
-
-        # 2. act & 3. assert
-        with pytest.raises(ConfigurationError, match="Exclusion file specified but could not be read"):
-            exclude_routes(
-                main_routes_path=main_routes_file,
-                exclusion_paths=[missing_path],
-                output_path=output_path,
-            )
-
-
-@pytest.mark.unit
-class TestCreateTrainValSplit:
-    def test_creates_versioned_dir_with_manifest_and_correct_files(self, tmp_path: Path):
-        # 1. arrange
-        routes = [RouteNode.from_s_expr(f"(leaf (mol {i}))") for i in range(20)]
-        random.shuffle(routes)
-
-        input_dir = tmp_path / "data" / "processed"
-        input_dir.mkdir(parents=True)
-        input_path = input_dir / "all.sexpr.gz"
-        with gzip.open(input_path, "wt") as f:
-            for r in routes:
-                f.write(r.to_s_expr() + "\n")
-
-        splits_root_dir = input_dir / "splits"
-
-        # 2. act
-        result_dir = create_train_val_split(
-            input_path=input_path, splits_root_dir=splits_root_dir, train_frac=0.9, seed=123
-        )
-
-        # 3. assert
-        assert result_dir.is_dir()
-        assert result_dir.name.startswith("split_") and "seed123" in result_dir.name
-
-        train_path = result_dir / "train.sexpr.gz"
-        val_path = result_dir / "val.sexpr.gz"
-        manifest_path = result_dir / "manifest.json"
-
-        assert train_path.exists()
-        assert val_path.exists()
-        assert manifest_path.exists()
-
-        with gzip.open(train_path, "rt") as f:
-            assert len(f.readlines()) == 18
-        with gzip.open(val_path, "rt") as f:
-            assert len(f.readlines()) == 2
-
-        with open(manifest_path) as f:
-            manifest = json.load(f)
-
-        assert manifest["parameters"]["seed"] == 123
-        assert manifest["parameters"]["train_fraction"] == 0.9
-        assert manifest["counts"]["total"] == 20
-        assert manifest["counts"]["train"] == 18
-        assert manifest["counts"]["validation"] == 2
-        assert manifest["outputs"]["train_file_sha256"] == calculate_file_sha256(train_path)
 
 
 @pytest.mark.unit
@@ -269,8 +120,8 @@ class TestCreateSpecVariations:
 
 
 @pytest.mark.unit
-class TestPreGenerateTrainingSequences:
-    def test_generates_correct_sequences_and_summary(self, tmp_path: Path, route_multi_level: RouteDict):
+class TestSequenceWriters:
+    def test_write_training_sequences_generates_correct_summary(self, tmp_path: Path, route_multi_level: RouteDict):
         # 1. arrange
         route = RouteNode.from_dict(route_multi_level)
         num_sms = len(route.starting_materials)
@@ -284,8 +135,8 @@ class TestPreGenerateTrainingSequences:
             f.write(route.to_s_expr() + "\n")
 
         # 2. act
-        summary = pre_generate_training_sequences(
-            input_routes_path=input_path,
+        summary = write_training_sequences(
+            [route],
             variations=variations,
             output_path=output_path,
         )
@@ -304,27 +155,24 @@ class TestPreGenerateTrainingSequences:
         assert summary.output_files["training_sequences"].path == output_path
         assert summary.output_files["training_sequences"].line_count == 12
 
-
-@pytest.mark.unit
-class TestPreGenerateEvaluationSequences:
-    def test_creates_correct_files_and_summary(self, tmp_path: Path, route_multi_level, route_one_level):
+    def test_write_evaluation_sequences_creates_correct_files_and_summary(
+        self,
+        tmp_path: Path,
+        route_multi_level,
+        route_one_level,
+    ):
         # 1. arrange
         route1 = RouteNode.from_dict(route_multi_level)  # 2 SMs from fixture
         route2 = RouteNode.from_dict(route_one_level)  # 2 SMs from fixture
         input_routes = [route1, route2]
-
-        input_path = tmp_path / "val_routes.sexpr.gz"
-        with gzip.open(input_path, "wt") as f:
-            for r in input_routes:
-                f.write(r.to_s_expr() + "\n")
 
         variations = [PROMPT_VARIATION_REGISTRY[PromptMode.TL], PROMPT_VARIATION_REGISTRY[PromptMode.TSe]]
         output_dir = tmp_path
         output_prefix = "eval"
 
         # 2. act
-        summary = pre_generate_evaluation_sequences(
-            input_routes_path=input_path,
+        summary = write_evaluation_sequences(
+            input_routes,
             output_dir=output_dir,
             output_prefix=output_prefix,
             variations=variations,
@@ -352,73 +200,6 @@ class TestPreGenerateEvaluationSequences:
         }
         assert summary.output_files["query-depth"].path == file_tl
         assert summary.output_files["query-leaves-each"].path == file_tse
-
-
-@pytest.mark.unit
-class TestPreGenerateEvaluationPrompts:
-    def test_creates_correct_files_and_manifest(self, tmp_path: Path, route_multi_level, route_one_level):
-        # 1. arrange
-        route1 = RouteNode.from_dict(route_multi_level)  # 2 SMs from fixture
-        route2 = RouteNode.from_dict(route_one_level)  # 2 SMs from fixture
-        input_routes = [route1, route2]
-
-        input_path = tmp_path / "test_routes.sexpr.gz"
-        with gzip.open(input_path, "wt") as f:
-            for r in input_routes:
-                f.write(r.to_s_expr() + "\n")
-
-        variations = [PROMPT_VARIATION_REGISTRY[PromptMode.TL], PROMPT_VARIATION_REGISTRY[PromptMode.TSe]]
-        output_dir = tmp_path
-        output_prefix = "test"
-
-        # 2. act
-        pre_generate_evaluation_prompts(
-            input_routes_path=input_path,
-            output_dir=output_dir,
-            output_prefix=output_prefix,
-            variations=variations,
-        )
-
-        # 3. assert
-        # --- assert file creation and content ---
-        file_tl = output_dir / "test-query-depth.sexpr.gz"
-        file_tse = output_dir / "test-query-leaves-each.sexpr.gz"
-        assert file_tl.exists()
-        assert file_tse.exists()
-
-        with gzip.open(file_tl, "rt") as f:
-            prompts_tl = f.readlines()
-            # no sm strategy = 1 prompt per route
-            assert len(prompts_tl) == len(input_routes)
-            # verify prompts don't contain <sos> or route content (just the prompt prefix)
-            for prompt in prompts_tl:
-                assert "<sos>" not in prompt
-                assert "reaction" not in prompt
-                assert "children" not in prompt
-
-        with gzip.open(file_tse, "rt") as f:
-            prompts_tse = f.readlines()
-            # sm-each = (2 + 2) prompts total
-            assert len(prompts_tse) == len(route1.starting_materials) + len(route2.starting_materials)
-            # verify prompts contain expected conditioning but not route structure
-            for prompt in prompts_tse:
-                assert "<sos>" not in prompt
-                assert "reaction" not in prompt
-                assert "children" not in prompt
-
-        # --- assert manifest file ---
-        manifest_path = output_dir / "test.manifest.json"
-        assert manifest_path.exists()
-        with manifest_path.open("r") as f:
-            manifest = json.load(f)
-
-        assert manifest["source_route_count"] == 2
-        assert len(manifest["files"]) == 2
-
-        file_info = {item["key"]: item for item in manifest["files"]}
-        assert file_info["query-depth"]["prompt_count"] == 2
-        assert file_info["query-leaves-each"]["prompt_count"] == 4
-        assert file_info["query-depth"]["filename"] == "test-query-depth.sexpr.gz"
 
 
 @pytest.mark.unit
@@ -467,7 +248,7 @@ class TestRetrocastTrainingSetHelpers:
             "split": split,
         }
 
-    def test_pre_generate_retrocast_training_sequences_writes_sequences_and_manifest(self, tmp_path: Path):
+    def test_write_retrocast_training_sequences_writes_sequences_and_manifest(self, tmp_path: Path):
         input_path = tmp_path / "training.jsonl.gz"
         output_path = tmp_path / "training-augmented.sexpr.gz"
         records = [
@@ -479,8 +260,8 @@ class TestRetrocastTrainingSetHelpers:
             for record in records:
                 f.write(json.dumps(record) + "\n")
 
-        summary = pre_generate_retrocast_training_sequences(
-            input_records_path=input_path,
+        summary = write_retrocast_training_sequences(
+            iter_retrocast_training_route_records(input_path),
             variations=[PROMPT_VARIATION_REGISTRY[PromptMode.T]],
             output_path=output_path,
         )
@@ -522,7 +303,7 @@ class TestRetrocastTrainingSetHelpers:
         assert manifest["statistics"]["total_sequences"] == 8
         assert manifest["output_files"]["training_sequences"]["path"].endswith("training-augmented.sexpr.gz")
 
-    def test_pre_generate_retrocast_validation_sequences_writes_variation_files(self, tmp_path: Path):
+    def test_write_retrocast_validation_sequences_writes_variation_files(self, tmp_path: Path):
         input_path = tmp_path / "validation.jsonl.gz"
         output_dir = tmp_path / "validation-sequences"
         records = [
@@ -534,8 +315,8 @@ class TestRetrocastTrainingSetHelpers:
             for record in records:
                 f.write(json.dumps(record) + "\n")
 
-        summary = pre_generate_retrocast_validation_sequences(
-            input_records_path=input_path,
+        summary = write_retrocast_validation_sequences(
+            iter_retrocast_training_route_records(input_path),
             output_dir=output_dir,
             output_prefix="validation",
             variations=[PROMPT_VARIATION_REGISTRY[PromptMode.TL], PROMPT_VARIATION_REGISTRY[PromptMode.TSe]],
@@ -549,7 +330,7 @@ class TestRetrocastTrainingSetHelpers:
         assert (output_dir / "validation-query-depth.sexpr.gz").exists()
         assert (output_dir / "validation-query-leaves-each.sexpr.gz").exists()
 
-    def test_convert_retrocast_benchmark_primary_routes_to_sexpr_writes_routes_and_manifest(self, tmp_path: Path):
+    def test_write_benchmark_primary_routes_to_sexpr_writes_routes_and_manifest(self, tmp_path: Path):
         input_path = tmp_path / "mkt-cnv-160.json.gz"
         output_path = tmp_path / "primary-routes.sexpr.gz"
         route_a = self._make_route_record(target_smiles="CO", split="training")["route"]
@@ -586,8 +367,8 @@ class TestRetrocastTrainingSetHelpers:
         with gzip.open(input_path, "wt", encoding="utf-8") as f:
             json.dump(benchmark, f)
 
-        summary = convert_retrocast_benchmark_primary_routes_to_sexpr(
-            input_path=input_path,
+        summary = write_benchmark_primary_routes_to_sexpr(
+            load_benchmark(input_path),
             output_path=output_path,
         )
 

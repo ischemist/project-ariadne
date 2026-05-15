@@ -6,10 +6,14 @@ import pytest
 
 from directmultistep.configs import VocabConfig
 from directmultistep.data.io import (
+    load_jsonl,
     load_routes_from_sexpr,
     load_stock,
     load_vocab_config,
+    load_yaml,
+    save_jsonl,
     save_lines_gz,
+    save_yaml,
     stream_routes_from_sexpr,
     stream_sequence_from_sexpr,
 )
@@ -57,6 +61,26 @@ def test_save_lines_gz_writes_deterministic_gzip_bytes(tmp_path: Path):
         save_lines_gz(lines, path)
 
     assert first_path.read_bytes() == second_path.read_bytes()
+
+
+@pytest.mark.unit
+def test_save_jsonl_round_trips_gzip(tmp_path: Path):
+    path = tmp_path / "records.jsonl.gz"
+    rows = [{"a": 1}, {"b": [1, 2, 3]}]
+
+    save_jsonl(rows, path)
+
+    assert load_jsonl(path) == rows
+
+
+@pytest.mark.unit
+def test_save_yaml_round_trips_gzip(tmp_path: Path):
+    path = tmp_path / "config.yaml.gz"
+    payload = {"version": 1, "description": "test", "enabled": True}
+
+    save_yaml(payload, path, sort_keys=False)
+
+    assert load_yaml(path) == payload
 
 
 @pytest.mark.unit
@@ -380,3 +404,13 @@ def test_load_stock_with_header(tmp_path: Path):
     # 3. assert
     assert stock_set == {"C", "O"}
     assert "SMILES" not in stock_set
+
+
+def test_load_stock_from_gzipped_file(tmp_path: Path):
+    stock_file = tmp_path / "stock.smi.gz"
+    with gzip.open(stock_file, "wt") as f:
+        f.write("C\nO\n")
+
+    stock_set = load_stock(stock_file)
+
+    assert stock_set == {"C", "O"}

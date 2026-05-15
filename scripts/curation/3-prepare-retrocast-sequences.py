@@ -10,13 +10,19 @@ usage:
 import argparse
 from pathlib import Path
 
-from directmultistep.data.curation.utils import (
+from directmultistep.data.curation.sequences import (
     AUGMENTATION_STRATEGIES,
     SequenceGenerationSummary,
-    pre_generate_retrocast_training_sequences,
-    pre_generate_retrocast_validation_sequences,
+    write_retrocast_training_sequences,
+    write_retrocast_validation_sequences,
 )
-from directmultistep.data.io import FileInfo, build_file_info, sexpr_manifest_path, write_manifest
+from directmultistep.data.io import (
+    FileInfo,
+    build_file_info,
+    iter_retrocast_training_route_records,
+    sexpr_manifest_path,
+    write_manifest,
+)
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY
 from directmultistep.exceptions import FileIOError
 from directmultistep.logging import configure_logging_for_cli, logger
@@ -90,8 +96,8 @@ def main() -> None:
             training_output_dir.mkdir(parents=True, exist_ok=True)
             training_output_path = training_output_dir / "training-augmented.sexpr.gz"
             training_manifest_path = sexpr_manifest_path(training_output_path)
-            training_summary = pre_generate_retrocast_training_sequences(
-                input_records_path=training_records_path,
+            training_summary = write_retrocast_training_sequences(
+                iter_retrocast_training_route_records(training_records_path),
                 variations=training_variations,
                 output_path=training_output_path,
             )
@@ -118,8 +124,8 @@ def main() -> None:
             validation_output_dir = dataset_dir / "validation-sequences"
             validation_output_dir.mkdir(parents=True, exist_ok=True)
             validation_manifest_path = validation_output_dir / "validation.manifest.json"
-            validation_summary = pre_generate_retrocast_validation_sequences(
-                input_records_path=validation_records_path,
+            validation_summary = write_retrocast_validation_sequences(
+                iter_retrocast_training_route_records(validation_records_path),
                 output_dir=validation_output_dir,
                 output_prefix="validation",
                 variations=validation_variations,

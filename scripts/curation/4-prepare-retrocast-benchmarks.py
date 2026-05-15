@@ -8,20 +8,25 @@ usage:
 """
 
 import argparse
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 
 from retrocast.datasets import download_benchmark
+from retrocast.io import load_benchmark
 
-from directmultistep.data.curation.utils import (
-    SequenceGenerationSummary,
-    convert_retrocast_benchmark_primary_routes_to_sexpr,
-    pre_generate_evaluation_sequences,
-    scan_sequence_files,
-    to_repo_relative_str,
+from directmultistep.data.curation.analysis import scan_sequence_files
+from directmultistep.data.curation.retrocast import write_benchmark_primary_routes_to_sexpr
+from directmultistep.data.curation.sequences import SequenceGenerationSummary, write_evaluation_sequences
+from directmultistep.data.io import (
+    FileInfo,
+    build_file_info,
+    iter_routes_from_sexpr,
+    load_json,
+    save_json,
+    sexpr_manifest_path,
+    write_manifest,
 )
-from directmultistep.data.io import FileInfo, build_file_info, sexpr_manifest_path, write_manifest
+from directmultistep.data.io.provenance import to_repo_relative_str
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.logging import logger
 
@@ -67,8 +72,8 @@ def _prepare_benchmark(
     benchmark_dir.mkdir(parents=True, exist_ok=True)
 
     routes_output_path = benchmark_dir / "primary-routes.sexpr.gz"
-    route_summary = convert_retrocast_benchmark_primary_routes_to_sexpr(
-        input_path=benchmark_path,
+    route_summary = write_benchmark_primary_routes_to_sexpr(
+        load_benchmark(benchmark_path),
         output_path=routes_output_path,
     )
     route_manifest_path = sexpr_manifest_path(routes_output_path)
@@ -97,8 +102,8 @@ def _prepare_benchmark(
 
     variations = [PROMPT_VARIATION_REGISTRY[mode] for mode in prompt_modes]
     eval_output_dir = benchmark_dir / "eval-sequences"
-    sequence_summary = pre_generate_evaluation_sequences(
-        input_routes_path=routes_output_path,
+    sequence_summary = write_evaluation_sequences(
+        iter_routes_from_sexpr(routes_output_path),
         output_dir=eval_output_dir,
         output_prefix=benchmark_name,
         variations=variations,
@@ -131,10 +136,8 @@ def _prepare_benchmark(
         write_lengths=True,
     )
 
-    with route_manifest_path.open(encoding="utf-8") as f:
-        route_manifest = json.load(f)
-    with sequence_manifest_path.open(encoding="utf-8") as f:
-        sequence_manifest = json.load(f)
+    route_manifest = load_json(route_manifest_path)
+    sequence_manifest = load_json(sequence_manifest_path)
 
     manifest = {
         "creation_timestamp_utc": datetime.now(UTC).isoformat(),
@@ -154,8 +157,7 @@ def _prepare_benchmark(
         "sequences": sequence_manifest,
     }
     manifest_path = benchmark_dir / "manifest.json"
-    with manifest_path.open("w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+    save_json(manifest, manifest_path, indent=2)
 
     logger.info(f"prepared benchmark sequences for {benchmark_name} in {benchmark_dir}")
     logger.info(f"wrote manifest to {manifest_path}")
