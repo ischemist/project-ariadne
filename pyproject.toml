@@ -18,27 +18,19 @@ dynamic = ["version"]
 Homepage = "https://github.com/ischemist/project-ariadne"
 Issues = "https://github.com/ischemist/project-ariadne/issues"
 
-[build-system]
-requires = ["hatchling", "hatch-vcs"]
-build-backend = "hatchling.build"
-
-[tool.hatch.version]
-source = "vcs"
-
-[tool.hatch.version.raw-options]
-version_scheme = "guess-next-dev"
-local_scheme = "no-local-version"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/icariadne"]
-
-[tool.uv]
-required-version = ">=0.9.17"
-exclude-newer = "7 days"
-exclude-newer-package = { retrocast = false }
-
-[tool.uv.sources]
-retrocast = { git = "https://github.com/ischemist/project-procrustes", branch = "master" }
+[project.optional-dependencies]
+analysis = [
+  "scikit-learn>=1.8.0",
+]
+train = [
+  "accelerate>=1.10.1",
+]
+viz = [
+  "ischemist>=0.1.0",
+  "kaleido>=1.1.0",
+  "plotly>=6.3.1",
+  "scipy>=1.16.2",
+]
 
 [dependency-groups]
 dev = [
@@ -55,54 +47,9 @@ dev = [
   "types-pyyaml>=6.0.12.20250915",
 ]
 
-[project.optional-dependencies]
-train = [
-  "accelerate>=1.10.1",
-]
-viz = [
-  "ischemist>=0.1.0",
-  "kaleido>=1.1.0",
-  "plotly>=6.3.1",
-  "scipy>=1.16.2",
-]
-analysis = [
-    "scikit-learn>=1.8.0",
-]
-
-[tool.mypy]
-strict = true
-ignore_missing_imports = true
-exclude = ["tests"]
-disable_error_code = ["unused-ignore"]
-
-[[tool.mypy.overrides]]
-# RDKit is not typed, so we ignore all errors in it
-module = ["rdkit-stubs.*", "rdkit.*"]
-ignore_errors = true
-
-[tool.ruff]
-line-length = 120
-lint.select = [
-  "E",  # pycodestyle
-  "F",  # Pyflakes
-  "UP",  # pyupgrade
-  "B",  # flake8-bugbear
-  "SIM",  # flake8-simplify
-  "I",  # isort
-]
-lint.ignore = [
-  "E501",
-  "SIM108",  # inline ternary is too complex
-  "SIM102",  # nested ifs improve clarity imo
-]
-
-[tool.pytest.ini_options]
-markers = [
-  "unit: fast, isolated, deterministic logic tests.",
-  "contract: fast, cpu-based tests for module i/o contracts (shapes/dtypes).",
-  "integration: slow, cpu-based tests for inter-module interactions.",
-  "regression: slow, numerically-sensitive tests against a golden baseline.",
-]
+[build-system]
+requires = ["hatch-vcs", "hatchling"]
+build-backend = "hatchling.build"
 
 [tool.coverage.run]
 omit = [
@@ -128,3 +75,56 @@ exclude_lines = [
   "pass",
   "logger\\."
 ]
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+version_scheme = "guess-next-dev"
+local_scheme = "no-local-version"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/icariadne"]
+
+[tool.mypy]
+strict = true
+ignore_missing_imports = true
+exclude = ["tests"]
+disable_error_code = ["unused-ignore"]
+
+[[tool.mypy.overrides]]
+# RDKit is not typed, so we ignore all errors in it
+module = ["rdkit-stubs.*", "rdkit.*"]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+markers = [
+  "unit: fast, isolated, deterministic logic tests.",
+  "contract: fast, cpu-based tests for module i/o contracts (shapes/dtypes).",
+  "integration: slow, cpu-based tests for inter-module interactions.",
+  "regression: slow, numerically-sensitive tests against a golden baseline.",
+]
+
+[tool.ruff]
+line-length = 120
+lint.select = [
+  "E",  # pycodestyle
+  "F",  # Pyflakes
+  "UP",  # pyupgrade
+  "B",  # flake8-bugbear
+  "SIM",  # flake8-simplify
+  "I",  # isort
+]
+lint.ignore = [
+  "E501",
+  "SIM108",  # inline ternary is too complex
+  "SIM102",  # nested ifs improve clarity imo
+]
+
+[tool.uv]
+required-version = ">=0.9.17"
+exclude-newer = "7 days"
+exclude-newer-package = { retrocast = false }
+
+[tool.uv.sources]
+retrocast = { git = "https://github.com/ischemist/project-procrustes", branch = "master" }
