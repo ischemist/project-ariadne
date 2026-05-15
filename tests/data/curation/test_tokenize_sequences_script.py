@@ -1,6 +1,7 @@
 import gzip
 import importlib.util
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import yaml
@@ -41,7 +42,7 @@ def test_collect_sequence_files_includes_plaintext_and_prefers_gzip_siblings(tmp
 
 
 @pytest.mark.unit
-def test_audit_or_extend_vocab_does_not_write_lengths_without_apply_updates(tmp_path: Path):
+def test_main_does_not_write_lengths_without_apply_updates(tmp_path: Path):
     module = _load_tokenize_sequences_module()
 
     vocab_path = tmp_path / "vocab.yaml"
@@ -61,10 +62,16 @@ def test_audit_or_extend_vocab_does_not_write_lengths_without_apply_updates(tmp_
     seq_path = tmp_path / "audit.sexpr.gz"
     _write_gzipped_sequences(seq_path, ["<sos> (task) <eos>"])
 
-    module._audit_or_extend_vocab(
-        vocab_path=vocab_path,
-        sequence_files=[seq_path],
-        apply_updates=False,
-    )
+    with patch(
+        "sys.argv",
+        [
+            "5-tokenize-sequences.py",
+            "--existing-vocab",
+            str(vocab_path),
+            "--extra-coverage-paths",
+            str(seq_path),
+        ],
+    ):
+        module.main()
 
     assert not (tmp_path / "audit.sexpr.lengths").exists()
