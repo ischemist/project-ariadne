@@ -1,0 +1,41 @@
+{
+  "action": "scripts/curation/3-prepare-retrocast-sequences.py",
+  "created_at": "2026-05-15T00:47:18.188486+00:00",
+  "output_files": {
+    "training_sequences": {
+      "content_sha256": "65c6836daa40766ef9d402422b0216c8f338af85fdf212d2c7e89c31454b71b7",
+      "label": "training_sequences",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/training-sequences-T-TL-TLSe-TSe/training-augmented.sexpr.gz",
+      "sha256": "122e30c15ea38e64a7f75f0fd97649ea56762cdf1e1c4957ac165a4d35a392eb"
+    }
+  },
+  "parameters": {
+    "permutation_strategies": [
+      "FULL",
+      "ROOT_ONLY",
+      "DEEPEST_ONLY",
+      "none"
+    ],
+    "source_format": "retrocast-route-records-jsonl-gz",
+    "source_split": "training",
+    "use_augmentation": true,
+    "variation_keys": [
+      "query",
+      "query-depth",
+      "query-depth-leaves-each",
+      "query-leaves-each"
+    ]
+  },
+  "schema_version": "1.0",
+  "source_files": [
+    {
+      "label": "retrocast_route_records",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/training.jsonl.gz",
+      "sha256": "baf7cad9da709764d99dd9fa6e44d2e2d5ff0faef0f14681b3ab4f335676db94"
+    }
+  ],
+  "statistics": {
+    "source_route_count": 156701,
+    "total_sequences": 4601896
+  }
+}

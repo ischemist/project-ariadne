@@ -1,0 +1,60 @@
+{
+  "action": "scripts/curation/3-prepare-retrocast-sequences.py",
+  "created_at": "2026-05-15T00:47:19.020706+00:00",
+  "output_files": {
+    "query": {
+      "content_sha256": "d87c9eaa2d4f6267da6699d0c1a9e6ef0372ec509d8fdafffe5a54b9d070da21",
+      "label": "query",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/validation-sequences/validation-query.sexpr.gz",
+      "sha256": "ee7273195b1657bca73ecea3e240eeb5aa3457d05e9096042f878a559771ff6b"
+    },
+    "query-depth": {
+      "content_sha256": "a0c16756a12c15a61e8157c336af8134ec318008a4520f38e9fe53b0e3bbaf12",
+      "label": "query-depth",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/validation-sequences/validation-query-depth.sexpr.gz",
+      "sha256": "ec697e637f329cdd89726c005948face7468960d1e1f4b674980bb95155cb6e1"
+    },
+    "query-depth-leaves-deepest": {
+      "content_sha256": "c0dfaf9c059e518172bb074ee094682b9b42a81a7eb765970d4a80a907978d72",
+      "label": "query-depth-leaves-deepest",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/validation-sequences/validation-query-depth-leaves-deepest.sexpr.gz",
+      "sha256": "a17f058289105ddc5734be72029fcff068cb798df54572c8e3b6425086672b27"
+    },
+    "query-leaves-deepest": {
+      "content_sha256": "d3e6f2bf86606f9dd6db60e7e53b8fcdd84b21836600e8f1207f538d6c3a9524",
+      "label": "query-leaves-deepest",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/validation-sequences/validation-query-leaves-deepest.sexpr.gz",
+      "sha256": "cbf74f0741f8419ed91e00e32120ed90d1b3e44ebe1ab3e97b04b224458a8d90"
+    }
+  },
+  "parameters": {
+    "output_prefix": "validation",
+    "source_format": "retrocast-route-records-jsonl-gz",
+    "source_split": "validation",
+    "use_augmentation": false,
+    "variation_keys": [
+      "query",
+      "query-depth",
+      "query-leaves-deepest",
+      "query-depth-leaves-deepest"
+    ]
+  },
+  "schema_version": "1.0",
+  "source_files": [
+    {
+      "label": "retrocast_route_records",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/validation.jsonl.gz",
+      "sha256": "ffee611ecd0d70a3e8ddb7c2bee78b62f7ab1dada3ebd0e7cccd5be5258d7045"
+    }
+  ],
+  "statistics": {
+    "sequence_counts_by_variation": {
+      "query": 8272,
+      "query-depth": 8272,
+      "query-depth-leaves-deepest": 8272,
+      "query-leaves-deepest": 8272
+    },
+    "source_route_count": 8272,
+    "total_sequences": 33088
+  }
+}

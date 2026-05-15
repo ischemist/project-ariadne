@@ -250,7 +250,8 @@ class StreamedSequenceDataset(IterableDataset[DatasetItem]):
             data_path: path to the gzipped file of sequences.
             tokenizer: tokenizer to convert strings to token ids.
             manifest_path: optional path to a manifest json file containing
-                           a 'total_sequences' key. if provided, enables `len()`.
+                           either a top-level `total_sequences` key or
+                           `statistics.total_sequences`. if provided, enables `len()`.
         """
         super().__init__()
         self.data_path = resolve_sequence_file_path(data_path)
@@ -263,7 +264,12 @@ class StreamedSequenceDataset(IterableDataset[DatasetItem]):
             try:
                 with open(manifest_path) as f:
                     manifest = json.load(f)
-                self.num_sequences = int(manifest["total_sequences"])
+                total_sequences = manifest.get("total_sequences")
+                if total_sequences is None:
+                    statistics = manifest.get("statistics")
+                    if isinstance(statistics, dict):
+                        total_sequences = statistics.get("total_sequences")
+                self.num_sequences = int(total_sequences)
             except (FileNotFoundError, KeyError, TypeError, json.JSONDecodeError):
                 # if manifest is missing, malformed, or lacks the key,
                 # we just can't provide a length. fail silently.

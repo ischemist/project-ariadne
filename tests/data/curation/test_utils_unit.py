@@ -10,12 +10,9 @@ import yaml
 from pytest_mock import MockerFixture
 
 from directmultistep.data.curation.utils import (
-    StreamingContentHasher,
-    _calculate_file_sha256,
     align_to_multiple,
     choose_bucket_boundaries,
     convert_retrocast_benchmark_primary_routes_to_sexpr,
-    convert_retrocast_route_records_to_sexpr,
     create_bucket_boundaries,
     create_spec_variations,
     create_train_val_split,
@@ -23,10 +20,18 @@ from directmultistep.data.curation.utils import (
     exclude_routes,
     pre_generate_evaluation_prompts,
     pre_generate_evaluation_sequences,
+    pre_generate_retrocast_training_sequences,
+    pre_generate_retrocast_validation_sequences,
     pre_generate_training_sequences,
     scan_sequence_files,
 )
-from directmultistep.data.io import sequence_lengths_path
+from directmultistep.data.io import (
+    ContentHasher,
+    build_file_info,
+    calculate_file_sha256,
+    sequence_lengths_path,
+    write_manifest,
+)
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.data.representation import RouteNode
 from directmultistep.data.tokenizer import SExpressionTokenizer
@@ -35,12 +40,12 @@ from directmultistep.types import RouteDict
 
 
 @pytest.mark.unit
-class TestStreamingContentHasher:
+class TestContentHasher:
     def test_hasher_is_deterministic(self):
         # 1. arrange
         lines = ["line one", "line two", "another line"]
-        hasher1 = StreamingContentHasher()
-        hasher2 = StreamingContentHasher()
+        hasher1 = ContentHasher()
+        hasher2 = ContentHasher()
 
         # 2. act
         for line in lines:
@@ -53,8 +58,8 @@ class TestStreamingContentHasher:
     def test_hasher_is_order_dependent(self):
         # 1. arrange
         lines = ["line one", "line two"]
-        hasher1 = StreamingContentHasher()
-        hasher2 = StreamingContentHasher()
+        hasher1 = ContentHasher()
+        hasher2 = ContentHasher()
 
         # 2. act
         for line in lines:
@@ -211,7 +216,7 @@ class TestCreateTrainValSplit:
         assert manifest["counts"]["total"] == 20
         assert manifest["counts"]["train"] == 18
         assert manifest["counts"]["validation"] == 2
-        assert manifest["outputs"]["train_file_sha256"] == _calculate_file_sha256(train_path)
+        assert manifest["outputs"]["train_file_sha256"] == calculate_file_sha256(train_path)
 
 
 @pytest.mark.unit
@@ -265,7 +270,7 @@ class TestCreateSpecVariations:
 
 @pytest.mark.unit
 class TestPreGenerateTrainingSequences:
-    def test_generates_correct_sequences_and_manifest(self, tmp_path: Path, route_multi_level: RouteDict):
+    def test_generates_correct_sequences_and_summary(self, tmp_path: Path, route_multi_level: RouteDict):
         # 1. arrange
         route = RouteNode.from_dict(route_multi_level)
         num_sms = len(route.starting_materials)
@@ -273,10 +278,17 @@ class TestPreGenerateTrainingSequences:
 
         # TSe creates 2 sequences (one for each SM). TSc creates 1 sequence (all SMs).
         variations = [PROMPT_VARIATION_REGISTRY[PromptMode.TSe], PROMPT_VARIATION_REGISTRY[PromptMode.TSc]]
+        input_path = tmp_path / "training_routes.sexpr.gz"
         output_path = tmp_path / "train_sequences.sexpr.gz"
+        with gzip.open(input_path, "wt", encoding="utf-8") as f:
+            f.write(route.to_s_expr() + "\n")
 
         # 2. act
-        pre_generate_training_sequences([route], variations, output_path)
+        summary = pre_generate_training_sequences(
+            input_routes_path=input_path,
+            variations=variations,
+            output_path=output_path,
+        )
 
         # 3. assert
         # --- assert sequence file content ---
@@ -287,24 +299,15 @@ class TestPreGenerateTrainingSequences:
         # = 4 augmentations * 3 specs = 12 sequences
         assert len(lines) == 12
 
-        # --- assert manifest file content ---
-        manifest_path = tmp_path / "train_sequences.manifest.json"
-        assert manifest_path.exists()
-        with manifest_path.open("r") as f:
-            manifest = json.load(f)
-
-        assert manifest["source_route_count"] == 1
-        assert manifest["total_sequences"] == 12
-        assert manifest["sequence_file"] == "train_sequences.sexpr.gz"
-        assert set(manifest["augmentation_details"]["spec_variations_used"]) == {
-            "query-leaves-each",
-            "query-leaves-combined",
-        }
+        assert summary.source_route_count == 1
+        assert summary.total_sequences == 12
+        assert summary.output_files["training_sequences"].path == output_path
+        assert summary.output_files["training_sequences"].line_count == 12
 
 
 @pytest.mark.unit
 class TestPreGenerateEvaluationSequences:
-    def test_creates_correct_files_and_manifest(self, tmp_path: Path, route_multi_level, route_one_level):
+    def test_creates_correct_files_and_summary(self, tmp_path: Path, route_multi_level, route_one_level):
         # 1. arrange
         route1 = RouteNode.from_dict(route_multi_level)  # 2 SMs from fixture
         route2 = RouteNode.from_dict(route_one_level)  # 2 SMs from fixture
@@ -320,7 +323,7 @@ class TestPreGenerateEvaluationSequences:
         output_prefix = "eval"
 
         # 2. act
-        pre_generate_evaluation_sequences(
+        summary = pre_generate_evaluation_sequences(
             input_routes_path=input_path,
             output_dir=output_dir,
             output_prefix=output_prefix,
@@ -341,19 +344,14 @@ class TestPreGenerateEvaluationSequences:
             # sm-each = (2 + 2) sequences total
             assert len(f.readlines()) == len(route1.starting_materials) + len(route2.starting_materials)
 
-        # --- assert manifest file ---
-        manifest_path = output_dir / "eval.manifest.json"
-        assert manifest_path.exists()
-        with manifest_path.open("r") as f:
-            manifest = json.load(f)
-
-        assert manifest["source_route_count"] == 2
-        assert len(manifest["files"]) == 2
-
-        file_info = {item["key"]: item for item in manifest["files"]}
-        assert file_info["query-depth"]["sequence_count"] == 2
-        assert file_info["query-leaves-each"]["sequence_count"] == 4
-        assert file_info["query-depth"]["filename"] == "eval-query-depth.sexpr.gz"
+        assert summary.source_route_count == 2
+        assert summary.total_sequences == 6
+        assert {key: file.line_count for key, file in summary.output_files.items()} == {
+            "query-depth": 2,
+            "query-leaves-each": 4,
+        }
+        assert summary.output_files["query-depth"].path == file_tl
+        assert summary.output_files["query-leaves-each"].path == file_tse
 
 
 @pytest.mark.unit
@@ -460,13 +458,18 @@ class TestRetrocastTrainingSetHelpers:
                 "metadata": {},
                 "retrocast_version": "0.5.4.dev22",
             },
-            "source": {"dataset": "all"},
+            "source": {
+                "dataset": "all",
+                "raw_indices": [0],
+                "raw_route_hashes": [f"{split}-{target_smiles}-hash"],
+                "patent_ids": [None],
+            },
             "split": split,
         }
 
-    def test_convert_retrocast_route_records_to_sexpr_writes_sequences_and_manifest(self, tmp_path: Path):
+    def test_pre_generate_retrocast_training_sequences_writes_sequences_and_manifest(self, tmp_path: Path):
         input_path = tmp_path / "training.jsonl.gz"
-        output_path = tmp_path / "training.sexpr.gz"
+        output_path = tmp_path / "training-augmented.sexpr.gz"
         records = [
             self._make_route_record(target_smiles="CO", split="training"),
             self._make_route_record(target_smiles="CCO", split="training"),
@@ -476,21 +479,75 @@ class TestRetrocastTrainingSetHelpers:
             for record in records:
                 f.write(json.dumps(record) + "\n")
 
-        manifest_path = convert_retrocast_route_records_to_sexpr(input_path=input_path, output_path=output_path)
+        summary = pre_generate_retrocast_training_sequences(
+            input_records_path=input_path,
+            variations=[PROMPT_VARIATION_REGISTRY[PromptMode.T]],
+            output_path=output_path,
+        )
 
         with gzip.open(output_path, "rt", encoding="utf-8") as f:
             lines = [line.strip() for line in f if line.strip()]
 
-        assert len(lines) == 2
-        assert "(reaction (mol CO)" in lines[0]
-        assert "(reaction (mol CCO)" in lines[1]
+        assert len(lines) == 8
+        assert lines[0].startswith("<sos> (task")
+        assert summary.source_split == "training"
+        assert summary.source_route_count == 2
+        assert summary.total_sequences == 8
+
+        manifest_path = tmp_path / "training.manifest.json"
+        write_manifest(
+            manifest_path,
+            action="test.prepare",
+            source_files=[build_file_info(input_path, label="retrocast_route_records")],
+            output_files={
+                key: build_file_info(file.path, label=key, content_sha256=file.content_sha256)
+                for key, file in summary.output_files.items()
+            },
+            parameters={
+                "source_format": "retrocast-route-records-jsonl-gz",
+                "source_split": summary.source_split,
+            },
+            statistics={
+                "source_route_count": summary.source_route_count,
+                "total_sequences": summary.total_sequences,
+            },
+        )
 
         with open(manifest_path, encoding="utf-8") as f:
             manifest = json.load(f)
 
+        assert manifest["action"] == "test.prepare"
         assert manifest["parameters"]["source_split"] == "training"
-        assert manifest["counts"]["total"] == 2
-        assert manifest["outputs"]["route_file"] == "training.sexpr.gz"
+        assert manifest["statistics"]["source_route_count"] == 2
+        assert manifest["statistics"]["total_sequences"] == 8
+        assert manifest["output_files"]["training_sequences"]["path"].endswith("training-augmented.sexpr.gz")
+
+    def test_pre_generate_retrocast_validation_sequences_writes_variation_files(self, tmp_path: Path):
+        input_path = tmp_path / "validation.jsonl.gz"
+        output_dir = tmp_path / "validation-sequences"
+        records = [
+            self._make_route_record(target_smiles="CO", split="validation"),
+            self._make_route_record(target_smiles="CCO", split="validation"),
+        ]
+
+        with gzip.open(input_path, "wt", encoding="utf-8") as f:
+            for record in records:
+                f.write(json.dumps(record) + "\n")
+
+        summary = pre_generate_retrocast_validation_sequences(
+            input_records_path=input_path,
+            output_dir=output_dir,
+            output_prefix="validation",
+            variations=[PROMPT_VARIATION_REGISTRY[PromptMode.TL], PROMPT_VARIATION_REGISTRY[PromptMode.TSe]],
+        )
+
+        assert summary.source_split == "validation"
+        assert summary.source_route_count == 2
+        assert summary.total_sequences == 6
+        assert summary.output_files["query-depth"].line_count == 2
+        assert summary.output_files["query-leaves-each"].line_count == 4
+        assert (output_dir / "validation-query-depth.sexpr.gz").exists()
+        assert (output_dir / "validation-query-leaves-each.sexpr.gz").exists()
 
     def test_convert_retrocast_benchmark_primary_routes_to_sexpr_writes_routes_and_manifest(self, tmp_path: Path):
         input_path = tmp_path / "mkt-cnv-160.json.gz"
@@ -529,7 +586,7 @@ class TestRetrocastTrainingSetHelpers:
         with gzip.open(input_path, "wt", encoding="utf-8") as f:
             json.dump(benchmark, f)
 
-        manifest_path = convert_retrocast_benchmark_primary_routes_to_sexpr(
+        summary = convert_retrocast_benchmark_primary_routes_to_sexpr(
             input_path=input_path,
             output_path=output_path,
         )
@@ -541,14 +598,37 @@ class TestRetrocastTrainingSetHelpers:
         assert "(reaction (mol CO)" in lines[0]
         assert "(reaction (mol CCO)" in lines[1]
 
+        manifest_path = tmp_path / "benchmark.manifest.json"
+        write_manifest(
+            manifest_path,
+            action="test.benchmark",
+            source_files=[build_file_info(input_path, label="retrocast_benchmark")],
+            output_files={
+                "routes": build_file_info(
+                    summary.output_file.path,
+                    label="primary_routes",
+                    content_sha256=summary.output_file.content_sha256,
+                )
+            },
+            parameters={
+                "benchmark_name": summary.benchmark_name,
+                "stock_name": summary.stock_name,
+            },
+            statistics={
+                "targets_total": summary.targets_total,
+                "routes_written": summary.routes_written,
+                "targets_skipped_without_primary_route": summary.targets_skipped_without_primary_route,
+            },
+        )
+
         with open(manifest_path, encoding="utf-8") as f:
             manifest = json.load(f)
 
         assert manifest["parameters"]["benchmark_name"] == "mkt-cnv-160"
-        assert manifest["counts"]["targets_total"] == 3
-        assert manifest["counts"]["routes_written"] == 2
-        assert manifest["counts"]["targets_skipped_without_primary_route"] == 1
-        assert manifest["outputs"]["route_file"] == "primary-routes.sexpr.gz"
+        assert manifest["statistics"]["targets_total"] == 3
+        assert manifest["statistics"]["routes_written"] == 2
+        assert manifest["statistics"]["targets_skipped_without_primary_route"] == 1
+        assert manifest["output_files"]["routes"]["path"].endswith("primary-routes.sexpr.gz")
 
 
 @pytest.mark.unit

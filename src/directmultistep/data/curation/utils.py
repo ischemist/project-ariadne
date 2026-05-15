@@ -1,12 +1,12 @@
-import gzip
-import hashlib
 import json
 import random
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TextIO
 
 import numpy as np
 import numpy.typing as npt
@@ -16,10 +16,13 @@ from retrocast.io import iter_training_route_records, load_benchmark
 from tqdm import tqdm
 
 from directmultistep.data.io import (
+    ContentHasher,
+    calculate_file_sha256,
+    open_deterministic_gzip_text_writer,
     sequence_lengths_path,
-    sexpr_manifest_path,
     stream_routes_from_sexpr,
     stream_sequence_from_sexpr,
+    to_repo_relative_str,
 )
 from directmultistep.data.prompt import PromptVariation, SmStrategy, SynthesisSpec, build_training_sequence
 from directmultistep.data.representation import PermutationStrategy, RouteNode
@@ -27,7 +30,11 @@ from directmultistep.data.tokenizer import SExpressionTokenizer
 from directmultistep.exceptions import ConfigurationError, FileIOError, VocabularyError
 from directmultistep.logging import logger
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
+AUGMENTATION_STRATEGIES = (
+    PermutationStrategy.FULL,
+    PermutationStrategy.ROOT_ONLY,
+    PermutationStrategy.DEEPEST_ONLY,
+)
 
 
 @dataclass
@@ -42,102 +49,77 @@ class SequenceScanSummary:
         return max(self.lengths) if self.lengths else 0
 
 
-class StreamingContentHasher:
-    """calculates a deterministic, order-dependent hash of streaming text content."""
-
-    def __init__(self) -> None:
-        self._hasher = hashlib.sha256()
-
-    def update(self, line: str) -> None:
-        """update the hash with a new line of text."""
-        line_hash = hashlib.sha256(line.encode("utf-8")).digest()
-        self._hasher.update(line_hash)
-
-    def hexdigest(self) -> str:
-        """return the final hash as a hex digest."""
-        return self._hasher.hexdigest()
+@dataclass(frozen=True)
+class GeneratedTextFileSummary:
+    path: Path
+    line_count: int
+    content_sha256: str
 
 
-def _calculate_file_sha256(file_path: Path) -> str:
-    """calculates the sha256 hash of a file, reading in chunks."""
-    sha256 = hashlib.sha256()
-    with open(file_path, "rb") as f:
-        while chunk := f.read(8192):
-            sha256.update(chunk)
-    return sha256.hexdigest()
+@dataclass(frozen=True)
+class SequenceGenerationSummary:
+    source_route_count: int
+    total_sequences: int
+    output_files: dict[str, GeneratedTextFileSummary]
+    source_split: str | None = None
 
 
-def to_repo_relative_str(path: Path) -> str:
-    """returns a repo-relative path string when possible, else an absolute path."""
-    resolved_path = Path(path).resolve()
-    try:
-        return str(resolved_path.relative_to(REPO_ROOT))
-    except ValueError:
-        return str(resolved_path)
+@dataclass(frozen=True)
+class BenchmarkRouteGenerationSummary:
+    benchmark_name: str
+    stock_name: str | None
+    targets_total: int
+    routes_written: int
+    targets_skipped_without_primary_route: int
+    output_file: GeneratedTextFileSummary
 
 
-def convert_retrocast_route_records_to_sexpr(*, input_path: Path, output_path: Path) -> Path:
-    """
-    converts retrocast route-record jsonl.gz files into canonical line-delimited s-expressions.
-    """
-    input_path = Path(input_path)
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    hasher = StreamingContentHasher()
-    record_count = 0
-    observed_split: str | None = None
-
-    try:
-        with gzip.open(output_path, "wt", encoding="utf-8") as f_out:
-            pbar = tqdm(
-                iter_training_route_records(input_path),
-                desc=f"converting {input_path.name}",
-                unit="record",
-                dynamic_ncols=True,
-            )
-            for record in pbar:
-                route = RouteNode.from_retrocast_route(record.route)
-                split = record.split
-                if observed_split is None:
-                    observed_split = split
-                elif split is not None and split != observed_split:
-                    raise ValueError(f"retrocast training-set file mixes splits: saw '{observed_split}' then '{split}'")
-
-                sexpr = route.to_s_expr()
-                f_out.write(sexpr + "\n")
-                hasher.update(sexpr)
-                record_count += 1
-    except OSError as e:
-        raise FileIOError(f"failed to convert retrocast route records from '{input_path}': {e}") from e
-
-    manifest_path = sexpr_manifest_path(output_path)
-    manifest = {
-        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "parameters": {
-            "source_file": to_repo_relative_str(input_path),
-            "source_file_sha256": _calculate_file_sha256(input_path),
-            "source_split": observed_split,
-            "source_format": "retrocast-route-records-jsonl-gz",
-        },
-        "counts": {
-            "total": record_count,
-        },
-        "outputs": {
-            "route_file": output_path.name,
-            "route_file_sha256": _calculate_file_sha256(output_path),
-            "route_content_hash": hasher.hexdigest(),
-        },
-    }
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
-
-    logger.info(f"converted {record_count} retrocast routes into {output_path}")
-    logger.info(f"wrote manifest to {manifest_path}")
-    return manifest_path
+@dataclass
+class _OutputWriterState:
+    path: Path
+    writer: TextIO
+    hasher: ContentHasher
+    line_count: int = 0
 
 
-def convert_retrocast_benchmark_primary_routes_to_sexpr(*, input_path: Path, output_path: Path) -> Path:
+def _observe_retrocast_split(observed_split: str | None, next_split: str | None) -> str | None:
+    if observed_split is None:
+        return next_split
+    if next_split is None or next_split == observed_split:
+        return observed_split
+    raise ValueError(f"retrocast training-set file mixes splits: saw '{observed_split}' then '{next_split}'")
+
+
+def _summarize_text_output(path: Path, *, line_count: int, hasher: ContentHasher) -> GeneratedTextFileSummary:
+    return GeneratedTextFileSummary(
+        path=path,
+        line_count=line_count,
+        content_sha256=hasher.hexdigest(),
+    )
+
+
+def _iter_sequences_for_route(
+    route: RouteNode,
+    variations: Iterable[PromptVariation],
+    *,
+    use_augmentation: bool,
+) -> Iterator[tuple[PromptVariation, str]]:
+    routes_to_process = (
+        [route.get_single_permutation(strategy) for strategy in AUGMENTATION_STRATEGIES] + [route]
+        if use_augmentation
+        else [route]
+    )
+    for aug_route in routes_to_process:
+        for variation in variations:
+            for spec in create_spec_variations(aug_route, [variation]):
+                yield variation, build_training_sequence(aug_route, spec)
+
+
+def convert_retrocast_benchmark_primary_routes_to_sexpr(
+    *,
+    input_path: Path,
+    output_path: Path,
+) -> BenchmarkRouteGenerationSummary:
     """
     converts the primary acceptable route for each retrocast benchmark target into
     canonical line-delimited s-expressions.
@@ -147,12 +129,12 @@ def convert_retrocast_benchmark_primary_routes_to_sexpr(*, input_path: Path, out
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     benchmark = load_benchmark(input_path)
-    hasher = StreamingContentHasher()
+    hasher = ContentHasher()
     route_count = 0
     skipped_count = 0
 
     try:
-        with gzip.open(output_path, "wt", encoding="utf-8") as f_out:
+        with open_deterministic_gzip_text_writer(output_path) as f_out:
             pbar = tqdm(
                 benchmark.targets.values(),
                 desc=f"converting {input_path.name}",
@@ -172,33 +154,15 @@ def convert_retrocast_benchmark_primary_routes_to_sexpr(*, input_path: Path, out
     except OSError as e:
         raise FileIOError(f"failed to convert retrocast benchmark routes from '{input_path}': {e}") from e
 
-    manifest_path = sexpr_manifest_path(output_path)
-    manifest = {
-        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "parameters": {
-            "source_file": to_repo_relative_str(input_path),
-            "source_file_sha256": _calculate_file_sha256(input_path),
-            "source_format": "retrocast-benchmark-json-gz",
-            "benchmark_name": benchmark.name,
-            "stock_name": benchmark.stock_name,
-        },
-        "counts": {
-            "targets_total": len(benchmark.targets),
-            "routes_written": route_count,
-            "targets_skipped_without_primary_route": skipped_count,
-        },
-        "outputs": {
-            "route_file": output_path.name,
-            "route_file_sha256": _calculate_file_sha256(output_path),
-            "route_content_hash": hasher.hexdigest(),
-        },
-    }
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
-
     logger.info(f"converted {route_count} retrocast benchmark routes into {output_path}")
-    logger.info(f"wrote manifest to {manifest_path}")
-    return manifest_path
+    return BenchmarkRouteGenerationSummary(
+        benchmark_name=benchmark.name,
+        stock_name=benchmark.stock_name,
+        targets_total=len(benchmark.targets),
+        routes_written=route_count,
+        targets_skipped_without_primary_route=skipped_count,
+        output_file=_summarize_text_output(output_path, line_count=route_count, hasher=hasher),
+    )
 
 
 def scan_sequence_files(
@@ -286,19 +250,23 @@ def exclude_routes(
     duplicate_count = 0
     written_count = 0
 
-    with gzip.open(output_path, "wt", encoding="utf-8") as f_out:
+    if output_path.suffix == ".gz":
+        writer_cm = open_deterministic_gzip_text_writer(output_path)
+    else:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        writer_cm = output_path.open("w", encoding="utf-8")
+
+    with writer_cm as f_out:
         stream = stream_routes_from_sexpr(main_routes_path)
 
         with tqdm(desc=f"filtering {main_routes_path.name}", unit=" routes", dynamic_ncols=True) as pbar:
             for route in stream:
                 pbar.update(1)
 
-                # check 1: is it in the hard exclusion list?
                 if route in routes_to_exclude:
                     excluded_count += 1
                     continue
 
-                # check 2: if enforcing uniqueness, have we already written it?
                 if enforce_uniqueness:
                     if route in seen_routes:
                         duplicate_count += 1
@@ -357,20 +325,20 @@ def create_train_val_split(
     train_routes = routes[:split_idx]
     val_routes = routes[split_idx:]
 
-    train_hasher = StreamingContentHasher()
-    val_hasher = StreamingContentHasher()
+    train_hasher = ContentHasher()
+    val_hasher = ContentHasher()
 
     train_path = output_dir / "train.sexpr.gz"
     val_path = output_dir / "val.sexpr.gz"
 
     # 3. write data files
-    with gzip.open(train_path, "wt", encoding="utf-8") as f:
+    with open_deterministic_gzip_text_writer(train_path) as f:
         for route in train_routes:
             sexpr = route.to_s_expr()
             f.write(sexpr + "\n")
             train_hasher.update(sexpr)
 
-    with gzip.open(val_path, "wt") as f:
+    with open_deterministic_gzip_text_writer(val_path) as f:
         for route in val_routes:
             sexpr = route.to_s_expr()
             f.write(sexpr + "\n")
@@ -381,7 +349,7 @@ def create_train_val_split(
         "creation_timestamp_utc": timestamp,
         "parameters": {
             "input_file": str(input_path.relative_to(input_path.parents[2])),  # relative path
-            "input_file_sha256": _calculate_file_sha256(input_path),
+            "input_file_sha256": calculate_file_sha256(input_path),
             "train_fraction": train_frac,
             "seed": seed,
         },
@@ -392,10 +360,10 @@ def create_train_val_split(
         },
         "outputs": {
             "train_file": str(train_path.name),
-            "train_file_sha256": _calculate_file_sha256(train_path),
+            "train_file_sha256": calculate_file_sha256(train_path),
             "train_content_hash": train_hasher.hexdigest(),
             "validation_file": str(val_path.name),
-            "validation_file_sha256": _calculate_file_sha256(val_path),
+            "validation_file_sha256": calculate_file_sha256(val_path),
             "validation_content_hash": val_hasher.hexdigest(),
         },
     }
@@ -441,62 +409,96 @@ def _generate_sequences_from_routes(
     yields:
         a tuple of (variation, sequence_string, route_count)
     """
-    strategies = [PermutationStrategy.FULL, PermutationStrategy.ROOT_ONLY, PermutationStrategy.DEEPEST_ONLY]
     for route_count, route in enumerate(routes):
-        routes_to_process = (
-            [route.get_single_permutation(s) for s in strategies] + [route] if use_augmentation else [route]
-        )
-
-        for aug_route in routes_to_process:
-            for var in variations:
-                specs = create_spec_variations(aug_route, [var])
-                for spec in specs:
-                    sequence = build_training_sequence(aug_route, spec)
-                    yield var, sequence, route_count
+        for variation, sequence in _iter_sequences_for_route(route, variations, use_augmentation=use_augmentation):
+            yield variation, sequence, route_count
 
 
 def pre_generate_training_sequences(
-    routes: Iterable[RouteNode], variations: list[PromptVariation], output_path: Path
-) -> None:
+    *,
+    input_routes_path: Path,
+    variations: list[PromptVariation],
+    output_path: Path,
+) -> SequenceGenerationSummary:
     """
     processes routes and writes all training sequence variations to a gzipped file.
-    also creates a .manifest.json file with metadata about the generated sequences.
     """
+    input_routes_path = Path(input_routes_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    strategies = [PermutationStrategy.FULL, PermutationStrategy.ROOT_ONLY, PermutationStrategy.DEEPEST_ONLY]
-    hasher = StreamingContentHasher()
-    final_route_count, sequence_count = -1, 0
-    seq_generator = _generate_sequences_from_routes(routes, variations, use_augmentation=True)
+    hasher = ContentHasher()
+    route_count = 0
+    sequence_count = 0
 
-    with gzip.open(output_path, "wt", encoding="utf-8") as f:
-        pbar = tqdm(seq_generator, desc=f"writing training sequences to {output_path.name}", unit="seq")
-        for _, sequence, route_count in pbar:
-            f.write(sequence + "\n")
-            sequence_count += 1
-            final_route_count = route_count
-            hasher.update(sequence)
-
-    # create the manifest file
-    manifest_path = sexpr_manifest_path(output_path)
-    output_file_hash = _calculate_file_sha256(output_path)
-    manifest = {
-        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "source_route_count": final_route_count + 1,
-        "total_sequences": sequence_count,
-        "augmentation_details": {
-            "permutation_strategies": [s.name for s in strategies] + ["none"],
-            "spec_variations_used": [v.key for v in variations],
-        },
-        "sequence_file": output_path.name,
-        "sequence_file_sha256": output_file_hash,
-        "content_hash_sha256": hasher.hexdigest(),
-    }
-
-    with open(manifest_path, "w") as f:
-        json.dump(manifest, f, indent=2)
+    with open_deterministic_gzip_text_writer(output_path) as f:
+        pbar = tqdm(
+            stream_routes_from_sexpr(input_routes_path),
+            desc=f"writing training sequences to {output_path.name}",
+            unit="route",
+            dynamic_ncols=True,
+        )
+        for route in pbar:
+            route_count += 1
+            for _, sequence in _iter_sequences_for_route(route, variations, use_augmentation=True):
+                f.write(sequence + "\n")
+                sequence_count += 1
+                hasher.update(sequence)
 
     logger.info(f"wrote {sequence_count} sequences to {output_path}")
-    logger.info(f"wrote manifest to {manifest_path}")
+    return SequenceGenerationSummary(
+        source_route_count=route_count,
+        total_sequences=sequence_count,
+        output_files={
+            "training_sequences": _summarize_text_output(
+                output_path,
+                line_count=sequence_count,
+                hasher=hasher,
+            )
+        },
+    )
+
+
+def pre_generate_retrocast_training_sequences(
+    *,
+    input_records_path: Path,
+    variations: list[PromptVariation],
+    output_path: Path,
+) -> SequenceGenerationSummary:
+    input_records_path = Path(input_records_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    hasher = ContentHasher()
+    observed_split: str | None = None
+    route_count = 0
+    sequence_count = 0
+
+    with open_deterministic_gzip_text_writer(output_path) as f:
+        pbar = tqdm(
+            iter_training_route_records(input_records_path),
+            desc=f"writing training sequences to {output_path.name}",
+            unit="record",
+            dynamic_ncols=True,
+        )
+        for record in pbar:
+            observed_split = _observe_retrocast_split(observed_split, record.split)
+            route = RouteNode.from_retrocast_route(record.route)
+            route_count += 1
+            for _, sequence in _iter_sequences_for_route(route, variations, use_augmentation=True):
+                f.write(sequence + "\n")
+                sequence_count += 1
+                hasher.update(sequence)
+
+    logger.info(f"wrote {sequence_count} retrocast training sequences to {output_path}")
+    return SequenceGenerationSummary(
+        source_route_count=route_count,
+        total_sequences=sequence_count,
+        output_files={
+            "training_sequences": _summarize_text_output(
+                output_path,
+                line_count=sequence_count,
+                hasher=hasher,
+            )
+        },
+        source_split=observed_split,
+    )
 
 
 def pre_generate_evaluation_sequences(
@@ -505,62 +507,105 @@ def pre_generate_evaluation_sequences(
     output_dir: Path,
     output_prefix: str,
     variations: list[PromptVariation],
-) -> None:
+) -> SequenceGenerationSummary:
     """
     generates non-permuted evaluation sequences, creating one file per prompt variation.
-    also creates a manifest file describing the generated sequences.
     """
+    input_routes_path = Path(input_routes_path)
     output_dir.mkdir(parents=True, exist_ok=True)
-    manifest_files_info = []
-    final_route_count = -1
+    output_states: dict[str, _OutputWriterState] = {}
+    output_files: dict[str, GeneratedTextFileSummary] = {}
+    route_count = 0
+    total_sequences = 0
 
-    # use a separate pass for each variation to keep tqdm progress bars clean and simple
-    for var in variations:
-        filepath = output_dir / f"{output_prefix}-{var.key}.sexpr.gz"
-        pbar_desc = f"generating '{var.key}'"
-        sequence_count = 0
-        hasher = StreamingContentHasher()
+    with ExitStack() as stack:
+        for variation in variations:
+            output_path = output_dir / f"{output_prefix}-{variation.key}.sexpr.gz"
+            output_states[variation.key] = _OutputWriterState(
+                path=output_path,
+                writer=stack.enter_context(open_deterministic_gzip_text_writer(output_path)),
+                hasher=ContentHasher(),
+            )
 
-        # we must re-initialize the stream for each pass
-        routes_for_pass = stream_routes_from_sexpr(input_routes_path)
-        seq_generator = _generate_sequences_from_routes(routes_for_pass, [var], use_augmentation=False)
-
-        with gzip.open(filepath, "wt", encoding="utf-8") as f_out:
-            pbar = tqdm(seq_generator, desc=pbar_desc, dynamic_ncols=True, leave=False, unit="seq")
-            for _, sequence, route_count in pbar:
-                f_out.write(sequence + "\n")
-                sequence_count += 1
-                final_route_count = route_count  # will be the same for all, just grab the last one
-                hasher.update(sequence)
-
-        file_hash = _calculate_file_sha256(filepath)
-        manifest_files_info.append(
-            {
-                "key": var.key,
-                "filename": filepath.name,
-                "sequence_count": sequence_count,
-                "file_sha256": file_hash,
-                "content_hash_sha256": hasher.hexdigest(),
-            }
+        pbar = tqdm(
+            stream_routes_from_sexpr(input_routes_path),
+            desc=f"writing {output_prefix} sequences",
+            unit="route",
+            dynamic_ncols=True,
         )
+        for route in pbar:
+            route_count += 1
+            for variation in variations:
+                state = output_states[variation.key]
+                for _, sequence in _iter_sequences_for_route(route, [variation], use_augmentation=False):
+                    state.writer.write(sequence + "\n")
+                    state.hasher.update(sequence)
+                    state.line_count += 1
+                    total_sequences += 1
 
-    manifest_path = output_dir / f"{output_prefix}.manifest.json"
-    manifest = {
-        "creation_timestamp_utc": datetime.now(UTC).isoformat(),
-        "source_file": to_repo_relative_str(input_routes_path),
-        "source_route_count": final_route_count + 1,
-        "files": manifest_files_info,
-    }
-
-    with open(manifest_path, "w") as f:
-        json.dump(manifest, f, indent=2)
+    for key, state in output_states.items():
+        output_files[key] = _summarize_text_output(state.path, line_count=state.line_count, hasher=state.hasher)
 
     logger.info(f"generated evaluation sequences for {len(variations)} variations in {output_dir}")
+    return SequenceGenerationSummary(
+        source_route_count=route_count,
+        total_sequences=total_sequences,
+        output_files=output_files,
+    )
 
-    with open(manifest_path, "w") as f:
-        json.dump(manifest, f, indent=2)
 
-    logger.info(f"wrote manifest to {manifest_path}")
+def pre_generate_retrocast_validation_sequences(
+    *,
+    input_records_path: Path,
+    output_dir: Path,
+    output_prefix: str,
+    variations: list[PromptVariation],
+) -> SequenceGenerationSummary:
+    input_records_path = Path(input_records_path)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_states: dict[str, _OutputWriterState] = {}
+    output_files: dict[str, GeneratedTextFileSummary] = {}
+    observed_split: str | None = None
+    route_count = 0
+    total_sequences = 0
+
+    with ExitStack() as stack:
+        for variation in variations:
+            output_path = output_dir / f"{output_prefix}-{variation.key}.sexpr.gz"
+            output_states[variation.key] = _OutputWriterState(
+                path=output_path,
+                writer=stack.enter_context(open_deterministic_gzip_text_writer(output_path)),
+                hasher=ContentHasher(),
+            )
+
+        pbar = tqdm(
+            iter_training_route_records(input_records_path),
+            desc=f"writing {output_prefix} sequences",
+            unit="record",
+            dynamic_ncols=True,
+        )
+        for record in pbar:
+            observed_split = _observe_retrocast_split(observed_split, record.split)
+            route = RouteNode.from_retrocast_route(record.route)
+            route_count += 1
+            for variation in variations:
+                state = output_states[variation.key]
+                for _, sequence in _iter_sequences_for_route(route, [variation], use_augmentation=False):
+                    state.writer.write(sequence + "\n")
+                    state.hasher.update(sequence)
+                    state.line_count += 1
+                    total_sequences += 1
+
+    for key, state in output_states.items():
+        output_files[key] = _summarize_text_output(state.path, line_count=state.line_count, hasher=state.hasher)
+
+    logger.info(f"generated retrocast validation sequences for {len(variations)} variations in {output_dir}")
+    return SequenceGenerationSummary(
+        source_route_count=route_count,
+        total_sequences=total_sequences,
+        output_files=output_files,
+        source_split=observed_split,
+    )
 
 
 def pre_generate_evaluation_prompts(
@@ -584,12 +629,12 @@ def pre_generate_evaluation_prompts(
         filepath = output_dir / f"{output_prefix}-{var.key}.sexpr.gz"
         pbar_desc = f"generating '{var.key}' prompts"
         prompt_count = 0
-        hasher = StreamingContentHasher()
+        hasher = ContentHasher()
 
         # we must re-initialize the stream for each pass
         routes_for_pass = stream_routes_from_sexpr(input_routes_path)
 
-        with gzip.open(filepath, "wt", encoding="utf-8") as f_out:
+        with open_deterministic_gzip_text_writer(filepath) as f_out:
             pbar = tqdm(routes_for_pass, desc=pbar_desc, dynamic_ncols=True, leave=False, unit="route")
             for route_count, route in enumerate(pbar):
                 # create specs for this route and variation
@@ -601,7 +646,7 @@ def pre_generate_evaluation_prompts(
                     hasher.update(prompt)
                 final_route_count = route_count
 
-        file_hash = _calculate_file_sha256(filepath)
+        file_hash = calculate_file_sha256(filepath)
         manifest_files_info.append(
             {
                 "key": var.key,

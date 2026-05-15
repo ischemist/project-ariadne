@@ -15,11 +15,13 @@ from pathlib import Path
 from retrocast.datasets import download_benchmark
 
 from directmultistep.data.curation.utils import (
+    SequenceGenerationSummary,
     convert_retrocast_benchmark_primary_routes_to_sexpr,
     pre_generate_evaluation_sequences,
     scan_sequence_files,
     to_repo_relative_str,
 )
+from directmultistep.data.io import FileInfo, build_file_info, sexpr_manifest_path, write_manifest
 from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
 from directmultistep.logging import logger
 
@@ -27,6 +29,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT_ROOT = BASE_DIR / "data" / "processed" / "retrocast"
 DEFAULT_BENCHMARKS = ["mkt-cnv-160", "mkt-lin-500"]
 DEFAULT_PROMPT_MODES = ["T", "TL"]
+ACTION = "scripts/curation/4-prepare-retrocast-benchmarks.py"
 
 
 def _resolve_path(path_str: str) -> Path:
@@ -38,6 +41,17 @@ def _resolve_path(path_str: str) -> Path:
 
 def _benchmark_manifest_path(benchmark_path: Path) -> Path:
     return benchmark_path.parent / f"{benchmark_path.name.removesuffix('.json.gz')}.manifest.json"
+
+
+def _build_output_files(summary: SequenceGenerationSummary) -> dict[str, FileInfo]:
+    return {
+        key: build_file_info(file.path, label=key, content_sha256=file.content_sha256)
+        for key, file in sorted(summary.output_files.items())
+    }
+
+
+def _sequence_count_by_variation(summary: SequenceGenerationSummary) -> dict[str, int]:
+    return {key: file.line_count for key, file in sorted(summary.output_files.items())}
 
 
 def _prepare_benchmark(
@@ -53,25 +67,70 @@ def _prepare_benchmark(
     benchmark_dir.mkdir(parents=True, exist_ok=True)
 
     routes_output_path = benchmark_dir / "primary-routes.sexpr.gz"
-    route_manifest_path = convert_retrocast_benchmark_primary_routes_to_sexpr(
+    route_summary = convert_retrocast_benchmark_primary_routes_to_sexpr(
         input_path=benchmark_path,
         output_path=routes_output_path,
+    )
+    route_manifest_path = sexpr_manifest_path(routes_output_path)
+    write_manifest(
+        route_manifest_path,
+        action=ACTION,
+        source_files=[build_file_info(benchmark_path, label="retrocast_benchmark")],
+        output_files={
+            "routes": build_file_info(
+                route_summary.output_file.path,
+                label="primary_routes",
+                content_sha256=route_summary.output_file.content_sha256,
+            )
+        },
+        parameters={
+            "source_format": "retrocast-benchmark-json-gz",
+            "benchmark_name": route_summary.benchmark_name,
+            "stock_name": route_summary.stock_name,
+        },
+        statistics={
+            "targets_total": route_summary.targets_total,
+            "routes_written": route_summary.routes_written,
+            "targets_skipped_without_primary_route": route_summary.targets_skipped_without_primary_route,
+        },
     )
 
     variations = [PROMPT_VARIATION_REGISTRY[mode] for mode in prompt_modes]
     eval_output_dir = benchmark_dir / "eval-sequences"
-    pre_generate_evaluation_sequences(
+    sequence_summary = pre_generate_evaluation_sequences(
         input_routes_path=routes_output_path,
         output_dir=eval_output_dir,
         output_prefix=benchmark_name,
         variations=variations,
+    )
+    sequence_manifest_path = eval_output_dir / f"{benchmark_name}.manifest.json"
+    write_manifest(
+        sequence_manifest_path,
+        action=ACTION,
+        source_files=[
+            build_file_info(
+                routes_output_path,
+                label="primary_routes",
+                content_sha256=route_summary.output_file.content_sha256,
+            )
+        ],
+        output_files=_build_output_files(sequence_summary),
+        parameters={
+            "output_prefix": benchmark_name,
+            "variation_keys": [variation.key for variation in variations],
+            "use_augmentation": False,
+        },
+        statistics={
+            "source_route_count": sequence_summary.source_route_count,
+            "total_sequences": sequence_summary.total_sequences,
+            "sequence_counts_by_variation": _sequence_count_by_variation(sequence_summary),
+        },
     )
     scan_sequence_files(
         paths=sorted(eval_output_dir.glob("*.sexpr.gz")),
         write_lengths=True,
     )
 
-    sequence_manifest_path = eval_output_dir / f"{benchmark_name}.manifest.json"
     with route_manifest_path.open(encoding="utf-8") as f:
         route_manifest = json.load(f)
     with sequence_manifest_path.open(encoding="utf-8") as f:
@@ -97,8 +156,6 @@ def _prepare_benchmark(
     manifest_path = benchmark_dir / "manifest.json"
     with manifest_path.open("w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
-
-    route_manifest_path.unlink(missing_ok=True)
 
     logger.info(f"prepared benchmark sequences for {benchmark_name} in {benchmark_dir}")
     logger.info(f"wrote manifest to {manifest_path}")

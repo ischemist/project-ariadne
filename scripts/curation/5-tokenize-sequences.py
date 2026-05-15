@@ -3,7 +3,7 @@ builds a base vocabulary from the retrocast training corpus, or audits/extends a
 existing vocabulary with additional sequence files.
 
 usage:
-    uv run scripts/curation/5-tokenize-sequences.py --dataset-dir data/processed/retrocast/paroutes/v2026-05-12/reaction-holdout-n1-n5 --output v5_sexp_dms_vocab.yaml --version 5.0
+    uv run scripts/curation/5-tokenize-sequences.py --dataset-dir data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5 --output v4_sexp_dms_vocab.yaml --version 4.0
     uv run scripts/curation/5-tokenize-sequences.py --existing-vocab v5_reaction_holdout_sexp_dms_vocab.yaml --extra-coverage-paths data/processed/retrocast/benchmarks/mkt-cnv-160/eval-sequences data/processed/retrocast/benchmarks/mkt-lin-500/eval-sequences
     uv run scripts/curation/5-tokenize-sequences.py --existing-vocab v5_reaction_holdout_sexp_dms_vocab.yaml --extra-coverage-paths data/processed/retrocast/benchmarks/mkt-cnv-160/eval-sequences --apply-updates
 
@@ -56,7 +56,9 @@ def _resolve_train_seq_dir(dataset_dir: Path, requested_dir: str | None) -> Path
         return dataset_dir / requested_dir
 
     candidates = sorted(
-        path for path in dataset_dir.iterdir() if path.is_dir() and path.name.startswith("train-sequences-")
+        path
+        for path in dataset_dir.iterdir()
+        if path.is_dir() and path.name.startswith(("training-sequences-", "train-sequences-"))
     )
     if len(candidates) == 1:
         return candidates[0]
@@ -64,6 +66,13 @@ def _resolve_train_seq_dir(dataset_dir: Path, requested_dir: str | None) -> Path
     raise ValueError(
         f"could not infer a unique training sequence directory under '{dataset_dir}'. pass --train-seq-dir explicitly."
     )
+
+
+def _resolve_validation_seq_dir(dataset_dir: Path) -> Path:
+    validation_dir = dataset_dir / "validation-sequences"
+    if validation_dir.exists():
+        return validation_dir
+    return dataset_dir / "eval-sequences"
 
 
 def _collect_sequence_files(paths: list[str]) -> list[Path]:
@@ -159,7 +168,7 @@ def _build_base_vocab(args: argparse.Namespace) -> Path:
 
     create_vocabulary_from_sequences(
         train_seq_folder=train_seq_dir,
-        eval_seq_folder=dataset_dir / "eval-sequences",
+        eval_seq_folder=_resolve_validation_seq_dir(dataset_dir),
         test_seq_folder=test_seq_dir,
         output_path=output_path,
         version=args.version,
@@ -170,7 +179,7 @@ def _build_base_vocab(args: argparse.Namespace) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="build or audit retrocast vocabularies from sequence corpora")
-    parser.add_argument("--dataset-dir", help="retrocast dataset directory with eval-sequences/")
+    parser.add_argument("--dataset-dir", help="retrocast dataset directory with validation-sequences/")
     parser.add_argument("--train-seq-dir", help="training sequence directory name inside --dataset-dir")
     parser.add_argument(
         "--test-seq-dir",

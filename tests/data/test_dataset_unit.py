@@ -248,6 +248,20 @@ def test_streamed_dataset_len_from_valid_manifest(gzipped_sequences_path, tokeni
 
 
 @pytest.mark.unit
+def test_streamed_dataset_len_from_statistics_manifest(gzipped_sequences_path, tokenizer, tmp_path: Path):
+    """verifies __len__ also works with the shared curation manifest shape."""
+    manifest_path = tmp_path / "manifest.json"
+    with open(manifest_path, "w") as f:
+        json.dump({"statistics": {"total_sequences": 4321}}, f)
+
+    dataset = StreamedSequenceDataset(
+        data_path=gzipped_sequences_path, tokenizer=tokenizer, manifest_path=manifest_path
+    )
+
+    assert len(dataset) == 4321
+
+
+@pytest.mark.unit
 def test_streamed_dataset_len_raises_type_error_without_manifest(gzipped_sequences_path, tokenizer):
     """verifies calling len() raises TypeError when no manifest is provided."""
     # arrange

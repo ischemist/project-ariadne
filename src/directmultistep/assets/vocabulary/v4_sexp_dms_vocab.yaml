@@ -1,5 +1,5 @@
-version: 5.0
-description: vocabulary for retrocast paroutes v2026-05-12 reaction-holdout-n1-n5
+version: 4.0
+description: Vocabulary for retrocast reaction-holdout training set
 special_tokens:
 - <sos>
 - <eos>
@@ -82,10 +82,3 @@ vocab:
 metadata:
   max_sequence_length: 1216
   total_train_tokens: 1340968392
-  coverage_audit_sequence_count: 1320
-  coverage_audit_file_count: 4
-  coverage_audit_paths:
-  - data/processed/retrocast/benchmarks/mkt-cnv-160/eval-sequences/mkt-cnv-160-query-depth.sexpr.gz
-  - data/processed/retrocast/benchmarks/mkt-cnv-160/eval-sequences/mkt-cnv-160-query.sexpr.gz
-  - data/processed/retrocast/benchmarks/mkt-lin-500/eval-sequences/mkt-lin-500-query-depth.sexpr.gz
-  - data/processed/retrocast/benchmarks/mkt-lin-500/eval-sequences/mkt-lin-500-query.sexpr.gz
