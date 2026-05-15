@@ -74,4 +74,4 @@ def test_main_does_not_write_lengths_without_apply_updates(tmp_path: Path):
     ):
         module.main()
 
-    assert not (tmp_path / "audit.sexpr.lengths").exists()
+    assert not (tmp_path / "audit.lengths.pt").exists()

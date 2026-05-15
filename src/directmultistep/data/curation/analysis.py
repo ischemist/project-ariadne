@@ -60,7 +60,7 @@ def scan_sequence_files(
 
         if write_lengths:
             lengths_path = file_path.with_suffix("") if file_path.suffix == ".gz" else file_path
-            torch.save(torch.tensor(file_lens, dtype=torch.int32), lengths_path.with_suffix(".sexpr.lengths"))
+            torch.save(torch.tensor(file_lens, dtype=torch.int32), lengths_path.with_suffix(".lengths.pt"))
 
     return SequenceScanSummary(
         unique_tokens=unique_tokens,

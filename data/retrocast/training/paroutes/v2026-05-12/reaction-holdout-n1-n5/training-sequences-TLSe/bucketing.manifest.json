@@ -1,7 +1,7 @@
 {
-  "creation_timestamp_utc": "2026-05-15T02:07:14.886944+00:00",
+  "creation_timestamp_utc": "2026-05-15T02:16:14.539438+00:00",
   "parameters": {
-    "source_lengths_file": "training-augmented.sexpr.lengths",
+    "source_lengths_file": "training-augmented.lengths.pt",
     "tail_split_percentile": 95.0,
     "num_head_buckets": 8,
     "num_tail_buckets": 4

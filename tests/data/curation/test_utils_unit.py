@@ -448,7 +448,7 @@ class TestCreateVocabularyFromSequences:
 
         # check that torch.save was called for length files
         saved_calls = {c.args[1]: c.args[0] for c in mock_torch_save.call_args_list}
-        train_lengths_path = (train_dir / "train.sexpr.gz").with_suffix("").with_suffix(".sexpr.lengths")
+        train_lengths_path = (train_dir / "train.sexpr.gz").with_suffix("").with_suffix(".lengths.pt")
         assert train_lengths_path in saved_calls
         assert saved_calls[train_lengths_path].tolist() == [expected_train_len]
 
@@ -514,7 +514,7 @@ class TestCreateVocabularyFromSequences:
         assert summary.total_sequences == 2
         assert summary.total_tokens == sum(expected_lengths)
         assert summary.max_sequence_length == max(expected_lengths)
-        assert seq_path.with_suffix("").with_suffix(".sexpr.lengths").exists()
+        assert seq_path.with_suffix("").with_suffix(".lengths.pt").exists()
 
     def test_scan_sequence_files_uses_consistent_lengths_path_for_plaintext_sequences(self, tmp_path: Path):
         seq_path = tmp_path / "extra.sexpr"
@@ -530,7 +530,7 @@ class TestCreateVocabularyFromSequences:
         expected_lengths = [len(tokenizer.tokenize(seq)) for seq in sequences]
         assert summary.total_sequences == 2
         assert summary.total_tokens == sum(expected_lengths)
-        assert seq_path.with_suffix("").with_suffix(".sexpr.lengths").exists()
+        assert seq_path.with_suffix("").with_suffix(".lengths.pt").exists()
 
 
 @pytest.mark.unit

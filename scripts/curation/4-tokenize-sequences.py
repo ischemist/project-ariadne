@@ -3,9 +3,16 @@ builds a base vocabulary from the retrocast training corpus, or audits/extends a
 existing vocabulary with additional sequence files.
 
 usage:
-    uv run scripts/curation/5-tokenize-sequences.py --dataset-dir data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5 --output v4_sexp_dms_vocab.yaml --version 4.0 --train-seq-dir training-sequences-TLSe
-    uv run scripts/curation/5-tokenize-sequences.py --existing-vocab v4_sexp_dms_vocab.yaml --extra-coverage-paths data/retrocast/1-benchmarks/mkt-cnv-160/eval-sequences data/retrocast/1-benchmarks/mkt-lin-500/eval-sequences
-    uv run scripts/curation/5-tokenize-sequences.py --existing-vocab v4_sexp_dms_vocab.yaml --extra-coverage-paths data/retrocast/1-benchmarks/mkt-cnv-160/eval-sequences --apply-updates
+    uv run scripts/curation/4-tokenize-sequences.py \
+    --dataset-dir data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5 \
+    --output v4_sexp_dms_vocab.yaml --version 4.0 \
+    --train-seq-dir training-sequences-TLSe
+
+    uv run scripts/curation/4-tokenize-sequences.py --existing-vocab v4_sexp_dms_vocab.yaml \
+    --extra-coverage-paths data/retrocast/1-benchmarks/mkt-cnv-160/eval-sequences \
+        data/retrocast/1-benchmarks/mkt-lin-500/eval-sequences \
+        data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/training-sequences-T-TL-TLSe-TSe \
+    --apply-updates
 
 """
 

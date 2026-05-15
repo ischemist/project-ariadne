@@ -1,6 +1,6 @@
 {
-  "action": "scripts/curation/3-prepare-retrocast-sequences.py",
-  "created_at": "2026-05-15T01:48:33.884627+00:00",
+  "action": "scripts/curation/2-prepare-retrocast-sequences.py",
+  "created_at": "2026-05-15T02:12:18.569797+00:00",
   "output_files": {
     "training_sequences": {
       "content_sha256": "074cededc7fdb7bc115ce2f94454cda6142d7901129f854d7d133304a865888d",

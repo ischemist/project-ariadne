@@ -2,7 +2,7 @@
 usage:
     uv run scripts/analysis/training/choose-buckets.py --lengths-file data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/train-sequences-T-TL-TLSe-TSe/train-seq-lens.pt --num-head-buckets 8 --num-tail-buckets 4 --tail-split-percentile 95
 
-    uv run scripts/analysis/training/choose-buckets.py --lengths-file data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/training-sequences-TLSe/training-augmented.sexpr.lengths --num-head-buckets 8 --num-tail-buckets 4 --tail-split-percentile 95
+    uv run scripts/analysis/training/choose-buckets.py --lengths-file data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/training-sequences-TLSe/training-augmented.lengths.pt --num-head-buckets 8 --num-tail-buckets 4 --tail-split-percentile 95
 """
 
 import argparse

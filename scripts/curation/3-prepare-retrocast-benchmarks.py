@@ -2,8 +2,8 @@
 downloads retrocast benchmarks and prepares evaluation sequences directly.
 
 usage:
-    uv run scripts/curation/4-prepare-retrocast-benchmarks.py
-    uv run scripts/curation/4-prepare-retrocast-benchmarks.py --benchmarks mkt-cnv-160 mkt-lin-500 --prompt-modes T TL
+    uv run scripts/curation/3-prepare-retrocast-benchmarks.py
+    uv run scripts/curation/3-prepare-retrocast-benchmarks.py --benchmarks mkt-cnv-160 mkt-lin-500 --prompt-modes T TL
 
 """
 
@@ -25,7 +25,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT_ROOT = BASE_DIR / "data" / "retrocast"
 DEFAULT_BENCHMARKS = ["mkt-cnv-160", "mkt-lin-500"]
 DEFAULT_PROMPT_MODES = ["T", "TL"]
-ACTION = "scripts/curation/4-prepare-retrocast-benchmarks.py"
+ACTION = "scripts/curation/3-prepare-retrocast-benchmarks.py"
 
 
 def _prepare_benchmark(

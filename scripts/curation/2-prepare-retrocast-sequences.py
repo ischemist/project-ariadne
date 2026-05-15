@@ -2,8 +2,8 @@
 generates training and validation sequences directly from retrocast route-record artifacts.
 
 usage:
-    uv run scripts/curation/3-prepare-retrocast-sequences.py data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5
-    uv run scripts/curation/3-prepare-retrocast-sequences.py data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5 --training-vars TLSe TSe TL T
+    uv run scripts/curation/2-prepare-retrocast-sequences.py data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5
+    uv run scripts/curation/2-prepare-retrocast-sequences.py data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5 --training-vars TLSe TSe TL T
 
 """
 
@@ -27,7 +27,7 @@ from directmultistep.logging import configure_logging_for_cli, logger
 
 DEFAULT_TRAIN_VARS = ["T", "TL", "TLSe", "TSe"]
 DEFAULT_EVAL_VARS = ["T", "TL", "TSd", "TLSd"]
-ACTION = "scripts/curation/3-prepare-retrocast-sequences.py"
+ACTION = "scripts/curation/2-prepare-retrocast-sequences.py"
 
 
 def main() -> None:
