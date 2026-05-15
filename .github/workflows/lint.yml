@@ -24,12 +24,14 @@ jobs:
           python-version: "3.13"
 
       - name: Install uv
-        run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.11.13"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
 
       - name: Run ruff (linter)
-        run: uvx ruff@0.15.11 check
+        run: uv run --locked --only-group dev ruff check
 
       - name: Run ruff (formatter)
-        run: uvx ruff@0.15.11 format --check
+        run: uv run --locked --only-group dev ruff format --check

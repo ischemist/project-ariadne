@@ -67,5 +67,5 @@ this project is inspired by the engineering philosophies of john carmack and geo
 
 ### 6. tooling
 
--   **`ruff` is the law.** all code is formatted and linted with `ruff`. this is enforced by a pre-commit hook. arguments about style are a waste of time; the linter decides.
--   **dependencies are pinned.** we use a `pyproject.toml` and a lockfile (`poetry.lock` or `pdm.lock`). this ensures reproducible environments.
+-   **`ruff` is the law.** all code is formatted and linted with `ruff`. this is enforced by a `prek` hook. arguments about style are a waste of time; the linter decides.
+-   **tools live in the dev dependency group.** run `uv run --locked ...` so local hooks and ci use the versions pinned in `uv.lock`.

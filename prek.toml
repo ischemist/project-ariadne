@@ -1,0 +1,24 @@
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "ruff-check"
+name = "ruff (linter)"
+entry = "uv run --locked --only-group dev ruff check --fix"
+language = "system"
+types_or = ["python", "pyi"]
+
+[[repos.hooks]]
+id = "ruff-format"
+name = "ruff (formatter)"
+entry = "uv run --locked --only-group dev ruff format"
+language = "system"
+types_or = ["python", "pyi"]
+
+[[repos.hooks]]
+id = "ty"
+name = "ty (type checker)"
+entry = "uv run --locked --group dev --extra train --extra viz ty check ."
+language = "system"
+pass_filenames = false
+always_run = true

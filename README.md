@@ -10,6 +10,21 @@
 
 this project is developed in accordance with the principles outlined in the [ischemist protocol v1.0.0](https://github.com/ischemist/.github/blob/master/protocol.md). this protocol governs our approach to reproducibility, code quality, and the overall philosophy of our work. we welcome contributions that adhere to these standards.
 
+## Developer Setup
+
+```bash
+uv sync --locked --group dev --extra train --extra viz
+uv run --locked prek install -f
+```
+
+common checks:
+
+```bash
+uv run --locked ruff check
+uv run --locked ruff format --check
+uv run --locked ty check .
+```
+
 ---
 
 ## License
