@@ -25,6 +25,7 @@ from icariadne.training.engine import TrainingStateTracker, _compute_moe_aux_los
 from icariadne.training.logging import CSVLogger
 from icariadne.training.optimizer import Muon
 from icariadne.training.runner import launch_training, partition_parameters
+from icariadne.exceptions import ConfigurationError
 
 # mark all tests in this file as 'integration'
 pytestmark = pytest.mark.integration
@@ -692,7 +693,10 @@ def test_launch_training_initializes_from_weights(toy_config, tmp_path):
         mock_tokenizer_instance.STRUCTURAL_TOKENS = []
 
         def mock_set_vocab(vocab_config):
-            mock_tokenizer_instance.vocab = {"<pad>": 99}
+            mock_tokenizer_instance.vocab = {"<pad>": 0}
+            mock_tokenizer_instance.vocab.update(
+                {f"tok_{idx}": idx for idx in range(1, toy_config.model.vocab_dim)}
+            )
 
         mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
 
@@ -725,7 +729,7 @@ def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_pat
 
     # create the model for the new run. we will check that its weights remain unchanged.
     new_run_model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
-    initial_weights = new_run_model.lm_head.weight.clone()
+    initial_weights = new_run_model.lm_head.weight.detach().cpu().clone()
 
     # 2. act
     # patch out the actual `train` call and set dry_run=False to allow setup to complete.
@@ -744,7 +748,10 @@ def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_pat
         mock_tokenizer_instance.STRUCTURAL_TOKENS = []
 
         def mock_set_vocab(vocab_config):
-            mock_tokenizer_instance.vocab = {"<pad>": 99}
+            mock_tokenizer_instance.vocab = {"<pad>": 0}
+            mock_tokenizer_instance.vocab.update(
+                {f"tok_{idx}": idx for idx in range(1, toy_config.model.vocab_dim)}
+            )
 
         mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
 
@@ -753,6 +760,28 @@ def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_pat
     # 3. assert
     mock_load_state.assert_called_once()
     mock_train.assert_called_once()  # verify we got to the end of the setup logic
-    assert torch.equal(initial_weights, new_run_model.lm_head.weight), (
+    assert torch.equal(initial_weights, new_run_model.lm_head.weight.detach().cpu()), (
         "model weights were incorrectly loaded from initial_weights_path when a run checkpoint existed."
     )
+
+
+@pytest.mark.integration
+def test_launch_training_fails_fast_on_vocab_dim_mismatch(toy_config):
+    """verifies that launch_training rejects configs whose model vocab_dim mismatches the tokenizer vocab."""
+    toy_config.model = toy_config.model.model_copy(update={"vocab_dim": 16})
+
+    with (
+        patch("icariadne.training.runner.SExpressionTokenizer") as mock_tokenizer_cls,
+        patch("icariadne.training.runner.load_vocab_config"),
+    ):
+        mock_tokenizer_instance = mock_tokenizer_cls.return_value
+        mock_tokenizer_instance.pad_token = "<pad>"
+
+        def mock_set_vocab(vocab_config):
+            mock_tokenizer_instance.vocab = {f"tok_{idx}": idx for idx in range(32)}
+            mock_tokenizer_instance.vocab["<pad>"] = 0
+
+        mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
+
+        with pytest.raises(ConfigurationError, match="model vocab_dim does not match"):
+            launch_training(config=toy_config, dry_run=True)

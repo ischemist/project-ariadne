@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
@@ -7,7 +8,7 @@ from accelerate import Accelerator
 from safetensors.torch import load_file
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 
 from icariadne.data.dataset import (
     BucketSampler,
@@ -29,6 +30,27 @@ from icariadne.training.utils import find_latest_checkpoint, smooth_warmup_and_c
 torch.set_float32_matmul_precision("high")
 # configure torch compile for dynamic shapes and performance.
 torch._dynamo.config.dynamic_shapes = True
+
+
+@dataclass(frozen=True)
+class TrainRuntimeOptions:
+    """runtime-only overrides for bounded experiments and compile profiling."""
+
+    enable_torch_compile: bool = False
+    torch_compile_mode: str = "default"
+    torch_compile_dynamic: bool | None = None
+    torch_compile_fullgraph: bool = False
+    max_steps_override: int | None = None
+    allowed_train_bucket_boundaries: tuple[int, ...] | None = None
+
+
+def build_torch_compile_kwargs(runtime_options: TrainRuntimeOptions) -> dict[str, Any]:
+    """builds the torch.compile kwargs from runtime options."""
+    return {
+        "dynamic": runtime_options.torch_compile_dynamic,
+        "mode": runtime_options.torch_compile_mode,
+        "fullgraph": runtime_options.torch_compile_fullgraph,
+    }
 
 
 def partition_parameters(model: nn.Module) -> list[dict[str, Any]]:
@@ -78,11 +100,68 @@ def partition_parameters(model: nn.Module) -> list[dict[str, Any]]:
     return param_groups
 
 
-def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
+def resolve_train_bucket_subset(
+    lengths: torch.Tensor,
+    bucket_boundaries: list[int],
+    allowed_bucket_boundaries: tuple[int, ...],
+) -> tuple[torch.Tensor, list[int]]:
+    """
+    selects dataset indices belonging only to the requested training buckets.
+    """
+    if not allowed_bucket_boundaries:
+        raise ConfigurationError(
+            "allowed_train_bucket_boundaries must not be empty.",
+            code="config.allowed_train_bucket_boundaries_empty",
+        )
+
+    sorted_boundaries = sorted(bucket_boundaries)
+    allowed_boundaries = sorted(allowed_bucket_boundaries)
+    invalid_boundaries = [boundary for boundary in allowed_boundaries if boundary not in sorted_boundaries]
+    if invalid_boundaries:
+        raise ConfigurationError(
+            "allowed_train_bucket_boundaries must be drawn from config.data.bucket_boundaries.",
+            code="config.allowed_train_bucket_boundaries_invalid",
+            context={
+                "invalid_boundaries": invalid_boundaries,
+                "available_boundaries": sorted_boundaries,
+            },
+        )
+
+    boundary_tensor = torch.tensor(sorted_boundaries, dtype=lengths.dtype, device=lengths.device)
+    bucket_ids = torch.bucketize(lengths, boundary_tensor, right=True)
+    bucket_ids = torch.clamp(bucket_ids, max=len(sorted_boundaries) - 1)
+
+    boundary_to_bucket_id = {boundary: idx for idx, boundary in enumerate(sorted_boundaries)}
+    allowed_bucket_ids = torch.tensor(
+        [boundary_to_bucket_id[boundary] for boundary in allowed_boundaries],
+        dtype=bucket_ids.dtype,
+        device=bucket_ids.device,
+    )
+    keep_mask = torch.isin(bucket_ids, allowed_bucket_ids)
+    keep_indices = torch.nonzero(keep_mask, as_tuple=False).squeeze(1)
+    if keep_indices.numel() == 0:
+        raise ConfigurationError(
+            "the requested train bucket subset excludes all training samples.",
+            code="config.allowed_train_bucket_boundaries_empty_subset",
+            context={
+                "allowed_boundaries": allowed_boundaries,
+            },
+        )
+
+    return keep_indices, allowed_boundaries
+
+
+def launch_training(
+    config: TrainConfig,
+    dry_run: bool = False,
+    *,
+    runtime_options: TrainRuntimeOptions | None = None,
+) -> None:
     """
     sets up and launches the training session from a config object.
     this is the main entry point for the training package.
     """
+    runtime_options = runtime_options or TrainRuntimeOptions()
     # 1. setup accelerator and seed
     accelerator = Accelerator(gradient_accumulation_steps=config.gradient_accumulation_steps)
     torch.manual_seed(config.seed)
@@ -102,17 +181,37 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     # assuming a helper like this exists to load the vocab file
     tokenizer.set_vocab(load_vocab_config(config.data.vocab_name))
     assert tokenizer.vocab is not None
+    vocab_size = len(tokenizer.vocab)
+    if config.model.vocab_dim != vocab_size:
+        raise ConfigurationError(
+            "model vocab_dim does not match the configured tokenizer vocabulary size.",
+            code="config.vocab_dim_mismatch",
+            context={
+                "run_name": config.run_name,
+                "configured_vocab_name": config.data.vocab_name,
+                "configured_vocab_dim": config.model.vocab_dim,
+                "actual_vocab_dim": vocab_size,
+            },
+        )
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
     structural_token_ids = {tokenizer.vocab[token] for token in tokenizer.STRUCTURAL_TOKENS if token in tokenizer.vocab}
 
     cli_logger.info("Finished setting up utils")
 
     train_dataset = IndexedSequenceDataset(config.data.train_path, tokenizer)
+    train_bucket_boundaries = list(config.data.bucket_boundaries)
+    val_bucket_boundaries = list(config.data.bucket_boundaries)
 
-    collate_fn = partial(
+    train_collate_fn = partial(
         collate_synthesis_routes,
         pad_token_id=pad_token_id,
-        bucket_boundaries=config.data.bucket_boundaries,
+        bucket_boundaries=train_bucket_boundaries,
+        tokenizer=tokenizer,
+    )
+    val_collate_fn = partial(
+        collate_synthesis_routes,
+        pad_token_id=pad_token_id,
+        bucket_boundaries=val_bucket_boundaries,
         tokenizer=tokenizer,
     )
     train_lengths_path = (
@@ -120,12 +219,31 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     ).with_suffix(".lengths.pt")
     train_lengths = torch.load(train_lengths_path)
 
-    torch._dynamo.config.recompile_limit = len(config.data.bucket_boundaries) + 4  # type: ignore
-    train_sampler = BucketSampler(train_lengths, config.data.bucket_boundaries, config.data.batch_size, drop_last=True)
+    if runtime_options.allowed_train_bucket_boundaries is not None:
+        keep_indices, allowed_boundaries = resolve_train_bucket_subset(
+            train_lengths,
+            config.data.bucket_boundaries,
+            runtime_options.allowed_train_bucket_boundaries,
+        )
+        train_dataset = Subset(train_dataset, keep_indices.tolist())
+        train_lengths = train_lengths[keep_indices]
+        train_bucket_boundaries = allowed_boundaries
+        train_collate_fn = partial(
+            collate_synthesis_routes,
+            pad_token_id=pad_token_id,
+            bucket_boundaries=train_bucket_boundaries,
+            tokenizer=tokenizer,
+        )
+        accelerator.print(
+            "runtime override: restricting training to bucket boundaries "
+            f"{train_bucket_boundaries} ({keep_indices.numel():,} sequences)."
+        )
+
+    torch._dynamo.config.recompile_limit = len(train_bucket_boundaries) + 4  # type: ignore
+    train_sampler = BucketSampler(train_lengths, train_bucket_boundaries, config.data.batch_size, drop_last=True)
 
     dataloader_kwargs: dict[str, Any] = {
         "num_workers": config.data.num_workers,
-        "collate_fn": collate_fn,
         "pin_memory": accelerator.device.type == "cuda",
     }
     if config.data.num_workers > 0:
@@ -135,6 +253,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     train_loader = DataLoader(
         train_dataset,
         batch_sampler=train_sampler,
+        collate_fn=train_collate_fn,
         **dataloader_kwargs,
     )
 
@@ -149,6 +268,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
         val_loaders[name] = DataLoader(
             val_dataset,
             batch_sampler=val_sampler,
+            collate_fn=val_collate_fn,
             **dataloader_kwargs,
         )
 
@@ -216,8 +336,23 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
     warmup_steps = int(config.optimizer.warmup_tokens // gbs_tokens)
     decay_steps = int(config.optimizer.decay_tokens // gbs_tokens)
 
+    if runtime_options.max_steps_override is not None:
+        if runtime_options.max_steps_override <= 0:
+            raise ConfigurationError(
+                "max_steps_override must be > 0.",
+                code="config.max_steps_override_invalid",
+                context={"max_steps_override": runtime_options.max_steps_override},
+            )
+        original_max_steps = max_steps
+        max_steps = min(max_steps, runtime_options.max_steps_override)
+        accelerator.print(f"runtime override: limiting max_steps to {max_steps} (from {original_max_steps}).")
+
+    cooldown_steps = max(0, max_steps - warmup_steps - decay_steps)
     accelerator.print(f"training schedule: {max_steps=}, {warmup_steps=}, {decay_steps=}")
-    accelerator.print(f"model will train for {max_steps - warmup_steps - decay_steps} steps at min_lr.")
+    if max_steps < warmup_steps + decay_steps:
+        accelerator.print("runtime-bounded run truncates the configured warmup/decay schedule before min_lr hold.")
+    else:
+        accelerator.print(f"model will train for {cooldown_steps} steps at min_lr.")
 
     if dry_run:
         accelerator.print("\n--- DRY RUN COMPLETE ---")
@@ -229,7 +364,7 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
         accelerator.print(f"  - max steps: {max_steps:,}")
         accelerator.print(f"  - warmup steps: {warmup_steps:,}")
         accelerator.print(f"  - decay steps: {decay_steps:,}")
-        accelerator.print(f"  - cooldown steps: {max_steps - warmup_steps - decay_steps:,}")
+        accelerator.print(f"  - cooldown steps: {cooldown_steps:,}")
         accelerator.print("\nexiting without launching training.")
         return
 
@@ -257,6 +392,16 @@ def launch_training(config: TrainConfig, dry_run: bool = False) -> None:
         accelerator.load_state(str(latest_checkpoint))
         accelerator.print(f"resumed. global_step is now {training_state.global_step}")
         config.checkpoint.resume_from = str(latest_checkpoint)
+
+    if runtime_options.enable_torch_compile:
+        compile_kwargs = build_torch_compile_kwargs(runtime_options)
+        accelerator.print(
+            "runtime override: enabling torch.compile("
+            f"dynamic={compile_kwargs['dynamic']}, "
+            f"mode='{compile_kwargs['mode']}', "
+            f"fullgraph={compile_kwargs['fullgraph']})."
+        )
+        model = torch.compile(model, **compile_kwargs)
 
     # 7. launch training engine
     train(
