@@ -16,12 +16,12 @@ from unittest.mock import patch
 import pytest
 import torch
 
-from directmultistep.data.representation import RouteNode
-from directmultistep.rl.reward import StockCheckReward
-from directmultistep.types import SmilesStr
+from icariadne.data.representation import RouteNode
+from icariadne.rl.reward import StockCheckReward
+from icariadne.types import SmilesStr
 
 # Helper constant for the mock path
-PARSE_FN_PATH = "directmultistep.rl.reward._parse_generation_to_route"
+PARSE_FN_PATH = "icariadne.rl.reward._parse_generation_to_route"
 
 
 def _generation(query: str = "R", route: str | None = None) -> str:

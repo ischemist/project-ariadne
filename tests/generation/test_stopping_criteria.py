@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from directmultistep.generation.stopping_criteria import MaxLengthCriteria, StoppingCriteriaList
+from icariadne.generation.stopping_criteria import MaxLengthCriteria, StoppingCriteriaList
 
 type Tensor = torch.Tensor
 

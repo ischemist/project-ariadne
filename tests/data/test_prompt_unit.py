@@ -4,7 +4,7 @@ unit tests for v2.1 prompt construction and parsing.
 
 import pytest
 
-from directmultistep.data.prompt import (
+from icariadne.data.prompt import (
     RouteComplexityBucket,
     SynthesisResult,
     SynthesisSpec,
@@ -13,9 +13,9 @@ from directmultistep.data.prompt import (
     parse_synthesis_generation,
     parse_synthesis_spec,
 )
-from directmultistep.data.representation import RouteNode
-from directmultistep.exceptions import InvalidSmilesError, RouteParsingError
-from directmultistep.types import SmilesStr
+from icariadne.data.representation import RouteNode
+from icariadne.exceptions import InvalidSmilesError, RouteParsingError
+from icariadne.types import SmilesStr
 
 
 def _make_one_step_route() -> RouteNode:

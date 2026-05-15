@@ -1,5 +1,5 @@
-from directmultistep.model import create_model
-from directmultistep.model.config import ModelConfig
+from icariadne.model import create_model
+from icariadne.model.config import ModelConfig
 
 conf = ModelConfig(
     vocab_dim=56,

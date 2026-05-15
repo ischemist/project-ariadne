@@ -4,8 +4,8 @@ from unittest.mock import mock_open, patch
 
 import pytest
 
-from directmultistep.configs import VocabConfig
-from directmultistep.data.io import (
+from icariadne.configs import VocabConfig
+from icariadne.data.io import (
     load_jsonl,
     load_routes_from_sexpr,
     load_stock,
@@ -17,9 +17,9 @@ from directmultistep.data.io import (
     stream_routes_from_sexpr,
     stream_sequence_from_sexpr,
 )
-from directmultistep.data.representation import RouteNode
-from directmultistep.exceptions import ConfigurationError, FileFormatError, FileIOError
-from directmultistep.logging import logger as dms_logger
+from icariadne.data.representation import RouteNode
+from icariadne.exceptions import ConfigurationError, FileFormatError, FileIOError
+from icariadne.logging import logger as dms_logger
 
 
 @pytest.mark.unit
@@ -42,7 +42,7 @@ vocab:
     )
 
     # Act: Mock the file opening and load the config
-    with patch("directmultistep.data.io.data.resources.files") as mock_files:
+    with patch("icariadne.data.io.data.resources.files") as mock_files:
         mock_file = mock_open(read_data=valid_yaml)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
         result = load_vocab_config("v2_1_sexp_dms")
@@ -86,7 +86,7 @@ def test_save_yaml_round_trips_gzip(tmp_path: Path):
 @pytest.mark.unit
 def test_load_vocab_config_file_not_found():
     # Arrange & Act & Assert: Mock open to raise FileNotFoundError
-    with patch("directmultistep.data.io.data.resources.files") as mock_files:
+    with patch("icariadne.data.io.data.resources.files") as mock_files:
         mock_files.return_value.joinpath.return_value.open.side_effect = FileNotFoundError("File not found")
 
         with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' not found") as exc_info:
@@ -112,7 +112,7 @@ vocab:
 """
 
     # Act & Assert: Mock the file and expect ConfigurationError due to validation
-    with patch("directmultistep.data.io.data.resources.files") as mock_files:
+    with patch("icariadne.data.io.data.resources.files") as mock_files:
         mock_file = mock_open(read_data=invalid_yaml)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
         with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' is invalid"):
@@ -133,7 +133,7 @@ vocab:
 """
 
     # Act & Assert: Should raise ConfigurationError due to invalid vocab value type
-    with patch("directmultistep.data.io.data.resources.files") as mock_files:
+    with patch("icariadne.data.io.data.resources.files") as mock_files:
         mock_file = mock_open(read_data=yaml_with_invalid_vocab)
         mock_files.return_value.joinpath.return_value.open.return_value.__enter__.return_value = mock_file()
         with pytest.raises(ConfigurationError, match="vocab config 'v2_1_sexp_dms_vocab.yaml' is invalid"):
@@ -149,7 +149,7 @@ def valid_sexpr():
 # mock a RouteNode class for isolated testing
 @pytest.fixture()
 def mock_routenode(mocker, valid_sexpr):
-    mock = mocker.patch("directmultistep.data.io.RouteNode")
+    mock = mocker.patch("icariadne.data.io.RouteNode")
 
     # mock the class method `from_s_expr`
     mock.from_s_expr.return_value = mocker.MagicMock(spec=RouteNode)

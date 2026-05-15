@@ -1,10 +1,9 @@
 [project]
-name = "dms-dev"
-version = "2.0.0-alpha.2"
+name = "icariadne"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Anton Morgunov", email = "anton@ischemist.com" }]
 dependencies = [
   "pydantic>=2.11.9",
@@ -13,28 +12,25 @@ dependencies = [
   "torch>=2.8.0",
   "tqdm>=4.67.1",
 ]
+dynamic = ["version"]
 
 [project.urls]
-Homepage = "https://github.com/batistagroup/dms-dev"
-Issues = "https://github.com/batistagroup/dms-dev/issues"
+Homepage = "https://github.com/ischemist/project-ariadne"
+Issues = "https://github.com/ischemist/project-ariadne/issues"
 
-[build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
-
-[tool.setuptools]
-package-dir = { "" = "src" }
-
-[tool.setuptools.package-data]
-"directmultistep.assets.vocabulary" = ["*.yaml"]
-
-[tool.uv]
-required-version = ">=0.9.17"
-exclude-newer = "7 days"
-exclude-newer-package = { retrocast = false }
-
-[tool.uv.sources]
-retrocast = { git = "https://github.com/ischemist/project-procrustes", branch = "master" }
+[project.optional-dependencies]
+analysis = [
+  "scikit-learn>=1.8.0",
+]
+train = [
+  "accelerate>=1.10.1",
+]
+viz = [
+  "ischemist>=0.1.0",
+  "kaleido>=1.1.0",
+  "plotly>=6.3.1",
+  "scipy>=1.16.2",
+]
 
 [dependency-groups]
 dev = [
@@ -51,19 +47,44 @@ dev = [
   "types-pyyaml>=6.0.12.20250915",
 ]
 
-[project.optional-dependencies]
-train = [
-  "accelerate>=1.10.1",
+[build-system]
+requires = ["hatch-vcs", "hatchling"]
+build-backend = "hatchling.build"
+
+[tool.coverage.run]
+omit = [
+  "*/analysis/training.py",
+  "*/analysis/evaluation.py",
+  "*/constants/*",
+  "*/__init__.py",
+  "*/icariadne/types.py",
+  "*/icariadne/logging.py",
+  "*/icariadne/exceptions.py",
+  "src/icariadne/training/runner.py",
+  "src/icariadne/rl/runner.py"
 ]
-viz = [
-  "ischemist>=0.1.0",
-  "kaleido>=1.1.0",
-  "plotly>=6.3.1",
-  "scipy>=1.16.2",
+
+[tool.coverage.report]
+exclude_lines = [
+  "pragma: no cover",
+  "def __repr__",
+  "def __str__",
+  "raise NotImplementedError",
+  "if __name__ == .__main__.:",
+  "if TYPE_CHECKING:",
+  "pass",
+  "logger\\."
 ]
-analysis = [
-    "scikit-learn>=1.8.0",
-]
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+version_scheme = "guess-next-dev"
+local_scheme = "no-local-version"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/icariadne"]
 
 [tool.mypy]
 strict = true
@@ -75,6 +96,14 @@ disable_error_code = ["unused-ignore"]
 # RDKit is not typed, so we ignore all errors in it
 module = ["rdkit-stubs.*", "rdkit.*"]
 ignore_errors = true
+
+[tool.pytest.ini_options]
+markers = [
+  "unit: fast, isolated, deterministic logic tests.",
+  "contract: fast, cpu-based tests for module i/o contracts (shapes/dtypes).",
+  "integration: slow, cpu-based tests for inter-module interactions.",
+  "regression: slow, numerically-sensitive tests against a golden baseline.",
+]
 
 [tool.ruff]
 line-length = 120
@@ -92,35 +121,10 @@ lint.ignore = [
   "SIM102",  # nested ifs improve clarity imo
 ]
 
-[tool.pytest.ini_options]
-markers = [
-  "unit: fast, isolated, deterministic logic tests.",
-  "contract: fast, cpu-based tests for module i/o contracts (shapes/dtypes).",
-  "integration: slow, cpu-based tests for inter-module interactions.",
-  "regression: slow, numerically-sensitive tests against a golden baseline.",
-]
+[tool.uv]
+required-version = ">=0.9.17"
+exclude-newer = "7 days"
+exclude-newer-package = { retrocast = false }
 
-[tool.coverage.run]
-omit = [
-  "*/analysis/training.py",
-  "*/analysis/evaluation.py",
-  "*/constants/*",
-  "*/__init__.py",
-  "*/directmultistep/types.py",
-  "*/directmultistep/logging.py",
-  "*/directmultistep/exceptions.py",
-  "src/directmultistep/training/runner.py",
-  "src/directmultistep/rl/runner.py"
-]
-
-[tool.coverage.report]
-exclude_lines = [
-  "pragma: no cover",
-  "def __repr__",
-  "def __str__",
-  "raise NotImplementedError",
-  "if __name__ == .__main__.:",
-  "if TYPE_CHECKING:",
-  "pass",
-  "logger\\."
-]
+[tool.uv.sources]
+retrocast = { git = "https://github.com/ischemist/project-procrustes", branch = "master" }

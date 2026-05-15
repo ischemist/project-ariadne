@@ -4,10 +4,10 @@ from typing import NoReturn, cast
 import pytest
 import torch
 
-from directmultistep.exceptions import ModelConfigurationError
+from icariadne.exceptions import ModelConfigurationError
 
 # assuming this lives in the project's source
-from directmultistep.model.components.attention import MultiHeadAttentionLayer
+from icariadne.model.components.attention import MultiHeadAttentionLayer
 
 # --- constants for tests ---
 # these are kinda arbitrary but should be small enough to be fast

@@ -1,5 +1,5 @@
 """
-tests for directmultistep.evaluation.runner module.
+tests for icariadne.evaluation.runner module.
 
 the Evaluator class is primarily an orchestrator that delegates to retrocast.
 since retrocast is a well-tested library, we only test that the Evaluator
@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from directmultistep.evaluation.config import BeamSearchConfig, EvalConfig
-from directmultistep.evaluation.runner import Evaluator
-from directmultistep.model.config import ModelConfig
+from icariadne.evaluation.config import BeamSearchConfig, EvalConfig
+from icariadne.evaluation.runner import Evaluator
+from icariadne.model.config import ModelConfig
 
 
 @pytest.fixture

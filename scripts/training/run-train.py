@@ -14,9 +14,9 @@ from pathlib import Path
 
 import yaml
 
-from directmultistep.training.config import TrainConfig
-from directmultistep.training.runner import launch_training
-from directmultistep.training.utils import vibe_check_config_and_path
+from icariadne.training.config import TrainConfig
+from icariadne.training.runner import launch_training
+from icariadne.training.utils import vibe_check_config_and_path
 
 base_dir = Path(__file__).resolve().parents[2]
 

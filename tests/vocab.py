@@ -1,5 +1,5 @@
-from directmultistep.configs import VocabConfig
-from directmultistep.data.tokenizer import SExpressionTokenizer
+from icariadne.configs import VocabConfig
+from icariadne.data.tokenizer import SExpressionTokenizer
 
 
 def make_v21_vocab_config() -> VocabConfig:

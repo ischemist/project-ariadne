@@ -14,11 +14,11 @@ to avoid RDKit validation. Integration tests use real SMILES (e.g., "C", "O", "C
 import pytest
 import torch
 
-from directmultistep.data.prompt import SynthesisSpec
-from directmultistep.data.representation import RouteNode
-from directmultistep.rl.buffer import RLExperience
-from directmultistep.rl.reward import StockCheckReward
-from directmultistep.types import SmilesStr
+from icariadne.data.prompt import SynthesisSpec
+from icariadne.data.representation import RouteNode
+from icariadne.rl.buffer import RLExperience
+from icariadne.rl.reward import StockCheckReward
+from icariadne.types import SmilesStr
 
 
 def _generation(*, query: str, route: str) -> str:

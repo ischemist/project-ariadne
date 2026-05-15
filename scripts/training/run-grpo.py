@@ -13,8 +13,8 @@ from pathlib import Path
 
 import yaml
 
-from directmultistep.rl.runner import launch_grpo_training
-from directmultistep.training.config import TrainConfig
+from icariadne.rl.runner import launch_grpo_training
+from icariadne.training.config import TrainConfig
 
 base_dir = Path(__file__).resolve().parents[2]
 

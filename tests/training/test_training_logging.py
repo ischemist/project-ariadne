@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from directmultistep.training.logging import CSVLogger
+from icariadne.training.logging import CSVLogger
 
 # ---- tests for file and directory handling ----
 

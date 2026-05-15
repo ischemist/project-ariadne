@@ -16,7 +16,7 @@ from retrocast.datasets import (
     resolve_training_set_release,
 )
 
-from directmultistep.logging import configure_logging_for_cli, logger
+from icariadne.logging import configure_logging_for_cli, logger
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT_ROOT = BASE_DIR / "data" / "retrocast" / "training"

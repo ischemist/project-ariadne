@@ -50,7 +50,7 @@ jobs:
       - name: run tests and generate coverage report
         id: coverage
         run: |
-          report=$(uv run --locked pytest --cov=directmultistep --cov-report=term-missing)
+          report=$(uv run --locked pytest --cov=icariadne --cov-report=term-missing)
           uv run --locked coverage json -o coverage.json # create the json artifact
 
           # this is some bash magic to make the multiline report available to next steps

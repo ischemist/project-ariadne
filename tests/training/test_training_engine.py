@@ -11,20 +11,20 @@ from safetensors.torch import save_file
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader, Dataset
 
-from directmultistep.data.dataset import BucketSampler, collate_synthesis_routes
-from directmultistep.data.tokenizer import PromptAwareTokenizer
-from directmultistep.model.config import ModelConfig
-from directmultistep.training.config import (
+from icariadne.data.dataset import BucketSampler, collate_synthesis_routes
+from icariadne.data.tokenizer import PromptAwareTokenizer
+from icariadne.model.config import ModelConfig
+from icariadne.training.config import (
     CheckpointConfig,
     DataConfig,
     LRFinderConfig,
     OptimizerConfig,
     TrainConfig,
 )
-from directmultistep.training.engine import TrainingStateTracker, _compute_moe_aux_loss, find_lr, train
-from directmultistep.training.logging import CSVLogger
-from directmultistep.training.optimizer import Muon
-from directmultistep.training.runner import launch_training, partition_parameters
+from icariadne.training.engine import TrainingStateTracker, _compute_moe_aux_loss, find_lr, train
+from icariadne.training.logging import CSVLogger
+from icariadne.training.optimizer import Muon
+from icariadne.training.runner import launch_training, partition_parameters
 
 # mark all tests in this file as 'integration'
 pytestmark = pytest.mark.integration
@@ -488,9 +488,9 @@ def test_train_engine_logs_aux_loss_averaged_across_microbatches(toy_config, tmp
         return torch.tensor(next(aux_loss_values))
 
     with (
-        patch("directmultistep.training.engine._get_logits_and_labels", side_effect=_fake_get_logits_and_labels),
-        patch("directmultistep.training.engine.F.cross_entropy", side_effect=_fake_cross_entropy),
-        patch("directmultistep.training.engine._compute_moe_aux_loss", side_effect=_fake_aux_loss),
+        patch("icariadne.training.engine._get_logits_and_labels", side_effect=_fake_get_logits_and_labels),
+        patch("icariadne.training.engine.F.cross_entropy", side_effect=_fake_cross_entropy),
+        patch("icariadne.training.engine._compute_moe_aux_loss", side_effect=_fake_aux_loss),
     ):
         train(
             config=config,
@@ -560,7 +560,7 @@ def test_find_lr_stops_when_loss_explodes(toy_training_components):
     model, train_loader = accelerator.prepare(components["model"], components["train_loader"])
 
     # mock cross_entropy directly as it's the source of the loss value
-    mock_path = "directmultistep.training.engine.F.cross_entropy"
+    mock_path = "icariadne.training.engine.F.cross_entropy"
     with patch(mock_path) as mock_cross_entropy:
         mock_cross_entropy.side_effect = [
             torch.tensor(10.0, requires_grad=True),
@@ -680,10 +680,10 @@ def test_launch_training_initializes_from_weights(toy_config, tmp_path):
     # we patch all the data-loading side effects of launch_training since we only
     # care about the weight initialization logic.
     with (
-        patch("directmultistep.training.runner.create_model", return_value=new_run_model),
-        patch("directmultistep.training.runner.SExpressionTokenizer") as mock_tokenizer_cls,
-        patch("directmultistep.training.runner.load_vocab_config"),
-        patch("directmultistep.training.runner.IndexedSequenceDataset"),
+        patch("icariadne.training.runner.create_model", return_value=new_run_model),
+        patch("icariadne.training.runner.SExpressionTokenizer") as mock_tokenizer_cls,
+        patch("icariadne.training.runner.load_vocab_config"),
+        patch("icariadne.training.runner.IndexedSequenceDataset"),
         patch("torch.load", return_value=torch.tensor([10] * 128)),
     ):  # dummy lengths
         # configure the tokenizer mock to satisfy the runner's setup sequence
@@ -730,13 +730,13 @@ def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_pat
     # 2. act
     # patch out the actual `train` call and set dry_run=False to allow setup to complete.
     with (
-        patch("directmultistep.training.runner.create_model", return_value=new_run_model),
+        patch("icariadne.training.runner.create_model", return_value=new_run_model),
         patch("accelerate.accelerator.Accelerator.load_state") as mock_load_state,
-        patch("directmultistep.training.runner.SExpressionTokenizer") as mock_tokenizer_cls,
-        patch("directmultistep.training.runner.load_vocab_config"),
-        patch("directmultistep.training.runner.IndexedSequenceDataset"),
+        patch("icariadne.training.runner.SExpressionTokenizer") as mock_tokenizer_cls,
+        patch("icariadne.training.runner.load_vocab_config"),
+        patch("icariadne.training.runner.IndexedSequenceDataset"),
         patch("torch.load", return_value=torch.tensor([10] * 128)),
-        patch("directmultistep.training.runner.train") as mock_train,
+        patch("icariadne.training.runner.train") as mock_train,
     ):
         # configure the tokenizer mock
         mock_tokenizer_instance = mock_tokenizer_cls.return_value

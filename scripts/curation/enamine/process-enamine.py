@@ -13,8 +13,8 @@
 
 # from tqdm import tqdm
 
-# from directmultistep.data.curation.enamine import process_enamine_file
-# from directmultistep.logging import logger
+# from icariadne.data.curation.enamine import process_enamine_file
+# from icariadne.logging import logger
 
 # # Get the base directory of the project
 # base_dir = Path(__file__).resolve().parents[3]

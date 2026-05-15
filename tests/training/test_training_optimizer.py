@@ -2,12 +2,12 @@ import pytest
 import torch
 import torch.nn as nn
 
-from directmultistep.training.optimizer import (
+from icariadne.training.optimizer import (
     Muon,
     muon_update,
     zeropower_via_newtonschulz5,
 )
-from directmultistep.training.runner import partition_parameters
+from icariadne.training.runner import partition_parameters
 
 pytestmark = pytest.mark.unit
 

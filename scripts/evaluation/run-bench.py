@@ -15,10 +15,10 @@ import yaml
 from pydantic import ValidationError
 from rich.console import Console
 
-from directmultistep.data.prompt import PromptMode
-from directmultistep.evaluation.config import EvalConfig
-from directmultistep.evaluation.runner import Evaluator
-from directmultistep.logging import configure_logging_for_cli
+from icariadne.data.prompt import PromptMode
+from icariadne.evaluation.config import EvalConfig
+from icariadne.evaluation.runner import Evaluator
+from icariadne.logging import configure_logging_for_cli
 
 configure_logging_for_cli()
 console = Console()

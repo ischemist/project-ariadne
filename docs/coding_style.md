@@ -18,7 +18,7 @@ this project is inspired by the engineering philosophies of john carmack and geo
 -   **adhere to the project structure.** every file has a home. don't create new top-level files without a very good reason.
 -   **configs are for contracts.** all configuration lives in pydantic models in `configs.py`. this is the typed contract for any experiment.
 -   **scripts are for orchestration.** `scripts/` contains the entry points for running tasks (`train.py`, `evaluate.py`). they parse configs, instantiate objects (models, trainers), and call their methods. scripts contain minimal logic.
--   **`src/` is the library.** this is the core, importable `directmultistep` package. it should be agnostic to any specific script or experiment.
+-   **`src/` is the library.** this is the core, importable `icariadne` package. it should be agnostic to any specific script or experiment.
 
 ---
 

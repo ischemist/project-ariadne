@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from directmultistep.model.config import ModelConfig
-from directmultistep.training.config import (
+from icariadne.model.config import ModelConfig
+from icariadne.training.config import (
     CheckpointConfig,
     DataConfig,
     OptimizerConfig,

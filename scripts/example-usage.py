@@ -8,16 +8,16 @@ training sequences and parsing model generations.
 import json
 from pathlib import Path
 
-from directmultistep.data.io import load_vocab_config
-from directmultistep.data.prompt import (
+from icariadne.data.io import load_vocab_config
+from icariadne.data.prompt import (
     SynthesisResult,
     SynthesisSpec,
     build_training_sequence,
     infer_spec_from_route,
     parse_synthesis_generation,
 )
-from directmultistep.data.representation import RouteNode
-from directmultistep.data.tokenizer import SExpressionTokenizer
+from icariadne.data.representation import RouteNode
+from icariadne.data.tokenizer import SExpressionTokenizer
 
 
 def load_example_routes() -> dict[str, RouteNode]:

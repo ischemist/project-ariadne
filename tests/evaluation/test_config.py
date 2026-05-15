@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from directmultistep.evaluation.config import (
+from icariadne.evaluation.config import (
     BeamSearchConfig,
     CheckpointInfo,
     CheckpointSelectionConfig,
@@ -12,7 +12,7 @@ from directmultistep.evaluation.config import (
     _select_closest,
     _select_interval,
 )
-from directmultistep.exceptions import ConfigurationError, FileIOError
+from icariadne.exceptions import ConfigurationError, FileIOError
 
 
 @pytest.fixture

@@ -4,12 +4,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 import torch
 
-from directmultistep.data.prompt import SynthesisSpec
-from directmultistep.data.representation import RouteNode
-from directmultistep.model import create_model
-from directmultistep.model.config import ModelConfig
-from directmultistep.planner import SynthesisPlanner
-from directmultistep.types import SmilesStr
+from icariadne.data.prompt import SynthesisSpec
+from icariadne.data.representation import RouteNode
+from icariadne.model import create_model
+from icariadne.model.config import ModelConfig
+from icariadne.planner import SynthesisPlanner
+from icariadne.types import SmilesStr
 from tests.vocab import make_v21_vocab_config
 
 
@@ -33,10 +33,10 @@ def mock_dependencies(tmp_path: Path):
 
     # 2. patch the heavy dependencies
     with (
-        patch("directmultistep.planner.load_model_for_inference") as mock_load_model,
-        patch("directmultistep.planner.Generator") as mock_generator_cls,
-        patch("directmultistep.planner.SExpressionTokenizer") as mock_tokenizer_cls,
-        patch("directmultistep.planner.load_vocab_config") as mock_load_vocab,
+        patch("icariadne.planner.load_model_for_inference") as mock_load_model,
+        patch("icariadne.planner.Generator") as mock_generator_cls,
+        patch("icariadne.planner.SExpressionTokenizer") as mock_tokenizer_cls,
+        patch("icariadne.planner.load_vocab_config") as mock_load_vocab,
     ):
         # configure mocks
         mock_model = MagicMock()
@@ -217,7 +217,7 @@ def tiny_planner(tiny_model_config: ModelConfig, tmp_path_factory: pytest.TempPa
     save_safetensors(model.state_dict(), checkpoint_dir / "model.safetensors")
 
     # 2. create planner (which loads the checkpoint)
-    with patch("directmultistep.planner.load_vocab_config", return_value=make_v21_vocab_config()):
+    with patch("icariadne.planner.load_vocab_config", return_value=make_v21_vocab_config()):
         planner = SynthesisPlanner(
             checkpoint_path=checkpoint_dir,
             model_config=tiny_model_config,

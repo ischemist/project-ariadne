@@ -2,8 +2,8 @@
 
 import pytest
 
-from directmultistep.data.representation import RouteNode
-from directmultistep.exceptions import RouteParsingError
+from icariadne.data.representation import RouteNode
+from icariadne.exceptions import RouteParsingError
 
 
 class TestFromParoutesDict:

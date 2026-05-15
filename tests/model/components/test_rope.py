@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from directmultistep.exceptions import ModelConfigurationError
-from directmultistep.model.components.rope import RotaryEmbedding
+from icariadne.exceptions import ModelConfigurationError
+from icariadne.model.components.rope import RotaryEmbedding
 
 
 @pytest.mark.unit

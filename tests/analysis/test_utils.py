@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from retrocast.models.stats import MetricResult, ModelStatistics, ReliabilityFlag, StratifiedMetric
 
-from directmultistep.analysis.utils import (
+from icariadne.analysis.utils import (
     EvalSnapshot,
     TimeSeriesData,
     compute_ema,
@@ -21,7 +21,7 @@ from directmultistep.analysis.utils import (
     load_rl_metrics,
     load_training_metrics,
 )
-from directmultistep.exceptions import FileFormatError, FileIOError
+from icariadne.exceptions import FileFormatError, FileIOError
 
 # --- compute_ema tests ---
 

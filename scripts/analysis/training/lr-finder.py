@@ -6,7 +6,7 @@ usage:
 import argparse
 from pathlib import Path
 
-from directmultistep.analysis.training import plot_lr_finder
+from icariadne.analysis.training import plot_lr_finder
 
 base_dir = Path(__file__).resolve().parents[3]
 

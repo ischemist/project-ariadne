@@ -2,8 +2,8 @@ from unittest.mock import patch
 
 import pytest
 
-from directmultistep.chem import canonicalize_smiles
-from directmultistep.exceptions import ChemRuntimeError, InvalidSmilesError
+from icariadne.chem import canonicalize_smiles
+from icariadne.exceptions import ChemRuntimeError, InvalidSmilesError
 
 
 @pytest.mark.unit
@@ -110,7 +110,7 @@ def test_canonicalize_smiles_unexpected_error_raises_runtime_error() -> None:
     valid_smiles = "CCO"
 
     # 2. Act / Assert
-    with patch("directmultistep.chem.Chem.MolToSmiles", side_effect=Exception("unexpected error")):  # noqa: SIM117
+    with patch("icariadne.chem.Chem.MolToSmiles", side_effect=Exception("unexpected error")):  # noqa: SIM117
         with pytest.raises(ChemRuntimeError) as exc_info:
             canonicalize_smiles(valid_smiles)
 

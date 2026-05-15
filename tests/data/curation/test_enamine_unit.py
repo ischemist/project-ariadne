@@ -3,8 +3,8 @@ import tempfile
 
 import pytest
 
-from directmultistep.data.curation.enamine import parse_enamine_line, process_enamine_file
-from directmultistep.exceptions import FileFormatError
+from icariadne.data.curation.enamine import parse_enamine_line, process_enamine_file
+from icariadne.exceptions import FileFormatError
 
 example_file = """
 smiles	id	MW	HAC	sLogP	HBA	HBD	RotBonds	FSP3	TPSA	QED	lead-like	350/3_lead-like	fragments	strict_fragments	PPI_modulators	natural_product-like	Type	InChiKey

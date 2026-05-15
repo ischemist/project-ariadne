@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from directmultistep.analysis.training import plot_loss_curves
+from icariadne.analysis.training import plot_loss_curves
 
 base_dir = Path(__file__).resolve().parents[3]
 

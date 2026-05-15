@@ -7,7 +7,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from directmultistep.model.components.decoder import Decoder, MoETransformerBlock, TransformerBlock
+from icariadne.model.components.decoder import Decoder, MoETransformerBlock, TransformerBlock
 
 type Tensor = torch.Tensor
 

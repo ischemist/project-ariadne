@@ -1,6 +1,6 @@
-# directmultistep s-expression format specification v2.1
+# icariadne s-expression format specification v2.1
 
-this document specifies the `dms-sexpr` format used to represent promptable retrosynthesis problems and multistep synthesis routes in `directmultistep`.
+this document specifies the `dms-sexpr` format used to represent promptable retrosynthesis problems and multistep synthesis routes in `icariadne`.
 
 `v2.1` is the canonical wrapper-based format.
 

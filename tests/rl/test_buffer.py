@@ -10,7 +10,7 @@ import pytest
 import torch
 from torch.utils.data import DataLoader
 
-from directmultistep.rl.buffer import RLExperience, RolloutBuffer, rl_collate_fn
+from icariadne.rl.buffer import RLExperience, RolloutBuffer, rl_collate_fn
 
 # =============================================================================
 # RLExperience Tests

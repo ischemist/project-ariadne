@@ -13,13 +13,13 @@ from pathlib import Path
 from retrocast.datasets import download_benchmark
 from retrocast.io import load_benchmark
 
-from directmultistep.data.curation.analysis import scan_sequence_files
-from directmultistep.data.curation.retrocast import stream_primary_routes_from_benchmark
-from directmultistep.data.curation.sequences import write_evaluation_sequences
-from directmultistep.data.io import build_file_info, write_manifest
-from directmultistep.data.io.provenance import to_repo_relative_str
-from directmultistep.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
-from directmultistep.logging import configure_logging_for_cli, logger
+from icariadne.data.curation.analysis import scan_sequence_files
+from icariadne.data.curation.retrocast import stream_primary_routes_from_benchmark
+from icariadne.data.curation.sequences import write_evaluation_sequences
+from icariadne.data.io import build_file_info, write_manifest
+from icariadne.data.io.provenance import to_repo_relative_str
+from icariadne.data.prompt import PROMPT_VARIATION_REGISTRY, PromptMode
+from icariadne.logging import configure_logging_for_cli, logger
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT_ROOT = BASE_DIR / "data" / "retrocast"

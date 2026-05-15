@@ -8,7 +8,7 @@ we do not chase coverage metrics. we write tests that provide the most value, or
 
 ### the guiding principle: organize by feature, execute by marker
 
-the structure of our test suite mirrors the structure of our `src` code. tests for a feature live in a single file named after that feature (e.g., tests for `src/directmultistep/data/tokenizer.py` live in `tests/test_data_processing.py`).
+the structure of our test suite mirrors the structure of our `src` code. tests for a feature live in a single file named after that feature (e.g., tests for `src/icariadne/data/tokenizer.py` live in `tests/test_data_processing.py`).
 
 we **do not** separate tests into `unit/` and `integration/` folders. this is a brittle, ambiguous pattern. instead, we use `pytest` markers to tag tests by their *type* and *speed*. this decouples the logical organization of our code from our test execution strategy.
 

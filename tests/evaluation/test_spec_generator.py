@@ -1,5 +1,5 @@
 """
-tests for directmultistep.evaluation.spec_generator module.
+tests for icariadne.evaluation.spec_generator module.
 
 tests the generate_specs_from_benchmark function which converts retrocast
 BenchmarkSet objects into DMS SynthesisSpec objects for model evaluation.
@@ -13,9 +13,9 @@ from retrocast.models.benchmark import BenchmarkSet, BenchmarkTarget
 from retrocast.models.chem import Molecule, ReactionStep, Route
 from retrocast.typing import InchiKeyStr, SmilesStr
 
-from directmultistep.chem import canonicalize_smiles
-from directmultistep.data.prompt import PromptMode
-from directmultistep.evaluation.spec_generator import generate_specs_from_benchmark
+from icariadne.chem import canonicalize_smiles
+from icariadne.data.prompt import PromptMode
+from icariadne.evaluation.spec_generator import generate_specs_from_benchmark
 
 
 @pytest.fixture(scope="module")

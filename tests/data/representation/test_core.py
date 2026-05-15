@@ -6,9 +6,9 @@ from typing import cast
 
 import pytest
 
-from directmultistep.data.representation import PermutationStrategy, RouteNode
-from directmultistep.exceptions import RouteParsingError
-from directmultistep.types import RouteDict, SmilesStr
+from icariadne.data.representation import PermutationStrategy, RouteNode
+from icariadne.exceptions import RouteParsingError
+from icariadne.types import RouteDict, SmilesStr
 
 
 class TestFromDict:
@@ -180,7 +180,7 @@ def test_route_node_to_dict_leaf():
 @pytest.mark.unit
 def test_route_node_parse_molecule_unexpected_end():
     # 1. Arrange
-    from directmultistep.data.sexpr import Atom, List
+    from icariadne.data.sexpr import Atom, List
 
     malformed_cases = [
         (List(elements=()), "expected 'mol' keyword"),
@@ -196,7 +196,7 @@ def test_route_node_parse_molecule_unexpected_end():
 @pytest.mark.unit
 def test_route_node_parse_children_unexpected_end():
     # 1. Arrange
-    from directmultistep.data.sexpr import Atom, List
+    from icariadne.data.sexpr import Atom, List
 
     malformed_cases = [
         (List(elements=()), "children list cannot be empty"),

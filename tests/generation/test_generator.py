@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from directmultistep.generation.generator import Generator
+from icariadne.generation.generator import Generator
 
 type Tensor = torch.Tensor
 

@@ -7,12 +7,12 @@ from pathlib import Path
 
 import torch
 
-from directmultistep.model import create_model
-from directmultistep.model.components.attention import MultiHeadAttentionLayer
-from directmultistep.model.components.decoder import Decoder
-from directmultistep.model.components.moe import SparseMoE
-from directmultistep.model.components.rope import RotaryEmbedding
-from directmultistep.model.config import ModelConfig
+from icariadne.model import create_model
+from icariadne.model.components.attention import MultiHeadAttentionLayer
+from icariadne.model.components.decoder import Decoder
+from icariadne.model.components.moe import SparseMoE
+from icariadne.model.components.rope import RotaryEmbedding
+from icariadne.model.config import ModelConfig
 
 base_dir = Path(__name__).resolve().parent
 output_dir = base_dir / "tests" / "testing_data" / "golden-tensors"
