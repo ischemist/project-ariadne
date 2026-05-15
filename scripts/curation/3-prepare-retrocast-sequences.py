@@ -143,7 +143,7 @@ def main() -> None:
             )
             logger.info(f"validation sequence generation complete: {validation_output_dir}")
     except FileIOError as e:
-        logger.error(f"failed to generate retrocast sequences: {e}")
+        raise SystemExit(f"failed to generate retrocast sequences: {e}") from e
 
 
 if __name__ == "__main__":
