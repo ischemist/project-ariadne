@@ -1,10 +1,9 @@
 [project]
 name = "icariadne"
-version = "2.0.0-alpha.2"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Anton Morgunov", email = "anton@ischemist.com" }]
 dependencies = [
   "pydantic>=2.11.9",
@@ -13,20 +12,25 @@ dependencies = [
   "torch>=2.8.0",
   "tqdm>=4.67.1",
 ]
+dynamic = ["version"]
 
 [project.urls]
 Homepage = "https://github.com/ischemist/project-ariadne"
 Issues = "https://github.com/ischemist/project-ariadne/issues"
 
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
 
-[tool.setuptools]
-package-dir = { "" = "src" }
+[tool.hatch.version]
+source = "vcs"
 
-[tool.setuptools.package-data]
-"icariadne.assets.vocabulary" = ["*.yaml"]
+[tool.hatch.version.raw-options]
+version_scheme = "guess-next-dev"
+local_scheme = "no-local-version"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/icariadne"]
 
 [tool.uv]
 required-version = ">=0.9.17"

@@ -338,7 +338,6 @@ wheels = [
 
 [[package]]
 name = "icariadne"
-version = "2.0.0a2"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
