@@ -14,6 +14,9 @@ usage:
         data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/training-sequences-T-TL-TLSe-TSe \
     --apply-updates
 
+    uv run scripts/curation/4-tokenize-sequences.py --existing-vocab v4_sexp_dms_vocab.yaml \
+    --extra-coverage-paths data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/training-sequences-T --apply-updates
+
 """
 
 import argparse

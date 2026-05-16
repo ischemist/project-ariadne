@@ -71,6 +71,8 @@ COLOR_MAP = {
     "train": qualitative_light,
     "total_val": qualitative_light,
     "semantic_val": qualitative_dark,
+    "total_test": qualitative_dark,
+    "semantic_test": qualitative_dark,
 }
 
 # default styles can be overridden by the yaml config
@@ -100,7 +102,7 @@ METRIC_GROUP_DEFS = {
         "style": {"color_group": "total_val", "opacity": 0.5, "width": 2},
     },
     "total_val": {
-        "base_csv": "val_loss_total/target",
+        "base_csv": "val_loss_total/query",
         "base_display": "Total",
         "style": {"color_group": "total_val"},
         "base_view_style_override": {
@@ -109,17 +111,27 @@ METRIC_GROUP_DEFS = {
         },
     },
     "semantic_val": {
-        "base_csv": "val_loss_semantic/target",
+        "base_csv": "val_loss_semantic/query",
         "base_display": "Semantic",
         "style": {"color_group": "semantic_val"},
+    },
+    "total_test": {
+        "base_csv": "test_loss_total/query",
+        "base_display": "Test Total",
+        "style": {"color_group": "total_test"},
+    },
+    "semantic_test": {
+        "base_csv": "test_loss_semantic/query",
+        "base_display": "Test Semantic",
+        "style": {"color_group": "semantic_test"},
     },
 }
 
 SUFFIX_MAP = {
     "T": {"csv": "", "display": "T", "style": {"line_style": "solid"}},
-    "TL": {"csv": "-length", "display": "TL", "style": {"line_style": "dash"}},
-    "TS": {"csv": "-sm", "display": "TS", "style": {"line_style": "dot"}},
-    "TLS": {"csv": "-length-sm", "display": "TLS", "style": {"line_style": "dashdot"}},
+    "TL": {"csv": "-depth", "display": "TL", "style": {"line_style": "dash"}},
+    "TS": {"csv": "-leaves-deepest", "display": "TS", "style": {"line_style": "dot"}},
+    "TLS": {"csv": "-depth-leaves-deepest", "display": "TLS", "style": {"line_style": "dashdot"}},
 }
 
 HOVER_LOSS = (

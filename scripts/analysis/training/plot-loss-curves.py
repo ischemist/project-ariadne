@@ -1,6 +1,6 @@
 """
 usage:
-    uv run --extra viz scripts/analysis/training/plot-loss-curves.py --config loss-detailed
+    uv run --extra viz scripts/analysis/training/plot-loss-curves.py --config 02-loss-curves-TLSe-runs
 """
 
 import argparse
