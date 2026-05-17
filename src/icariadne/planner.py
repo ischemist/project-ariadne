@@ -23,7 +23,7 @@ class SynthesisPlanner:
         self,
         checkpoint_path: Path,
         model_config: ModelConfig,
-        vocab_version: str = "v2_1_sexp_dms",
+        vocab_version: str = "v4_sexp_dms",
         device: str = "cuda",
     ):
         """
@@ -32,7 +32,7 @@ class SynthesisPlanner:
         args:
             checkpoint_path: path to the accelerate checkpoint directory (e.g., '.../step_10000').
             model_config_path: path to the model's architecture config yaml file.
-            vocab_version: the vocabulary version to use (e.g., 'v2_1_sexp_dms').
+            vocab_version: the vocabulary version to use (e.g., 'v4_sexp_dms').
             device: the device to run inference on ('cuda' or 'cpu').
         """
         # 1. load model and tokenizer

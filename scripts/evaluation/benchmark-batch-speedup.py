@@ -59,7 +59,7 @@ def load_planner() -> SynthesisPlanner:
     planner = SynthesisPlanner(
         checkpoint_path=checkpoint_path,
         model_config=model_config,
-        vocab_version="v2_1_sexp_dms",
+        vocab_version="v4_sexp_dms",
         device="cuda:0",
     )
     print("planner loaded successfully.\n")

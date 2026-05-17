@@ -234,6 +234,6 @@ if __name__ == "__main__":
     reconstructed_str = tokenizer.detokenize(tokens)
     print(reconstructed_str)
 
-    tokenizer.set_vocab(load_vocab_config("v2_1_sexp_dms"))
+    tokenizer.set_vocab(load_vocab_config("v4_sexp_dms"))
     token_ids = tokenizer.encode(ps)
     print(token_ids)
