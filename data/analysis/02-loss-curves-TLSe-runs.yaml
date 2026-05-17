@@ -8,6 +8,11 @@ plots:
           train: true
           total_val: ["TLS"]
           total_test: ["TL"]
+      - name: "r4-causal-12x3-0x0-256-T-muon-lr=1e-3"
+        metrics:
+          train: true
+          total_val: ["TLS"]
+          total_test: ["TL"]
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
@@ -15,6 +20,10 @@ plots:
     style: detailed # <-- new flag to trigger smaller markers and different defaults
     runs:
       - name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
+        metrics:
+          total_val: ["T", "TL", "TS", "TLS"]
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-T-muon-lr=1e-3"
         metrics:
           total_val: ["T", "TL", "TS", "TLS"]
           total_test: ["T", "TL"]

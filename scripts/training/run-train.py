@@ -2,7 +2,7 @@
 Usage:
     source scripts/training/set-cluster-env.sh
     uv run accelerate launch --num_processes 1 scripts/training/run-train.py \
-        --run-folder r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3 \
+        --run-folder r4-causal-12x3-0x0-256-T-muon-lr=1e-3 \
         --torch-compile
 
     uv run scripts/training/run-train.py \
