@@ -4,7 +4,7 @@ runs the dms-v2 evaluation pipeline using a standardized eval_config.yaml.
 this script is the main entry point for evaluating model checkpoints.
 
 usage:
-    uv run scripts/evaluation/run-bench.py data/logbooks/r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-cnv-160/eval_config.yaml --prompt T --device cuda:0 --beam 5
+    uv run scripts/evaluation/run-bench.py data/logbooks/r4-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-cnv-160.yaml --prompt T --device cuda:0
 """
 
 import argparse
