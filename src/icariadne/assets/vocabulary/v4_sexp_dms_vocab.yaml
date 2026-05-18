@@ -82,7 +82,12 @@ vocab:
 metadata:
   max_sequence_length: 1216
   total_train_tokens: 510643212
-  coverage_audit_sequence_count: 626804
-  coverage_audit_file_count: 1
+  coverage_audit_sequence_count: 15324936
+  coverage_audit_file_count: 6
   coverage_audit_paths:
-  - data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/training-sequences-T/training-augmented.sexpr.gz
+  - data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/trainval-sequences-T/training-augmented.sexpr.gz
+  - data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/trainval-sequences-T-TL-TLSe-TSe/training-augmented.sexpr.gz
+  - data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/trainval-sequences-TLSe/training-augmented.sexpr.gz
+  - data/retrocast/training/paroutes/v2026-05-12/route-holdout-n1-n5/trainval-sequences-T/training-augmented.sexpr.gz
+  - data/retrocast/training/paroutes/v2026-05-12/route-holdout-n1-n5/trainval-sequences-T-TL-TLSe-TSe/training-augmented.sexpr.gz
+  - data/retrocast/training/paroutes/v2026-05-12/route-holdout-n1-n5/trainval-sequences-TLSe/training-augmented.sexpr.gz

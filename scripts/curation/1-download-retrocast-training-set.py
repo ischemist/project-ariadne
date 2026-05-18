@@ -2,6 +2,7 @@
 usage:
 
     uv run scripts/curation/1-download-retrocast-training-set.py
+    uv run scripts/curation/1-download-retrocast-training-set.py --artifact route-holdout-n1-n5
     uv run scripts/curation/1-download-retrocast-training-set.py --release v2026-05-12
 
 """
