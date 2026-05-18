@@ -1,3 +1,4 @@
+import json
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -9,7 +10,7 @@ import numpy.typing as npt
 import torch
 from tqdm import tqdm
 
-from icariadne.data.io import save_json, save_yaml, stream_sequence_from_sexpr
+from icariadne.data.io import save_text, save_yaml, stream_sequence_from_sexpr
 from icariadne.data.tokenizer import SExpressionTokenizer
 from icariadne.exceptions import VocabularyError
 from icariadne.logging import logger
@@ -160,9 +161,19 @@ def choose_bucket_boundaries(lengths: npt.NDArray[np.int32], num_buckets: int) -
     """choose quantile-based bucket boundaries."""
     if len(lengths) == 0:
         return []
-    quantiles = np.linspace(0, 1, num_buckets + 1)
+    quantiles = np.linspace(0, 1, num_buckets + 1)[1:]
     boundaries = np.quantile(lengths, quantiles, method="higher").astype(int)
     return [int(boundary) for boundary in np.unique(boundaries)]
+
+
+def save_bucket_manifest(manifest: dict, path: Path) -> None:
+    """save a bucket manifest with copy-friendly boundary output."""
+    suggested_boundaries = manifest["suggested_boundaries"]
+    placeholder = "__SUGGESTED_BOUNDARIES__"
+    manifest_with_placeholder = {**manifest, "suggested_boundaries": placeholder}
+    text = json.dumps(manifest_with_placeholder, indent=2)
+    text = text.replace(json.dumps(placeholder), json.dumps(suggested_boundaries))
+    save_text(f"{text}\n", path)
 
 
 def align_to_multiple(n: int, m: int = 8) -> int:
@@ -245,7 +256,7 @@ def create_bucket_boundaries(
         "suggested_boundaries": deduped_boundaries,
         "distribution_analysis": distribution_analysis,
     }
-    save_json(manifest, manifest_path, indent=2)
+    save_bucket_manifest(manifest, manifest_path)
     logger.info(f"wrote bucketing analysis to {manifest_path}")
     logger.info(f"bucket_boundaries = {deduped_boundaries}")
 
