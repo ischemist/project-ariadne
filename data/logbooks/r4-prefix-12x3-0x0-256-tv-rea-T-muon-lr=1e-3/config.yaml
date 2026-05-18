@@ -8,7 +8,7 @@ gradient_accumulation_steps: 10
 data:
   logbook_dir: "data/logbooks/"
   dataset_dir: "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/"
-  train_file: "training-sequences-T/training-augmented.sexpr.gz"
+  train_file: "trainval-sequences-T/training-augmented.sexpr.gz"
   test_sequences_dir: "data/retrocast/1-benchmarks/mkt-cnv-160/eval-sequences"
   test_files:
     query: "mkt-cnv-160-query.sexpr.gz"
