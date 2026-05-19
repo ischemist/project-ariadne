@@ -227,6 +227,14 @@ def train(
         next_save_token = get_next_milestone(training_state.tokens_processed, config.checkpoint.save_every_n_tokens)
     else:
         next_save_token = float("inf")
+    last_checkpoint_tokens: int | None = None
+    made_training_progress = False
+
+    def save_checkpoint() -> None:
+        nonlocal last_checkpoint_tokens
+        accelerator.print(f"tokens processed {training_state.tokens_processed}: saving checkpoint...")
+        accelerator.save_state(str(config.checkpoint_dir / f"tokens_{training_state.tokens_processed}"))
+        last_checkpoint_tokens = training_state.tokens_processed
 
     tokens_this_step = 0
     routes_this_step = 0
@@ -278,6 +286,7 @@ def train(
             optimizer.zero_grad(set_to_none=True)
 
             training_state.global_step += 1
+            made_training_progress = True
             steps_since_last_log += 1
             progress_bar.update(1)
 
@@ -328,10 +337,16 @@ def train(
 
                 # checkpointing
                 if training_state.tokens_processed >= next_save_token:
-                    accelerator.print(f"tokens processed {training_state.tokens_processed}: saving checkpoint...")
-                    accelerator.save_state(str(config.checkpoint_dir / f"tokens_{training_state.tokens_processed}"))
+                    save_checkpoint()
                     if config.checkpoint.save_every_n_tokens:
                         next_save_token += config.checkpoint.save_every_n_tokens
+
+    if (
+        accelerator.is_main_process
+        and made_training_progress
+        and training_state.tokens_processed != last_checkpoint_tokens
+    ):
+        save_checkpoint()
 
     accelerator.print("max_steps reached. training complete.")
 

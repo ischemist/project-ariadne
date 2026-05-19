@@ -250,7 +250,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
 
 
 def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
-    """verifies checkpoints are saved based on token count."""
+    """verifies checkpoints are saved on schedule and at the end of training."""
     # 1. arrange
     components = toy_training_components
     config = components["config"]
@@ -288,11 +288,55 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
     # 3. assert
     saved_checkpoints = list(config.checkpoint_dir.glob("tokens_*"))
     # with batch tokens ~44, we expect to cross 150 tokens around step 4.
-    # we should have exactly one checkpoint by step 5.
-    assert len(saved_checkpoints) == 1, f"expected exactly one checkpoint, got {len(saved_checkpoints)}"
-    saved_token_count = int(saved_checkpoints[0].name.split("_")[1])
+    # the final checkpoint should also be saved, even when it is off the schedule.
+    assert len(saved_checkpoints) == 2, f"expected scheduled and final checkpoints, got {len(saved_checkpoints)}"
+    token_counts = sorted(int(path.name.split("_")[1]) for path in saved_checkpoints)
     # the checkpoint should be saved right after crossing the boundary.
-    assert 150 <= saved_token_count < 200  # 150 + ~50 max tokens in a batch
+    assert 150 <= token_counts[0] < 200  # 150 + ~50 max tokens in a batch
+    assert token_counts[-1] == components["training_state"].tokens_processed
+
+
+def test_train_engine_saves_final_checkpoint_without_schedule(toy_training_components):
+    """verifies the final checkpoint is saved when periodic checkpointing is disabled."""
+    # 1. arrange
+    components = toy_training_components
+    config = components["config"]
+    config.checkpoint.save_every_n_tokens = None
+    max_steps_for_test = 3
+    accelerator = Accelerator(cpu=True)
+
+    model, opt, sched, tl, *vls = accelerator.prepare(
+        components["model"],
+        components["optimizer"],
+        components["scheduler"],
+        components["train_loader"],
+        *components["val_loaders"].values(),
+    )
+    val_loaders = dict(zip(components["val_loaders"].keys(), vls, strict=False))
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+    # 2. act
+    train(
+        config=config,
+        accelerator=accelerator,
+        model=model,
+        optimizer=opt,
+        scheduler=sched,
+        train_loader=tl,
+        eval_loaders={"val": val_loaders},
+        pad_token_id=components["pad_token_id"],
+        structural_token_ids=components["structural_token_ids"],
+        logger=components["logger"],
+        training_state=components["training_state"],
+        max_steps=max_steps_for_test,
+        n_params=n_params,
+    )
+
+    # 3. assert
+    saved_checkpoints = list(config.checkpoint_dir.glob("tokens_*"))
+    assert len(saved_checkpoints) == 1
+    saved_token_count = int(saved_checkpoints[0].name.split("_")[1])
+    assert saved_token_count == components["training_state"].tokens_processed
 
 
 def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_components):

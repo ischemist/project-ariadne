@@ -15,6 +15,32 @@ runs:
         # "rc-mkt-cnv-160-prompt=TSd",
         # "rc-mkt-cnv-160-prompt=TLSd",
       ]
+  - name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
+    beam: 50
+    eval_names: [
+        "rc-mkt-cnv-160-prompt=T",
+        # "rc-mkt-cnv-160-prompt=TL",
+        # "rc-mkt-cnv-160-prompt=TSd",
+        # "rc-mkt-cnv-160-prompt=TLSd",
+      ]
+  - name: "r4-prefix-12x3-0x0-256-tv-rou-T-muon-lr=1e-3"
+    beam: 50
+    eval_names: [
+        "rc-mkt-cnv-160-prompt=T",
+        # "rc-mkt-cnv-160-prompt=TL",
+      ]
+  - name: "r4-causal-12x3-0x0-256-tv-rou-T-muon-lr=1e-3"
+    beam: 50
+    eval_names: ["rc-mkt-cnv-160-prompt=T", "rc-mkt-cnv-160-prompt=TL"]
+  - name: "r4-prefix-12x3-0x0-256-tv-rea-T-muon-lr=1e-3"
+    beam: 50
+    eval_names: ["rc-mkt-cnv-160-prompt=T", "rc-mkt-cnv-160-prompt=TL"]
+  - name: "r4-causal-12x3-0x0-256-tv-rea-T-muon-lr=1e-3"
+    beam: 50
+    eval_names: [
+        "rc-mkt-cnv-160-prompt=T",
+        # "rc-mkt-cnv-160-prompt=TL",
+      ]
 
 plots:
   - # first plot definition - top-1 accuracy across different eval sets

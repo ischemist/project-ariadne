@@ -6,18 +6,15 @@ plots:
       - name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
         metrics:
           train: true
-          total_val: ["TLS"]
-          total_test: ["TL"]
+          total_test: ["T"]
       - name: "r4-causal-12x3-0x0-256-T-muon-lr=1e-3"
         metrics:
           train: true
-          total_val: ["TLS"]
-          total_test: ["TL"]
+          total_test: ["T"]
       - name: "r4-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
           train: true
-          total_val: ["TLS"]
-          total_test: ["TL"]
+          total_test: ["T"]
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
@@ -26,13 +23,22 @@ plots:
     runs:
       - name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
           total_test: ["T", "TL"]
       - name: "r4-causal-12x3-0x0-256-T-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
           total_test: ["T", "TL"]
       - name: "r4-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-tv-rou-T-muon-lr=1e-3"
+        metrics:
+          total_test: ["T", "TL"]
+      - name: "r4-prefix-12x3-0x0-256-tv-rou-T-muon-lr=1e-3"
+        metrics:
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-tv-rea-T-muon-lr=1e-3"
+        metrics:
+          total_test: ["T", "TL"]
+      - name: "r4-prefix-12x3-0x0-256-tv-rea-T-muon-lr=1e-3"
+        metrics:
           total_test: ["T", "TL"]

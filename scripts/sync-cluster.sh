@@ -5,7 +5,7 @@ set -euo pipefail
 DEFAULT_REMOTE_SSH="lama100"
 REMOTE_SSH="$DEFAULT_REMOTE_SSH"
 REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
-SUPPORTED_REMOTE_SERVERS=("lama100" "lamprefixroute" "lamcausalroute")
+SUPPORTED_REMOTE_SERVERS=("lamprefixroute" "lamcausalroute" "lamaprefixreaction" "lamacausalreaction")
 REMOTE_SERVERS=()
 
 # sequence roots needed by current training configs:
