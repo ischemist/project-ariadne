@@ -3,7 +3,7 @@ seed: 42
 total_tokens_to_train: 20_000_000_000
 log_every_n_tokens: 1_000_000
 val_every_n_tokens: 100_000_000
-gradient_accumulation_steps: 14
+gradient_accumulation_steps: 20
 
 data:
   logbook_dir: "data/logbooks/"
@@ -14,7 +14,7 @@ data:
     query: "mkt-cnv-160-query.sexpr.gz"
     query-depth: "mkt-cnv-160-query-depth.sexpr.gz"
   vocab_name: "v4_sexp_dms"
-  batch_size: 100
+  batch_size: 70
   val_batch_size: 32
   num_workers: 22
   bucket_boundaries: 
