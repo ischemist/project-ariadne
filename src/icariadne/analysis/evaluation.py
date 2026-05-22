@@ -26,6 +26,20 @@ HOVER_TEMPLATE = (
 )
 
 
+def _format_eval_label(eval_name: str) -> str:
+    """return the compact eval part worth showing in legends."""
+    prompt_marker = "-prompt="
+    if prompt_marker in eval_name:
+        return f"p={eval_name.rsplit(prompt_marker, maxsplit=1)[1]}"
+
+    return eval_name
+
+
+def _eval_family_name(eval_name: str) -> str:
+    """remove prompt-only suffixes so prompt variants share a color."""
+    return eval_name.rsplit("-prompt=", maxsplit=1)[0]
+
+
 def load_all_evaluation_data(runs: list[dict[str, Any]], logbook_dir: Path) -> list[dict[str, Any]]:
     """
     Load all evaluation snapshots for all runs upfront.
@@ -91,24 +105,31 @@ def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[st
         # defaults to [1] which maps to overall solvability
         params = [plot_config.get("n_routes_threshold", 1)]
 
-    # group runs_data by display_name to assign consistent colors
-    seen_names: list[str] = []
+    # group runs by model and eval family so prompt variants share color.
+    color_keys: list[tuple[str, str]] = []
     for run in runs_data:
-        if run["name"] not in seen_names:
-            seen_names.append(run["name"])
+        key = (run["name"], _eval_family_name(run["eval_name"]))
+        if key not in color_keys:
+            color_keys.append(key)
 
     for run in runs_data:
         display_name = run["name"]
         eval_name = run["eval_name"]
+        eval_label = _format_eval_label(eval_name)
+        eval_family = _eval_family_name(eval_name)
         beam_size = run["beam_size"]
         snapshots = run["snapshots"]
 
-        # assign color based on display_name order
-        color_idx = seen_names.index(display_name)
+        # assign color based on model + eval family order
+        color_idx = color_keys.index((display_name, eval_family))
         base_color = qualitative_light[color_idx % len(qualitative_light)]
 
-        # assign style based on eval within the same run
-        evals_for_name = [r["eval_name"] for r in runs_data if r["name"] == display_name]
+        # assign style based on prompt variant within the same model + eval family
+        evals_for_name = [
+            r["eval_name"]
+            for r in runs_data
+            if r["name"] == display_name and _eval_family_name(r["eval_name"]) == eval_family
+        ]
         eval_idx = evals_for_name.index(eval_name)
         symbol = MARKER_SYMBOLS[eval_idx % len(MARKER_SYMBOLS)]
         dash = DASH_STYLES[eval_idx % len(DASH_STYLES)]
@@ -122,11 +143,18 @@ def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[st
             if len(ts.tokens) == 0:
                 continue
 
-            # trace name uses model_name_prefix and beam size
+            metric_label = ""
+            if metric_type == "top_k" and len(params) > 1:
+                metric_label = f" Top-{param}"
+            elif metric_type == "solvability":
+                metric_label = f" Solved>={param}"
+
+            # trace name uses model_name_prefix, compact eval label, and beam size
             if metric_type == "top_k":
-                trace_name = f"{model_prefix} Top-{param} beam={beam_size}"
+                trace_name = f"{model_prefix} {eval_label}{metric_label} b={beam_size}"
             else:
-                trace_name = f"{model_prefix} Solved>={param} beam={beam_size}"
+                trace_name = f"{model_prefix} {eval_label}{metric_label} b={beam_size}"
+            legend_group = f"{model_prefix}|{eval_family}|{metric_type}|{param}|b={beam_size}"
 
             # 1. Plot the Confidence Interval Band (transparent, no legend)
             # we do this by plotting upper bound (invisible) then lower bound (filled to next)
@@ -138,7 +166,7 @@ def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[st
                     line=dict(width=0),
                     showlegend=False,
                     hoverinfo="skip",
-                    legendgroup=trace_name,
+                    legendgroup=legend_group,
                 )
             )
             fig.add_trace(
@@ -151,7 +179,7 @@ def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[st
                     fillcolor=base_color.to_rgba_str(0.15),  # 15% opacity
                     showlegend=False,
                     hoverinfo="skip",
-                    legendgroup=trace_name,
+                    legendgroup=legend_group,
                 )
             )
 
@@ -176,7 +204,7 @@ def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[st
                     name=trace_name,
                     line=dict(color=base_color.hex_code, width=2, dash=dash),
                     marker=dict(symbol=symbol, size=6),
-                    legendgroup=trace_name,
+                    legendgroup=legend_group,
                     customdata=custom_data,
                     hovertemplate=HOVER_TEMPLATE,
                 )

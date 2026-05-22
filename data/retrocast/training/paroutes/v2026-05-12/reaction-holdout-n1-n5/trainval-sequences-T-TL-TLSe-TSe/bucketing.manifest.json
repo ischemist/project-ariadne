@@ -1,10 +1,10 @@
 {
-  "creation_timestamp_utc": "2026-05-19T20:21:27.608906+00:00",
+  "creation_timestamp_utc": "2026-05-21T01:09:09.281333+00:00",
   "parameters": {
     "source_lengths_file": "training-augmented.lengths.pt",
     "tail_split_percentile": 95.0,
-    "num_head_buckets": 10,
-    "num_tail_buckets": 6
+    "num_head_buckets": 8,
+    "num_tail_buckets": 4
   },
   "summary": {
     "total_sequences": 4845224,
@@ -12,87 +12,67 @@
     "tail_count": 244808,
     "tail_start_length": 467
   },
-  "suggested_boundaries": [184, 216, 240, 256, 280, 296, 320, 344, 384, 472, 488, 504, 528, 560, 616, 1216],
+  "suggested_boundaries": [192, 224, 248, 280, 304, 328, 376, 472, 496, 528, 584, 1216],
   "distribution_analysis": [
     {
-      "boundary": 184,
-      "count": 481036,
-      "percentage": 9.928
+      "boundary": 192,
+      "count": 603792,
+      "percentage": 12.4616
     },
     {
-      "boundary": 216,
-      "count": 559332,
-      "percentage": 11.544
+      "boundary": 224,
+      "count": 601044,
+      "percentage": 12.4049
     },
     {
-      "boundary": 240,
-      "count": 514916,
-      "percentage": 10.6273
-    },
-    {
-      "boundary": 256,
-      "count": 372908,
-      "percentage": 7.6964
+      "boundary": 248,
+      "count": 534844,
+      "percentage": 11.0386
     },
     {
       "boundary": 280,
-      "count": 555932,
-      "percentage": 11.4738
+      "count": 744444,
+      "percentage": 15.3645
     },
     {
-      "boundary": 296,
-      "count": 353324,
-      "percentage": 7.2922
+      "boundary": 304,
+      "count": 520676,
+      "percentage": 10.7462
     },
     {
-      "boundary": 320,
-      "count": 474996,
-      "percentage": 9.8034
+      "boundary": 328,
+      "count": 447640,
+      "percentage": 9.2388
     },
     {
-      "boundary": 344,
-      "count": 386776,
-      "percentage": 7.9826
-    },
-    {
-      "boundary": 384,
-      "count": 460704,
-      "percentage": 9.5084
+      "boundary": 376,
+      "count": 633100,
+      "percentage": 13.0665
     },
     {
       "boundary": 472,
-      "count": 457752,
-      "percentage": 9.4475
+      "count": 532136,
+      "percentage": 10.9827
     },
     {
-      "boundary": 488,
-      "count": 39640,
-      "percentage": 0.8181
-    },
-    {
-      "boundary": 504,
-      "count": 33720,
-      "percentage": 0.6959
+      "boundary": 496,
+      "count": 57264,
+      "percentage": 1.1819
     },
     {
       "boundary": 528,
-      "count": 39520,
-      "percentage": 0.8156
+      "count": 55616,
+      "percentage": 1.1479
     },
     {
-      "boundary": 560,
-      "count": 36496,
-      "percentage": 0.7532
-    },
-    {
-      "boundary": 616,
-      "count": 40400,
-      "percentage": 0.8338
+      "boundary": 584,
+      "count": 56836,
+      "percentage": 1.173
     },
     {
       "boundary": 1216,
-      "count": 37772,
-      "percentage": 0.7796
+      "count": 57832,
+      "percentage": 1.1936
     }
   ]
 }
