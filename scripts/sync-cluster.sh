@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # --- configuration ---
-DEFAULT_REMOTE_SSH="lama100"
+DEFAULT_REMOTE_SSH="caurou"
 REMOTE_SSH="$DEFAULT_REMOTE_SSH"
 REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
 SUPPORTED_REMOTE_SERVERS=("caurou" "caurea")
@@ -48,7 +48,7 @@ usage() {
     echo "    -e    download evaluations (from data/logbooks/**/evaluations)"
     echo "    -h    show this help message"
     echo
-    echo "  example: ./scripts/sync-cluster.sh -s lamprefixroute -m"
+    echo "  example: ./scripts/sync-cluster.sh -s caurou -m"
 }
 
 is_supported_remote_server() {

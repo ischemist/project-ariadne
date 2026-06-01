@@ -150,10 +150,7 @@ def plot_evaluation_curves(runs_data: list[dict[str, Any]], plot_config: dict[st
                 metric_label = f" Solved>={param}"
 
             # trace name uses model_name_prefix, compact eval label, and beam size
-            if metric_type == "top_k":
-                trace_name = f"{model_prefix} {eval_label}{metric_label} b={beam_size}"
-            else:
-                trace_name = f"{model_prefix} {eval_label}{metric_label} b={beam_size}"
+            trace_name = f"{model_prefix} {eval_label}{metric_label} b={beam_size}"
             legend_group = f"{model_prefix}|{eval_family}|{metric_type}|{param}|b={beam_size}"
 
             # 1. Plot the Confidence Interval Band (transparent, no legend)

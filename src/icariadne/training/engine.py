@@ -290,62 +290,62 @@ def train(
             steps_since_last_log += 1
             progress_bar.update(1)
 
-            if accelerator.is_main_process:
-                training_state.routes_processed += routes_this_step * accelerator.num_processes
-                training_state.tokens_processed += int(tokens_this_step * accelerator.num_processes)
-                flops_per_token = 6 * n_params
-                flops_this_step = int(flops_per_token * tokens_this_step * accelerator.num_processes)
-                training_state.flops_processed += flops_this_step
+            routes_this_step_tensor = torch.tensor(routes_this_step, device=accelerator.device, dtype=torch.long)
+            tokens_this_step_tensor = torch.tensor(tokens_this_step, device=accelerator.device, dtype=torch.long)
+            total_routes_this_step = int(accelerator.reduce(routes_this_step_tensor, reduction="sum").item())
+            total_tokens_this_step = int(accelerator.reduce(tokens_this_step_tensor, reduction="sum").item())
 
-                # 4. RESET THE ACCUMULATORS for the next global step
-                routes_this_step = 0
-                tokens_this_step = 0
+            training_state.routes_processed += total_routes_this_step
+            training_state.tokens_processed += total_tokens_this_step
+            flops_per_token = 6 * n_params
+            training_state.flops_processed += int(flops_per_token * total_tokens_this_step)
 
-                if training_state.tokens_processed >= next_log_token:
-                    # prevent division by zero if a log happens on the first step
-                    avg_loss = (
-                        (loss_accumulator / max(1, steps_since_last_log)).item()
-                        if loss_accumulator is not None
-                        else float("nan")
-                    )
-                    avg_aux_loss = (
-                        (aux_loss_accumulator / max(1, steps_since_last_log)).item()
-                        if aux_loss_accumulator is not None
-                        else 0.0
-                    )
-                    logs = {
-                        "step": training_state.global_step,
-                        "train_loss": avg_loss,
-                        "train_aux_loss": avg_aux_loss,
-                        "lr": scheduler.get_last_lr()[0],
-                        "tokens_processed": training_state.tokens_processed,
-                        "routes_processed": training_state.routes_processed,
-                        "flops": training_state.flops_processed,
-                    }
-                    progress_bar.set_postfix({"loss": avg_loss})
+            # 4. RESET THE ACCUMULATORS for the next global step
+            routes_this_step = 0
+            tokens_this_step = 0
 
-                    if training_state.tokens_processed >= next_val_token:
-                        accelerator.print(f"\nstep {training_state.global_step}: running validation...")
-                        val_metrics = evaluate(model, eval_loaders, pad_token_id, structural_token_ids, accelerator)
-                        logs.update(val_metrics)
-                        next_val_token += config.val_every_n_tokens
+            if training_state.tokens_processed >= next_log_token:
+                # prevent division by zero if a log happens on the first step
+                avg_loss = (
+                    (loss_accumulator / max(1, steps_since_last_log)).item()
+                    if loss_accumulator is not None
+                    else float("nan")
+                )
+                avg_aux_loss = (
+                    (aux_loss_accumulator / max(1, steps_since_last_log)).item()
+                    if aux_loss_accumulator is not None
+                    else 0.0
+                )
+                logs = {
+                    "step": training_state.global_step,
+                    "train_loss": avg_loss,
+                    "train_aux_loss": avg_aux_loss,
+                    "lr": scheduler.get_last_lr()[0],
+                    "tokens_processed": training_state.tokens_processed,
+                    "routes_processed": training_state.routes_processed,
+                    "flops": training_state.flops_processed,
+                }
+                progress_bar.set_postfix({"loss": avg_loss})
+
+                if training_state.tokens_processed >= next_val_token:
+                    accelerator.print(f"\nstep {training_state.global_step}: running validation...")
+                    val_metrics = evaluate(model, eval_loaders, pad_token_id, structural_token_ids, accelerator)
+                    logs.update(val_metrics)
+                    next_val_token += config.val_every_n_tokens
+                if accelerator.is_main_process:
                     logger.log(logs)
-                    loss_accumulator = None
-                    aux_loss_accumulator = None
-                    steps_since_last_log = 0
-                    next_log_token += config.log_every_n_tokens
+                loss_accumulator = None
+                aux_loss_accumulator = None
+                steps_since_last_log = 0
+                next_log_token += config.log_every_n_tokens
 
-                # checkpointing
-                if training_state.tokens_processed >= next_save_token:
-                    save_checkpoint()
-                    if config.checkpoint.save_every_n_tokens:
-                        next_save_token += config.checkpoint.save_every_n_tokens
+            # checkpointing
+            if training_state.tokens_processed >= next_save_token:
+                save_checkpoint()
+                if config.checkpoint.save_every_n_tokens:
+                    next_save_token += config.checkpoint.save_every_n_tokens
 
-    if (
-        accelerator.is_main_process
-        and made_training_progress
-        and training_state.tokens_processed != last_checkpoint_tokens
-    ):
+    if made_training_progress and training_state.tokens_processed != last_checkpoint_tokens:
         save_checkpoint()
 
     accelerator.print("max_steps reached. training complete.")

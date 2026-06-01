@@ -53,7 +53,7 @@ def parse_torch_compile_dynamic(raw_value: str) -> bool | None:
         return True
     if normalized == "false":
         return False
-    if normalized in {"auto", "none"}:
+    if normalized == "auto":
         return None
     raise argparse.ArgumentTypeError("expected one of: true, false, auto")
 
