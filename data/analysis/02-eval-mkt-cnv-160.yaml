@@ -87,6 +87,54 @@ runs:
         "rc-mkt-cnv-160-prompt=TL",
         "rc-mkt-cnv-160-prompt=TSd",
       ]
+  - name: "r4-prefix-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+      ]
+  - name: "r4-causal-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+      ]
+  - name: "r4-prefix-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+      ]
+  - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
+    beam: 50
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+      ]
+  - name: "r4-causal-24x3-0x0-256-tv-rou-T-muon-lr=1e-3"
+    beam: 50
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+      ]
+  - name: "r4-causal-24x3-0x0-256-tv-rea-T-muon-lr=1e-3"
+    beam: 50
+    eval_names:
+      [
+        "rc-mkt-cnv-160-prompt=T",
+        "rc-mkt-cnv-160-prompt=TL",
+        "rc-mkt-cnv-160-prompt=TSd",
+      ]
 
 plots:
   - # first plot definition - top-1 accuracy across different eval sets

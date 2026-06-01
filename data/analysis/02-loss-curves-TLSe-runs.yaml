@@ -66,3 +66,9 @@ plots:
       - name: "r4-prefix-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
           total_test: ["T", "TL"]
+      - name: "r4-causal-24x3-0x0-256-tv-rou-T-muon-lr=1e-3"
+        metrics:
+          total_test: ["T", "TL"]
+      - name: "r4-causal-24x3-0x0-256-tv-rea-T-muon-lr=1e-3"
+        metrics:
+          total_test: ["T", "TL"]

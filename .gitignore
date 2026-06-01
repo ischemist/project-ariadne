@@ -40,9 +40,11 @@ internal/
 .zed
 collectors/
 *.bak
+audit-sandbox/
 
 data/logbooks/**/training/
 data/logbooks/**/plots/
+data/logbooks/**/analysis/checkpoint-report/
 data/logbooks/**/evaluations/**/*.json*
 data/logbooks/**/evaluations/**/*.md
 data/logbooks/**/archived-*/
@@ -52,6 +54,9 @@ data/analysis/plots/**/*.html
 data/analysis/plots/**/*.csv
 data/analysis/plots/**/*.md
 data/analysis/plots/**/*.pdf
+data/analysis/checkpoint-diagnostics/
+data/analysis/checkpoint-reports/
+data/analysis/cache/
 
 data/processed/**/*.pt
 data/processed/**/*.sexpr.gz
