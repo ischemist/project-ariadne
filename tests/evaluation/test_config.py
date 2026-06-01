@@ -1477,8 +1477,10 @@ def test_resolve_checkpoints_bounds_with_realistic_workflow(
 
     # 3. assert - grid at 2B intervals within [5B, 15.1B]
     # grid points: 2B, 4B, 6B, 8B, 10B, 12B, 14B... with max ~15B
-    # snapping to filtered [5B, 15.1B] range gives: ~5B (2B grid), ~6B, ~8B, ~10B, ~12B, ~14B = 6
-    assert len(resolved) == 6
+    # snapping to filtered [5B, 15.1B] range gives: ~5B (2B grid), ~6B, ~8B, ~10B, ~12B, ~14B
+    # plus the latest checkpoint inside the requested bounds.
+    assert len(resolved) == 7
+    assert resolved[-1].tokens == 15_000_309_446
     # verify they're roughly at expected grid points
     for ckpt in resolved:
         assert 5_000_000_000 <= ckpt.tokens <= 15_100_000_000
