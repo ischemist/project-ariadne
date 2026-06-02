@@ -64,7 +64,7 @@ def test_synthesis_planner_init(mock_dependencies):
     model_config_path = mock_dependencies["model_config_path"]
 
     # 2. act
-    planner = SynthesisPlanner(checkpoint_path, model_config_path, vocab_version="v2_1_sexp_dms")
+    planner = SynthesisPlanner(checkpoint_path, model_config_path, vocab_version="v4_sexp_dms")
 
     # 3. assert
     assert planner is not None
@@ -221,7 +221,7 @@ def tiny_planner(tiny_model_config: ModelConfig, tmp_path_factory: pytest.TempPa
         planner = SynthesisPlanner(
             checkpoint_path=checkpoint_dir,
             model_config=tiny_model_config,
-            vocab_version="v2_1_sexp_dms",
+            vocab_version="v4_sexp_dms",
             device="cpu",
         )
 

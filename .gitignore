@@ -24,6 +24,7 @@ data/datasets/
 _backups/
 # AI
 _prompts/
+.codex/
 
 clone.sh
 qual.sh
@@ -39,17 +40,23 @@ internal/
 .zed
 collectors/
 *.bak
+audit-sandbox/
 
 data/logbooks/**/training/
 data/logbooks/**/plots/
+data/logbooks/**/analysis/checkpoint-report/
 data/logbooks/**/evaluations/**/*.json*
 data/logbooks/**/evaluations/**/*.md
 data/logbooks/**/archived-*/
+data/logbooks/**/DEBUG-*/
 data/logbooks/g1-runs/
 data/analysis/plots/**/*.html
 data/analysis/plots/**/*.csv
 data/analysis/plots/**/*.md
 data/analysis/plots/**/*.pdf
+data/analysis/checkpoint-diagnostics/
+data/analysis/checkpoint-reports/
+data/analysis/cache/
 
 data/processed/**/*.pt
 data/processed/**/*.sexpr.gz

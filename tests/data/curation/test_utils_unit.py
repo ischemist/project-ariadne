@@ -544,7 +544,7 @@ class TestBucketing:
 
     def test_choose_bucket_boundaries_basic(self):
         lengths = np.array([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], dtype=np.int32)
-        expected = [10, 40, 60, 80, 100]
+        expected = [40, 60, 80, 100]
         assert choose_bucket_boundaries(lengths, num_buckets=4) == expected
 
     def test_choose_bucket_boundaries_empty_input(self):
@@ -554,7 +554,7 @@ class TestBucketing:
         # 1. arrange
         lengths_file = tmp_path / "lengths.pt"
         torch.save(torch.from_numpy(np.arange(1, 101, dtype=np.int32)), lengths_file)
-        expected_boundaries = [8, 32, 64, 96, 104]
+        expected_boundaries = [32, 64, 96, 104]
         num_head_buckets = 3
         num_tail_buckets = 2
         tail_split_percentile = 90.0
@@ -575,6 +575,9 @@ class TestBucketing:
         manifest_path = lengths_file.parent / "bucketing.manifest.json"
         assert manifest_path.exists()
 
+        manifest_text = manifest_path.read_text()
+        assert '"suggested_boundaries": [32, 64, 96, 104]' in manifest_text
+
         with manifest_path.open("r") as f:
             manifest = json.load(f)
 
@@ -586,6 +589,6 @@ class TestBucketing:
 
         # check a sample from the distribution analysis
         first_boundary_analysis = manifest["distribution_analysis"][0]
-        assert first_boundary_analysis["boundary"] == 8
-        assert first_boundary_analysis["count"] == 8  # lengths 1 through 8
-        assert first_boundary_analysis["percentage"] == 8.0
+        assert first_boundary_analysis["boundary"] == 32
+        assert first_boundary_analysis["count"] == 32  # lengths 1 through 32
+        assert first_boundary_analysis["percentage"] == 32.0

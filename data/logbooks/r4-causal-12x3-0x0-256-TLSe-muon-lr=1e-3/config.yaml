@@ -1,4 +1,4 @@
-run_name: "r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+run_name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
 seed: 42
 total_tokens_to_train: 20_000_000_000
 log_every_n_tokens: 50_000
@@ -26,7 +26,7 @@ data:
     [208, 240, 264, 288, 312, 344, 392, 488, 512, 544, 600, 1216]
 
 model:
-  vocab_dim: 56
+  vocab_dim: 74
   hid_dim: 256
   n_layers: 12
   n_heads: 8

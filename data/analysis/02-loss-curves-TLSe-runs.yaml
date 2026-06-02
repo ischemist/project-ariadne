@@ -3,208 +3,72 @@ plots:
     title: "Training Loss Curves (Run Comparisons)"
     x_axis_metric: "tokens"
     runs:
-      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
+      - name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
         metrics:
           train: true
-          total_val: ["TLS"]
-      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
+          total_test: ["T"]
+      - name: "r4-causal-12x3-0x0-256-T-muon-lr=1e-3"
         metrics:
           train: true
-          total_val: ["TLS"]
-      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
+          total_test: ["T"]
+      - name: "r4-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
           train: true
-          total_val: ["TLS"]
-      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "24x3-2x3-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "30x3-2x3-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "48x5-0x0-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "24x3-2x5-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "96x3-0x0-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "48x3-0x0-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "24x3-0x0-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "12x3-0x0-256-TLSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "r2-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "r2-ft-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-4"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "r2-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "r2-ft-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "r2-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
-      - name: "r2-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          train: true
-          total_val: ["TLS"]
+          total_test: ["T"]
 
   - output_filename: "loss-detailed.html"
     title: "Training Loss Curves (Detailed Run)"
-    x_axis_metric: "routes" # use routes for this one to show it works
+    x_axis_metric: "tokens" # use routes for this one to show it works
     style: detailed # <-- new flag to trigger smaller markers and different defaults
     runs:
-      - name: "12x3-2x4-256-TLSe-muon-lr=1e-3"
+      - name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "24x3-2x4-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-T-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "36x3-2x4-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "18x3-3x8-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-tv-rou-T-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "24x3-2x3-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-prefix-12x3-0x0-256-tv-rou-T-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "30x3-2x3-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-tv-rea-T-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "48x5-0x0-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-prefix-12x3-0x0-256-tv-rea-T-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "68x3-0x0-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "24x3-2x5-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-prefix-12x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "96x3-0x0-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "48x3-0x0-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-prefix-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "24x3-0x0-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "12x3-0x0-256-TLSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-prefix-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-ft-24x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-4"
+          total_test: ["T", "TL"]
+      - name: "r4-prefix-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-24x3-0x0-256-tv-rou-T-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-ft-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4"
+          total_test: ["T", "TL"]
+      - name: "r4-causal-24x3-0x0-256-tv-rea-T-muon-lr=1e-3"
         metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-ft-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-4"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-24x3-2x4-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-6x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-24x3-3x8-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-30x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-36x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-48x3-2x3-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-causal-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-4"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=3e-4"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r2-causal-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=3e-4"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-96x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-68x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-48x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-36x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-24x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
-      - name: "r3-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
-        metrics:
-          total_val: ["T", "TL", "TS", "TLS"]
+          total_test: ["T", "TL"]

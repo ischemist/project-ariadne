@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from icariadne.data.dataset import BucketSampler, collate_synthesis_routes
 from icariadne.data.tokenizer import PromptAwareTokenizer
+from icariadne.exceptions import ConfigurationError
 from icariadne.model.config import ModelConfig
 from icariadne.training.config import (
     CheckpointConfig,
@@ -249,7 +250,7 @@ def test_train_engine_runs_and_reduces_loss(toy_training_components):
 
 
 def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
-    """verifies checkpoints are saved based on token count."""
+    """verifies checkpoints are saved on schedule and at the end of training."""
     # 1. arrange
     components = toy_training_components
     config = components["config"]
@@ -287,11 +288,55 @@ def test_train_engine_saves_checkpoints_on_schedule(toy_training_components):
     # 3. assert
     saved_checkpoints = list(config.checkpoint_dir.glob("tokens_*"))
     # with batch tokens ~44, we expect to cross 150 tokens around step 4.
-    # we should have exactly one checkpoint by step 5.
-    assert len(saved_checkpoints) == 1, f"expected exactly one checkpoint, got {len(saved_checkpoints)}"
-    saved_token_count = int(saved_checkpoints[0].name.split("_")[1])
+    # the final checkpoint should also be saved, even when it is off the schedule.
+    assert len(saved_checkpoints) == 2, f"expected scheduled and final checkpoints, got {len(saved_checkpoints)}"
+    token_counts = sorted(int(path.name.split("_")[1]) for path in saved_checkpoints)
     # the checkpoint should be saved right after crossing the boundary.
-    assert 150 <= saved_token_count < 200  # 150 + ~50 max tokens in a batch
+    assert 150 <= token_counts[0] < 200  # 150 + ~50 max tokens in a batch
+    assert token_counts[-1] == components["training_state"].tokens_processed
+
+
+def test_train_engine_saves_final_checkpoint_without_schedule(toy_training_components):
+    """verifies the final checkpoint is saved when periodic checkpointing is disabled."""
+    # 1. arrange
+    components = toy_training_components
+    config = components["config"]
+    config.checkpoint.save_every_n_tokens = None
+    max_steps_for_test = 3
+    accelerator = Accelerator(cpu=True)
+
+    model, opt, sched, tl, *vls = accelerator.prepare(
+        components["model"],
+        components["optimizer"],
+        components["scheduler"],
+        components["train_loader"],
+        *components["val_loaders"].values(),
+    )
+    val_loaders = dict(zip(components["val_loaders"].keys(), vls, strict=False))
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+    # 2. act
+    train(
+        config=config,
+        accelerator=accelerator,
+        model=model,
+        optimizer=opt,
+        scheduler=sched,
+        train_loader=tl,
+        eval_loaders={"val": val_loaders},
+        pad_token_id=components["pad_token_id"],
+        structural_token_ids=components["structural_token_ids"],
+        logger=components["logger"],
+        training_state=components["training_state"],
+        max_steps=max_steps_for_test,
+        n_params=n_params,
+    )
+
+    # 3. assert
+    saved_checkpoints = list(config.checkpoint_dir.glob("tokens_*"))
+    assert len(saved_checkpoints) == 1
+    saved_token_count = int(saved_checkpoints[0].name.split("_")[1])
+    assert saved_token_count == components["training_state"].tokens_processed
 
 
 def test_train_engine_resumes_from_checkpoint_and_dataloader(toy_training_components):
@@ -697,7 +742,8 @@ def test_launch_training_initializes_from_weights(toy_config, tmp_path):
         mock_tokenizer_instance.STRUCTURAL_TOKENS = []
 
         def mock_set_vocab(vocab_config):
-            mock_tokenizer_instance.vocab = {"<pad>": 99}
+            mock_tokenizer_instance.vocab = {"<pad>": 0}
+            mock_tokenizer_instance.vocab.update({f"tok_{idx}": idx for idx in range(1, toy_config.model.vocab_dim)})
 
         mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
 
@@ -730,7 +776,7 @@ def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_pat
 
     # create the model for the new run. we will check that its weights remain unchanged.
     new_run_model = ToyModel(toy_config.model.vocab_dim, toy_config.model.hid_dim)
-    initial_weights = new_run_model.lm_head.weight.clone()
+    initial_weights = new_run_model.lm_head.weight.detach().cpu().clone()
 
     # 2. act
     # patch out the actual `train` call and set dry_run=False to allow setup to complete.
@@ -749,7 +795,8 @@ def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_pat
         mock_tokenizer_instance.STRUCTURAL_TOKENS = []
 
         def mock_set_vocab(vocab_config):
-            mock_tokenizer_instance.vocab = {"<pad>": 99}
+            mock_tokenizer_instance.vocab = {"<pad>": 0}
+            mock_tokenizer_instance.vocab.update({f"tok_{idx}": idx for idx in range(1, toy_config.model.vocab_dim)})
 
         mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
 
@@ -758,6 +805,28 @@ def test_launch_training_ignores_initial_weights_if_resuming(toy_config, tmp_pat
     # 3. assert
     mock_load_state.assert_called_once()
     mock_train.assert_called_once()  # verify we got to the end of the setup logic
-    assert torch.equal(initial_weights, new_run_model.lm_head.weight), (
+    assert torch.equal(initial_weights, new_run_model.lm_head.weight.detach().cpu()), (
         "model weights were incorrectly loaded from initial_weights_path when a run checkpoint existed."
     )
+
+
+@pytest.mark.integration
+def test_launch_training_fails_fast_on_vocab_dim_mismatch(toy_config):
+    """verifies that launch_training rejects configs whose model vocab_dim mismatches the tokenizer vocab."""
+    toy_config.model = toy_config.model.model_copy(update={"vocab_dim": 16})
+
+    with (
+        patch("icariadne.training.runner.SExpressionTokenizer") as mock_tokenizer_cls,
+        patch("icariadne.training.runner.load_vocab_config"),
+    ):
+        mock_tokenizer_instance = mock_tokenizer_cls.return_value
+        mock_tokenizer_instance.pad_token = "<pad>"
+
+        def mock_set_vocab(vocab_config):
+            mock_tokenizer_instance.vocab = {f"tok_{idx}": idx for idx in range(32)}
+            mock_tokenizer_instance.vocab["<pad>"] = 0
+
+        mock_tokenizer_instance.set_vocab.side_effect = mock_set_vocab
+
+        with pytest.raises(ConfigurationError, match="model vocab_dim does not match"):
+            launch_training(config=toy_config, dry_run=True)

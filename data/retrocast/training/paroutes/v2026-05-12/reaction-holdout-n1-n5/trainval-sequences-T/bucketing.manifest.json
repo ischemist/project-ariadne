@@ -1,0 +1,78 @@
+{
+  "creation_timestamp_utc": "2026-05-23T02:05:31.232129+00:00",
+  "parameters": {
+    "source_lengths_file": "training-augmented.lengths.pt",
+    "tail_split_percentile": 95.0,
+    "num_head_buckets": 8,
+    "num_tail_buckets": 4
+  },
+  "summary": {
+    "total_sequences": 659892,
+    "head_count": 626700,
+    "tail_count": 33192,
+    "tail_start_length": 409
+  },
+  "suggested_boundaries": [176, 200, 224, 248, 272, 296, 328, 408, 432, 464, 512, 1176],
+  "distribution_analysis": [
+    {
+      "boundary": 176,
+      "count": 94920,
+      "percentage": 14.3842
+    },
+    {
+      "boundary": 200,
+      "count": 71708,
+      "percentage": 10.8666
+    },
+    {
+      "boundary": 224,
+      "count": 81576,
+      "percentage": 12.362
+    },
+    {
+      "boundary": 248,
+      "count": 86044,
+      "percentage": 13.0391
+    },
+    {
+      "boundary": 272,
+      "count": 79932,
+      "percentage": 12.1129
+    },
+    {
+      "boundary": 296,
+      "count": 68252,
+      "percentage": 10.3429
+    },
+    {
+      "boundary": 328,
+      "count": 68688,
+      "percentage": 10.409
+    },
+    {
+      "boundary": 408,
+      "count": 75580,
+      "percentage": 11.4534
+    },
+    {
+      "boundary": 432,
+      "count": 9480,
+      "percentage": 1.4366
+    },
+    {
+      "boundary": 464,
+      "count": 8248,
+      "percentage": 1.2499
+    },
+    {
+      "boundary": 512,
+      "count": 7412,
+      "percentage": 1.1232
+    },
+    {
+      "boundary": 1176,
+      "count": 8052,
+      "percentage": 1.2202
+    }
+  ]
+}

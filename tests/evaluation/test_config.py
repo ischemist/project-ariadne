@@ -397,12 +397,13 @@ def test_select_interval_snaps_to_grid():
     # 2. act - select with 200M interval (grid: 200M, 400M)
     result = _select_interval(available, interval=200_000_000)
 
-    # 3. assert - should snap to closest checkpoints at grid points
-    assert len(result) == 2
+    # 3. assert - should snap to closest checkpoints at grid points and include latest
+    assert len(result) == 3
     # grid point 200M -> closest is 200_021_544
     # grid point 400M -> closest is 400_183_673
     assert result[0].tokens == 200_021_544
     assert result[1].tokens == 400_183_673
+    assert result[2].tokens == 500_249_748
 
 
 @pytest.mark.unit
@@ -454,9 +455,9 @@ def test_select_interval_large_interval_exceeds_max_tokens():
     # but 10% buffer allows 500M to be selected as closest to 1B grid point
     result = _select_interval(available, interval=1_000_000_000)
 
-    # 3. assert - should return empty since no grid points within range
-    # (1B grid point is outside 500M + 10% = 550M)
-    assert len(result) == 0
+    # 3. assert - even without a grid point in range, interval mode includes latest
+    assert len(result) == 1
+    assert result[0].tokens == 500_000_000
 
 
 @pytest.mark.unit
@@ -475,6 +476,21 @@ def test_select_interval_buffer_allows_slightly_off_grid_final_checkpoint():
     assert len(result) == 2
     assert result[0].tokens == 500_000_000
     assert result[1].tokens == 950_000_000  # closest to 1B grid point
+
+
+@pytest.mark.unit
+def test_select_interval_includes_latest_when_final_checkpoint_is_past_buffer():
+    # 1. arrange - final checkpoint is near 20B, but outside the 10% buffer for a 2B interval
+    available = [
+        CheckpointInfo(path=Path("/ckpt/tokens_18000285412"), tokens=18_000_285_412),
+        CheckpointInfo(path=Path("/ckpt/tokens_19750317800"), tokens=19_750_317_800),
+    ]
+
+    # 2. act
+    result = _select_interval(available, interval=2_000_000_000)
+
+    # 3. assert
+    assert [ci.tokens for ci in result] == [18_000_285_412, 19_750_317_800]
 
 
 @pytest.mark.unit
@@ -1461,8 +1477,10 @@ def test_resolve_checkpoints_bounds_with_realistic_workflow(
 
     # 3. assert - grid at 2B intervals within [5B, 15.1B]
     # grid points: 2B, 4B, 6B, 8B, 10B, 12B, 14B... with max ~15B
-    # snapping to filtered [5B, 15.1B] range gives: ~5B (2B grid), ~6B, ~8B, ~10B, ~12B, ~14B = 6
-    assert len(resolved) == 6
+    # snapping to filtered [5B, 15.1B] range gives: ~5B (2B grid), ~6B, ~8B, ~10B, ~12B, ~14B
+    # plus the latest checkpoint inside the requested bounds.
+    assert len(resolved) == 7
+    assert resolved[-1].tokens == 15_000_309_446
     # verify they're roughly at expected grid points
     for ckpt in resolved:
         assert 5_000_000_000 <= ckpt.tokens <= 15_100_000_000

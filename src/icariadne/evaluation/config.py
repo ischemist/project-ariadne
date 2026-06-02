@@ -128,6 +128,9 @@ def _select_interval(available: list[CheckpointInfo], interval: int | float) -> 
         best = min(available, key=lambda ci: abs(ci.tokens - t))
         selected_map[best.tokens] = best
 
+    latest = available[-1]
+    selected_map[latest.tokens] = latest
+
     return sorted(selected_map.values(), key=lambda x: x.tokens)
 
 

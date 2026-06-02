@@ -166,7 +166,7 @@ def main() -> None:
     print("=" * 70)
 
     tokenizer = SExpressionTokenizer()
-    tokenizer.set_vocab(load_vocab_config("v2_1_sexp_dms"))
+    tokenizer.set_vocab(load_vocab_config("v4_sexp_dms"))
 
     routes = load_example_routes()
     print(f"\nLoaded {len(routes)} example routes: {list(routes.keys())}")
