@@ -198,7 +198,6 @@ class EvalConfig(BaseModel):
     prompt_mode: PromptMode = PromptMode.T
 
     benchmark_path: FilePath
-    stock_path: FilePath | None = None
 
     beam_search: BeamSearchConfig
 

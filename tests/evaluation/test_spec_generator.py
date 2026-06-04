@@ -2,16 +2,17 @@
 tests for icariadne.evaluation.spec_generator module.
 
 tests the generate_specs_from_benchmark function which converts retrocast
-BenchmarkSet objects into DMS SynthesisSpec objects for model evaluation.
+Benchmark objects into DMS SynthesisSpec objects for model evaluation.
 """
 
 from pathlib import Path
 
 import pytest
 import retrocast.io
-from retrocast.models.benchmark import BenchmarkSet, BenchmarkTarget
-from retrocast.models.chem import Molecule, ReactionStep, Route
-from retrocast.typing import InchiKeyStr, SmilesStr
+from retrocast.chem import get_inchi_key
+from retrocast.models.route import Molecule, Reaction, Route
+from retrocast.models.task import Benchmark, Target
+from retrocast.typing import InChIKeyStr, SmilesStr
 
 from icariadne.chem import canonicalize_smiles
 from icariadne.data.prompt import PromptMode
@@ -19,54 +20,53 @@ from icariadne.evaluation.spec_generator import generate_specs_from_benchmark
 
 
 @pytest.fixture(scope="module")
-def real_benchmark(testing_data_path: Path) -> BenchmarkSet:
+def real_benchmark(testing_data_path: Path) -> Benchmark:
     """loads the real retrocast benchmark for testing."""
     return retrocast.io.load_benchmark(testing_data_path / "random-n5-50.json.gz")
 
 
 @pytest.fixture
-def minimal_benchmark() -> BenchmarkSet:
+def minimal_benchmark() -> Benchmark:
     """creates a minimal benchmark with controlled structure for precise testing."""
     # target with a 1-step route: CCO -> CC + O
     reactant_b = Molecule(
         smiles=SmilesStr("CC"),
-        inchikey=InchiKeyStr("TEST-B"),
-        synthesis_step=None,
+        inchikey=_inchikey("CC"),
+        product_of=None,
     )
     reactant_c = Molecule(
         smiles=SmilesStr("O"),
-        inchikey=InchiKeyStr("TEST-C"),
-        synthesis_step=None,
+        inchikey=_inchikey("O"),
+        product_of=None,
     )
 
     target_mol = Molecule(
         smiles=SmilesStr("CCO"),
-        inchikey=InchiKeyStr("TEST-A"),
-        synthesis_step=ReactionStep(reactants=[reactant_b, reactant_c]),
+        inchikey=_inchikey("CCO"),
+        product_of=Reaction(reactants=[reactant_b, reactant_c]),
     )
 
-    route = Route(target=target_mol, rank=1)
-    target_with_route = BenchmarkTarget(
+    route = Route(target=target_mol)
+    target_with_route = Target(
         id="target-1",
         smiles=SmilesStr("CCO"),
-        inchi_key=InchiKeyStr("TEST-A"),
-        metadata={},
+        inchikey=_inchikey("CCO"),
+        annotations={},
         acceptable_routes=[route],
     )
 
     # target without a route (for testing skip behavior)
-    target_without_route = BenchmarkTarget(
+    target_without_route = Target(
         id="target-2",
         smiles=SmilesStr("CCC"),
-        inchi_key=InchiKeyStr("TEST-B"),
-        metadata={},
+        inchikey=_inchikey("CCC"),
+        annotations={},
         acceptable_routes=[],
     )
 
-    return BenchmarkSet(
+    return Benchmark(
         name="test-benchmark",
         description="minimal test benchmark",
-        stock_name="test-stock",
         targets={"target-1": target_with_route, "target-2": target_without_route},
     )
 
@@ -75,7 +75,7 @@ def minimal_benchmark() -> BenchmarkSet:
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_T_query_only(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_T_query_only(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.T
 
@@ -94,7 +94,7 @@ def test_generate_specs_mode_T_query_only(minimal_benchmark: BenchmarkSet):
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_T_hint_populated_for_targets_with_route(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_T_hint_populated_for_targets_with_route(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.T
 
@@ -109,7 +109,7 @@ def test_generate_specs_mode_T_hint_populated_for_targets_with_route(minimal_ben
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_TL_includes_length(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_TL_includes_length(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TL
 
@@ -129,7 +129,7 @@ def test_generate_specs_mode_TL_includes_length(minimal_benchmark: BenchmarkSet)
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_TSd_uses_deepest_sm(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_TSd_uses_deepest_sm(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TSd
 
@@ -148,7 +148,7 @@ def test_generate_specs_mode_TSd_uses_deepest_sm(minimal_benchmark: BenchmarkSet
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_TLSd_includes_length_and_deepest_sm(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_TLSd_includes_length_and_deepest_sm(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TLSd
 
@@ -166,7 +166,7 @@ def test_generate_specs_mode_TLSd_includes_length_and_deepest_sm(minimal_benchma
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_TSe_expands_to_each_sm(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_TSe_expands_to_each_sm(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TSe
 
@@ -191,7 +191,7 @@ def test_generate_specs_mode_TSe_expands_to_each_sm(minimal_benchmark: Benchmark
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_TLSe_includes_length_and_each_sm(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_TLSe_includes_length_and_each_sm(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TLSe
 
@@ -209,7 +209,7 @@ def test_generate_specs_mode_TLSe_includes_length_and_each_sm(minimal_benchmark:
 
 
 @pytest.mark.unit
-def test_generate_specs_preserves_target_id(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_preserves_target_id(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.T
 
@@ -222,7 +222,7 @@ def test_generate_specs_preserves_target_id(minimal_benchmark: BenchmarkSet):
 
 
 @pytest.mark.unit
-def test_generate_specs_skips_targets_without_route_when_required(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_skips_targets_without_route_when_required(minimal_benchmark: Benchmark):
     # 1. arrange
     # any mode that requires route info (length or SM)
     prompt_mode = PromptMode.TL
@@ -238,7 +238,7 @@ def test_generate_specs_skips_targets_without_route_when_required(minimal_benchm
 
 
 @pytest.mark.unit
-def test_generate_specs_with_real_benchmark_mode_T(real_benchmark: BenchmarkSet):
+def test_generate_specs_with_real_benchmark_mode_T(real_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.T
 
@@ -256,7 +256,7 @@ def test_generate_specs_with_real_benchmark_mode_T(real_benchmark: BenchmarkSet)
 
 
 @pytest.mark.unit
-def test_generate_specs_with_real_benchmark_mode_TLSe(real_benchmark: BenchmarkSet):
+def test_generate_specs_with_real_benchmark_mode_TLSe(real_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TLSe
 
@@ -276,7 +276,7 @@ def test_generate_specs_with_real_benchmark_mode_TLSe(real_benchmark: BenchmarkS
 
 
 @pytest.mark.unit
-def test_generate_specs_canonical_smiles(real_benchmark: BenchmarkSet):
+def test_generate_specs_canonical_smiles(real_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.T
 
@@ -292,7 +292,7 @@ def test_generate_specs_canonical_smiles(real_benchmark: BenchmarkSet):
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_TSc_uses_combined_sms(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_TSc_uses_combined_sms(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TSc
 
@@ -315,7 +315,7 @@ def test_generate_specs_mode_TSc_uses_combined_sms(minimal_benchmark: BenchmarkS
 
 
 @pytest.mark.unit
-def test_generate_specs_mode_TLSc_includes_length_and_combined_sms(minimal_benchmark: BenchmarkSet):
+def test_generate_specs_mode_TLSc_includes_length_and_combined_sms(minimal_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TLSc
 
@@ -338,7 +338,7 @@ def test_generate_specs_mode_TLSc_includes_length_and_combined_sms(minimal_bench
 
 
 @pytest.mark.unit
-def test_generate_specs_with_real_benchmark_mode_TLSc(real_benchmark: BenchmarkSet):
+def test_generate_specs_with_real_benchmark_mode_TLSc(real_benchmark: Benchmark):
     # 1. arrange
     prompt_mode = PromptMode.TLSc
 
@@ -356,3 +356,7 @@ def test_generate_specs_with_real_benchmark_mode_TLSc(real_benchmark: BenchmarkS
         # each spec should have multiple starting materials (combined, not just 1)
         assert len(spec.required_leaves) >= 1  # at least one SM
         assert hint is not None
+
+
+def _inchikey(smiles: str) -> InChIKeyStr:
+    return get_inchi_key(SmilesStr(smiles))

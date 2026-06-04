@@ -1,7 +1,11 @@
 from pathlib import Path
 
 import pytest
+import retrocast.io
 from pydantic import ValidationError
+from retrocast.chem import get_inchi_key
+from retrocast.models.task import Benchmark, Target, TaskConstraints
+from retrocast.typing import SmilesStr
 
 from icariadne.evaluation.config import (
     BeamSearchConfig,
@@ -148,9 +152,30 @@ def mock_logbook_dir_full_run(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def mock_benchmark_file(tmp_path: Path) -> Path:
-    """creates a mock benchmark file."""
-    benchmark_file = tmp_path / "benchmark.json.gz"
-    benchmark_file.touch()
+    """creates a minimal benchmark with a conventionally located stock file."""
+    benchmark_dir = tmp_path / "1-benchmarks" / "definitions"
+    stocks_dir = tmp_path / "1-benchmarks" / "stocks"
+    benchmark_dir.mkdir(parents=True)
+    stocks_dir.mkdir(parents=True)
+
+    benchmark_file = benchmark_dir / "benchmark.json.gz"
+    stock_file = stocks_dir / "buyables-stock.csv.gz"
+    retrocast.io.save_json_gz(["CCO"], stock_file)
+    retrocast.io.save_benchmark(
+        Benchmark(
+            name="benchmark",
+            targets={
+                "target-1": Target(
+                    id="target-1",
+                    smiles=SmilesStr("CCO"),
+                    inchikey=get_inchi_key("CCO"),
+                    acceptable_routes=[],
+                )
+            },
+            default_constraints=TaskConstraints(stock="buyables-stock"),
+        ),
+        benchmark_file,
+    )
     return benchmark_file
 
 
@@ -826,14 +851,13 @@ def test_apply_bounds_with_float_bounds():
 
 
 @pytest.mark.unit
-def test_eval_config_valid(mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path):
+def test_eval_config_valid(mock_logbook_dir: Path, mock_benchmark_file: Path):
     # 1. arrange
     config_dict = {
         "logbook_dir": str(mock_logbook_dir),
         "model_name_prefix": "dms-test",
         "eval_name_prefix": "bench-v1",
         "benchmark_path": str(mock_benchmark_file),
-        "stock_path": str(mock_stock_file),
         "beam_search": {"beam_size": 5, "max_new_tokens": 50},
     }
 
@@ -847,14 +871,13 @@ def test_eval_config_valid(mock_logbook_dir: Path, mock_benchmark_file: Path, mo
 
 
 @pytest.mark.unit
-def test_eval_config_fails_on_missing_logbook_dir(tmp_path: Path, mock_benchmark_file: Path, mock_stock_file: Path):
+def test_eval_config_fails_on_missing_logbook_dir(tmp_path: Path, mock_benchmark_file: Path):
     # 1. arrange
     config_dict = {
         "logbook_dir": str(tmp_path / "non_existent_run"),
         "model_name_prefix": "dms-test",
         "eval_name_prefix": "bench-v1",
         "benchmark_path": str(mock_benchmark_file),
-        "stock_path": str(mock_stock_file),
         "beam_search": {"beam_size": 5, "max_new_tokens": 50},
     }
 
@@ -864,14 +887,13 @@ def test_eval_config_fails_on_missing_logbook_dir(tmp_path: Path, mock_benchmark
 
 
 @pytest.mark.unit
-def test_eval_name_property(mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path):
+def test_eval_name_property(mock_logbook_dir: Path, mock_benchmark_file: Path):
     # 1. arrange
     config = EvalConfig(
         logbook_dir=mock_logbook_dir,
         model_name_prefix="dms-test",
         eval_name_prefix="mkt-cnv-160",
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -883,14 +905,13 @@ def test_eval_name_property(mock_logbook_dir: Path, mock_benchmark_file: Path, m
 
 
 @pytest.mark.unit
-def test_retrocast_export_root_property(mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path):
+def test_retrocast_export_root_property(mock_logbook_dir: Path, mock_benchmark_file: Path):
     # 1. arrange
     config = EvalConfig(
         logbook_dir=mock_logbook_dir,
         model_name_prefix="dms-test",
         eval_name_prefix="bench-v1",
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -902,14 +923,13 @@ def test_retrocast_export_root_property(mock_logbook_dir: Path, mock_benchmark_f
 
 
 @pytest.mark.unit
-def test_model_config_path_property(mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path):
+def test_model_config_path_property(mock_logbook_dir: Path, mock_benchmark_file: Path):
     # 1. arrange
     config = EvalConfig(
         logbook_dir=mock_logbook_dir,
         model_name_prefix="dms-test",
         eval_name_prefix="bench-v1",
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -924,7 +944,7 @@ def test_model_config_path_property(mock_logbook_dir: Path, mock_benchmark_file:
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_latest_mode(mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path):
+def test_resolve_checkpoints_latest_mode(mock_logbook_dir: Path, mock_benchmark_file: Path):
     # 1. arrange
     config = EvalConfig(
         logbook_dir=mock_logbook_dir,
@@ -932,7 +952,6 @@ def test_resolve_checkpoints_latest_mode(mock_logbook_dir: Path, mock_benchmark_
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="latest"),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -946,7 +965,7 @@ def test_resolve_checkpoints_latest_mode(mock_logbook_dir: Path, mock_benchmark_
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_specific_mode(mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path):
+def test_resolve_checkpoints_specific_mode(mock_logbook_dir: Path, mock_benchmark_file: Path):
     # 1. arrange
     config = EvalConfig(
         logbook_dir=mock_logbook_dir,
@@ -954,7 +973,6 @@ def test_resolve_checkpoints_specific_mode(mock_logbook_dir: Path, mock_benchmar
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="specific", tokens=[1000, 3000, 9999]),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -970,9 +988,7 @@ def test_resolve_checkpoints_specific_mode(mock_logbook_dir: Path, mock_benchmar
 
 @pytest.mark.unit
 @pytest.mark.parametrize("reverse_checkpoints", [True, False])
-def test_resolve_checkpoints_sweep_mode(
-    mock_logbook_dir: Path, mock_benchmark_file: Path, mock_stock_file: Path, reverse_checkpoints: bool
-):
+def test_resolve_checkpoints_sweep_mode(mock_logbook_dir: Path, mock_benchmark_file: Path, reverse_checkpoints: bool):
     # 1. arrange
     config = EvalConfig(
         logbook_dir=mock_logbook_dir,
@@ -980,7 +996,6 @@ def test_resolve_checkpoints_sweep_mode(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="sweep", every_n=2, reverse=reverse_checkpoints),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -999,9 +1014,7 @@ def test_resolve_checkpoints_sweep_mode(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_fails_on_missing_checkpoints_dir(
-    tmp_path: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_fails_on_missing_checkpoints_dir(tmp_path: Path, mock_benchmark_file: Path):
     # 1. arrange
     logbook_dir = tmp_path / "run_with_no_checkpoints"
     logbook_dir.mkdir()
@@ -1011,7 +1024,6 @@ def test_resolve_checkpoints_fails_on_missing_checkpoints_dir(
         model_name_prefix="dms-test",
         eval_name_prefix="bench-v1",
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=1, max_new_tokens=1),
     )
 
@@ -1023,9 +1035,7 @@ def test_resolve_checkpoints_fails_on_missing_checkpoints_dir(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_fails_on_empty_checkpoints_dir(
-    tmp_path: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_fails_on_empty_checkpoints_dir(tmp_path: Path, mock_benchmark_file: Path):
     # 1. arrange
     logbook_dir = tmp_path / "run_with_empty_checkpoints"
     checkpoints_dir = logbook_dir / "training" / "checkpoints"
@@ -1036,7 +1046,6 @@ def test_resolve_checkpoints_fails_on_empty_checkpoints_dir(
         model_name_prefix="dms-test",
         eval_name_prefix="bench-v1",
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=1, max_new_tokens=1),
     )
 
@@ -1048,9 +1057,7 @@ def test_resolve_checkpoints_fails_on_empty_checkpoints_dir(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_interval_mode(
-    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_interval_mode(mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path):
     # 1. arrange - use 500M interval on checkpoints from ~100M to ~2B
     config = EvalConfig(
         logbook_dir=mock_logbook_dir_many_checkpoints,
@@ -1058,7 +1065,6 @@ def test_resolve_checkpoints_interval_mode(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="interval", token_interval=500_000_000),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1080,7 +1086,7 @@ def test_resolve_checkpoints_interval_mode(
 
 @pytest.mark.unit
 def test_resolve_checkpoints_interval_mode_with_float_interval(
-    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path, mock_stock_file: Path
+    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path
 ):
     # 1. arrange - use 0.25B (250M) interval expressed as float
     config = EvalConfig(
@@ -1089,7 +1095,6 @@ def test_resolve_checkpoints_interval_mode_with_float_interval(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="interval", token_interval=0.25e9),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1118,7 +1123,6 @@ def test_resolve_checkpoints_interval_mode_with_reverse(
             mode="interval", token_interval=1_000_000_000, reverse=reverse_checkpoints
         ),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1136,9 +1140,7 @@ def test_resolve_checkpoints_interval_mode_with_reverse(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_closest_mode(
-    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_closest_mode(mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path):
     # 1. arrange - request checkpoints near 500M, 1B, 1.5B (but not exact)
     config = EvalConfig(
         logbook_dir=mock_logbook_dir_many_checkpoints,
@@ -1146,7 +1148,6 @@ def test_resolve_checkpoints_closest_mode(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="closest", tokens=[500_000_000, 1_000_000_000, 1_500_000_000]),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1165,7 +1166,7 @@ def test_resolve_checkpoints_closest_mode(
 
 @pytest.mark.unit
 def test_resolve_checkpoints_closest_mode_vs_specific_mode(
-    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path, mock_stock_file: Path
+    mock_logbook_dir_many_checkpoints: Path, mock_benchmark_file: Path
 ):
     """demonstrates the key difference between 'closest' and 'specific' modes.
 
@@ -1181,7 +1182,6 @@ def test_resolve_checkpoints_closest_mode_vs_specific_mode(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="specific", tokens=non_existent_target),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1191,7 +1191,6 @@ def test_resolve_checkpoints_closest_mode_vs_specific_mode(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="closest", tokens=non_existent_target),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1225,7 +1224,6 @@ def test_resolve_checkpoints_closest_mode_with_reverse(
             mode="closest", tokens=[500_000_000, 1_500_000_000], reverse=reverse_checkpoints
         ),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1246,9 +1244,7 @@ def test_resolve_checkpoints_closest_mode_with_reverse(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_with_min_tokens_bound(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_with_min_tokens_bound(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """min_tokens filters out early checkpoints before mode logic runs."""
     # 1. arrange - only consider checkpoints >= 10B tokens
     config = EvalConfig(
@@ -1257,7 +1253,6 @@ def test_resolve_checkpoints_with_min_tokens_bound(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="latest", min_tokens=10e9),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1270,9 +1265,7 @@ def test_resolve_checkpoints_with_min_tokens_bound(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_with_max_tokens_bound(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_with_max_tokens_bound(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """max_tokens filters out late checkpoints before mode logic runs."""
     # 1. arrange - only consider checkpoints <= 1.05B tokens
     # note: actual checkpoint is at 1_000_148_934, slightly above 1e9
@@ -1282,7 +1275,6 @@ def test_resolve_checkpoints_with_max_tokens_bound(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="latest", max_tokens=1_050_000_000),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1295,9 +1287,7 @@ def test_resolve_checkpoints_with_max_tokens_bound(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_with_both_bounds(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_with_both_bounds(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """both min and max bounds applied together."""
     # 1. arrange - only consider checkpoints in [5B, 10.1B] range
     # note: checkpoint at ~10B is 10_000_407_488, slightly above 10e9
@@ -1307,7 +1297,6 @@ def test_resolve_checkpoints_with_both_bounds(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="latest", min_tokens=5e9, max_tokens=10_100_000_000),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1320,9 +1309,7 @@ def test_resolve_checkpoints_with_both_bounds(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_bounds_affect_latest_mode(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_bounds_affect_latest_mode(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """latest mode returns latest *within bounds*, not global latest."""
     # 1. arrange - cap at 5.1B, so "latest" is constrained
     # note: checkpoint at ~5B is 5_000_066_406, slightly above 5e9
@@ -1332,7 +1319,6 @@ def test_resolve_checkpoints_bounds_affect_latest_mode(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="latest", max_tokens=5_100_000_000),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1345,9 +1331,7 @@ def test_resolve_checkpoints_bounds_affect_latest_mode(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_bounds_affect_sweep_mode(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_bounds_affect_sweep_mode(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """sweep mode operates on bounded subset only."""
     # 1. arrange - sweep every 10th checkpoint, but only in [5B, 10.1B] range
     # note: actual checkpoints are slightly above round numbers
@@ -1357,7 +1341,6 @@ def test_resolve_checkpoints_bounds_affect_sweep_mode(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="sweep", every_n=10, min_tokens=5e9, max_tokens=10_100_000_000),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1373,9 +1356,7 @@ def test_resolve_checkpoints_bounds_affect_sweep_mode(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_bounds_affect_interval_mode(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_bounds_affect_interval_mode(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """interval mode operates on bounded subset only."""
     # 1. arrange - 1B interval, but only in [5B, 10B] range
     config = EvalConfig(
@@ -1384,7 +1365,6 @@ def test_resolve_checkpoints_bounds_affect_interval_mode(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="interval", token_interval=1e9, min_tokens=5e9, max_tokens=10e9),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1403,9 +1383,7 @@ def test_resolve_checkpoints_bounds_affect_interval_mode(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_bounds_affect_closest_mode(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_bounds_affect_closest_mode(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """closest mode snaps to checkpoints within bounds only."""
     # 1. arrange - request 1B, 5B, 15B but cap at 10.1B max
     # note: actual checkpoints are slightly above round numbers
@@ -1417,7 +1395,6 @@ def test_resolve_checkpoints_bounds_affect_closest_mode(
             mode="closest", tokens=[int(1e9), int(5e9), int(15e9)], max_tokens=10_100_000_000
         ),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1432,9 +1409,7 @@ def test_resolve_checkpoints_bounds_affect_closest_mode(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_fails_when_bounds_exclude_all(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_fails_when_bounds_exclude_all(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """raises ConfigurationError when bounds are too restrictive."""
     # 1. arrange - bounds that exclude everything (run only goes to ~20B)
     config = EvalConfig(
@@ -1443,7 +1418,6 @@ def test_resolve_checkpoints_fails_when_bounds_exclude_all(
         eval_name_prefix="bench-v1",
         checkpoints=CheckpointSelectionConfig(mode="latest", min_tokens=50e9, max_tokens=100e9),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 
@@ -1454,9 +1428,7 @@ def test_resolve_checkpoints_fails_when_bounds_exclude_all(
 
 
 @pytest.mark.unit
-def test_resolve_checkpoints_bounds_with_realistic_workflow(
-    mock_logbook_dir_full_run: Path, mock_benchmark_file: Path, mock_stock_file: Path
-):
+def test_resolve_checkpoints_bounds_with_realistic_workflow(mock_logbook_dir_full_run: Path, mock_benchmark_file: Path):
     """realistic workflow: evaluate every 2B tokens in the [5B, 15.1B] range."""
     # 1. arrange
     # note: actual checkpoints are slightly above round numbers
@@ -1468,7 +1440,6 @@ def test_resolve_checkpoints_bounds_with_realistic_workflow(
             mode="interval", token_interval=2e9, min_tokens=5e9, max_tokens=15_100_000_000
         ),
         benchmark_path=mock_benchmark_file,
-        stock_path=mock_stock_file,
         beam_search=BeamSearchConfig(beam_size=5, max_new_tokens=50),
     )
 

@@ -27,7 +27,6 @@ def create_eval_config(logbook_path_str: str, eval_name: str, benchmark_path_str
         "logbook_dir": logbook_path_str,
         "eval_name": eval_name,
         "benchmark_path": benchmark_path_str,
-        "stock_path": "data/datasets/paroutes/n1-stock.txt",
         "checkpoints": {
             "mode": "sweep",
             "every_n": 1,

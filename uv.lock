@@ -343,6 +343,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "rdkit" },
     { name = "retrocast" },
+    { name = "safetensors" },
     { name = "torch" },
     { name = "tqdm" },
 ]
@@ -363,8 +364,11 @@ viz = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "accelerate" },
     { name = "ipykernel" },
+    { name = "ischemist" },
     { name = "nbformat" },
+    { name = "plotly" },
     { name = "prek" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -385,17 +389,21 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.11.9" },
     { name = "rdkit", specifier = ">=2025.3.6" },
     { name = "retrocast", git = "https://github.com/ischemist/project-procrustes?branch=master" },
+    { name = "safetensors", specifier = ">=0.6.2" },
     { name = "scikit-learn", marker = "extra == 'analysis'", specifier = ">=1.8.0" },
     { name = "scipy", marker = "extra == 'viz'", specifier = ">=1.16.2" },
     { name = "torch", specifier = ">=2.8.0" },
     { name = "tqdm", specifier = ">=4.67.1" },
 ]
-provides-extras = ["train", "viz", "analysis"]
+provides-extras = ["analysis", "train", "viz"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "accelerate", specifier = ">=1.10.1" },
     { name = "ipykernel", specifier = ">=6.30.1" },
+    { name = "ischemist", specifier = ">=0.1.0" },
     { name = "nbformat", specifier = ">=5.10.4" },
+    { name = "plotly", specifier = ">=6.3.1" },
     { name = "prek", specifier = ">=0.3.8" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-cov", specifier = ">=7.0.0" },
@@ -1447,8 +1455,8 @@ wheels = [
 
 [[package]]
 name = "retrocast"
-version = "0.5.4.dev20"
-source = { git = "https://github.com/ischemist/project-procrustes?branch=master#2215a24f803887bb0a2980335a59ab4f09ac0de3" }
+version = "0.7.0a1"
+source = { git = "https://github.com/ischemist/project-procrustes?branch=master#c763d5689fdf6aee85729ee1f6ae74b74011a51b" }
 dependencies = [
     { name = "packaging" },
     { name = "pydantic" },

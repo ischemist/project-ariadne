@@ -1,4 +1,4 @@
-from retrocast.models.benchmark import BenchmarkSet
+from retrocast.models.task import Benchmark
 from rich.console import Console
 
 from icariadne.data.prompt import PromptMode, SmStrategy, SynthesisSpec
@@ -15,7 +15,7 @@ type SpecWithMeta = tuple[SynthesisSpec, str, int | None]
 
 
 def generate_specs_from_benchmark(
-    benchmark: BenchmarkSet,
+    benchmark: Benchmark,
     prompt_mode: PromptMode,
 ) -> list[SpecWithMeta]:
     """
@@ -44,8 +44,8 @@ def generate_specs_from_benchmark(
 
         # always build dms_route when a primary route is available so we can
         # extract route depth as a batching hint even in T/TS modes.
-        if target_bm.primary_route:
-            dms_route = RouteNode.from_retrocast_route(target_bm.primary_route)
+        if target_bm.acceptable_routes:
+            dms_route = RouteNode.from_retrocast_route(target_bm.acceptable_routes[0])
             route_depth = dms_route.route_depth
         else:
             dms_route = None

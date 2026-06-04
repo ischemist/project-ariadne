@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from retrocast.models.stats import MetricResult, ModelStatistics, ReliabilityFlag, StratifiedMetric
+from retrocast.models.analysis import AnalysisReport, MetricSummary, ReliabilityFlag
 
 from icariadne.analysis.utils import (
     EvalSnapshot,
@@ -640,13 +640,13 @@ bad,0.7,0.0003
 # --- helper factories for evaluation tests ---
 
 
-def _make_metric_result(value: float, ci_lower: float, ci_upper: float) -> MetricResult:
-    """create a minimal MetricResult for testing."""
-    return MetricResult(
+def _make_metric_result(value: float, ci_lower: float, ci_upper: float) -> MetricSummary:
+    """create a minimal MetricSummary for testing."""
+    return MetricSummary(
         value=value,
-        ci_lower=ci_lower,
-        ci_upper=ci_upper,
-        n_samples=100,
+        count=100,
+        ci_low=ci_lower,
+        ci_high=ci_upper,
         reliability=ReliabilityFlag(code="OK", message=""),
     )
 
@@ -656,8 +656,8 @@ def _make_model_statistics(
     top_k_values: dict[int, float] | None = None,
     solvability_overall: float = 0.9,
     solvability_by_group: dict[str, float] | None = None,
-) -> ModelStatistics:
-    """create a minimal ModelStatistics for testing.
+) -> AnalysisReport:
+    """create a minimal AnalysisReport for testing.
 
     args:
         top_k_values: dict mapping k -> accuracy value (e.g., {1: 0.5, 10: 0.8})
@@ -667,28 +667,16 @@ def _make_model_statistics(
     top_k_values = top_k_values or {1: 0.5, 10: 0.8}
     solvability_by_group = solvability_by_group or {}
 
-    top_k_accuracy = {
-        k: StratifiedMetric(
-            metric_name=f"top_{k}_accuracy",
-            overall=_make_metric_result(v, v - 0.05, v + 0.05),
-            by_group={},
-        )
+    metrics = {
+        f"acceptable_reconstruction_top_{k}[task]": _make_metric_result(v, v - 0.05, v + 0.05)
         for k, v in top_k_values.items()
     }
-
-    solvability = StratifiedMetric(
-        metric_name="solvability",
-        overall=_make_metric_result(solvability_overall, solvability_overall - 0.03, solvability_overall + 0.03),
-        by_group={k: _make_metric_result(v, v - 0.03, v + 0.03) for k, v in solvability_by_group.items()},
+    metrics["solv_1[task]_rate"] = _make_metric_result(
+        solvability_overall, solvability_overall - 0.03, solvability_overall + 0.03
     )
-
-    return ModelStatistics(
-        model_name="test_model",
-        benchmark="test_benchmark",
-        stock="test_stock",
-        solvability=solvability,
-        top_k_accuracy=top_k_accuracy,
-    )
+    for group, value in solvability_by_group.items():
+        metrics[f"solv_{group}[task]_rate"] = _make_metric_result(value, value - 0.03, value + 0.03)
+    return AnalysisReport(metrics=metrics)
 
 
 def _create_eval_dir(
@@ -708,7 +696,7 @@ def _create_eval_dir(
             - token_count: int
             - checkpoint_path: str
             - model_name_prefix: str
-            - stats: ModelStatistics (or None to skip stats file)
+            - stats: AnalysisReport (or None to skip stats file)
             - metadata_valid: bool (default True, set False for invalid JSON)
             - metadata_keys: dict (override metadata keys, to test missing keys)
 
@@ -738,10 +726,10 @@ def _create_eval_dir(
             # write invalid JSON
             (cp_dir / "ariadne_metadata.json").write_text("not valid json {{{")
 
-        # write statistics.json.gz if stats provided
+        # write analysis.json.gz if stats provided
         if cp.get("stats") is not None:
-            stats_dict = cp["stats"].model_dump()
-            with gzip.open(cp_dir / "statistics.json.gz", "wt") as f:
+            stats_dict = cp["stats"].model_dump(mode="json")
+            with gzip.open(cp_dir / "analysis.json.gz", "wt") as f:
                 json.dump(stats_dict, f)
 
     return run_dir
@@ -787,7 +775,7 @@ def test_load_evaluation_snapshots_success(tmp_path: Path):
     # verify data loaded correctly
     assert snapshots[0].checkpoint_path == "/path/to/cp1000"
     assert snapshots[0].model_name_prefix == "model_1000"
-    assert snapshots[0].stats.top_k_accuracy[1].overall.value == 0.6
+    assert snapshots[0].stats.metrics["acceptable_reconstruction_top_1[task]"].value == 0.6
 
 
 @pytest.mark.unit
@@ -827,7 +815,7 @@ def test_load_evaluation_snapshots_no_valid_snapshots(tmp_path: Path):
 
 @pytest.mark.unit
 def test_load_evaluation_snapshots_skips_missing_stats(tmp_path: Path):
-    """load_evaluation_snapshots should skip checkpoints without statistics.json.gz."""
+    """load_evaluation_snapshots should skip checkpoints without analysis.json.gz."""
     # 1. arrange
     stats = _make_model_statistics()
     run_dir = _create_eval_dir(
@@ -963,10 +951,10 @@ def test_load_evaluation_snapshots_skips_validation_error(tmp_path: Path):
         / "test_eval"
         / "invalid_stats_checkpoint-beam=50"
         / "test-stock"
-        / "statistics.json.gz"
+        / "analysis.json.gz"
     )
     with gzip.open(invalid_stats_path, "wt") as f:
-        json.dump({"model_name": "broken"}, f)
+        json.dump({"metrics": {"broken": {"value": "not-a-number", "count": 1}}}, f)
 
     # 2. act
     snapshots = load_evaluation_snapshots(run_dir, "test_eval", beam=50)
