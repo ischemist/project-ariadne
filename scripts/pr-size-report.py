@@ -42,7 +42,7 @@ def main() -> None:
 
 def _git_rows(base: str, head: str) -> list[dict[str, int | str]]:
     by_bucket = _empty_buckets()
-    output = subprocess.check_output(["git", "diff", "--numstat", f"{base}...{head}"], text=True)
+    output = subprocess.check_output(["git", "diff", "--numstat", "--no-renames", f"{base}...{head}"], text=True)
     for line in output.splitlines():
         added, deleted, raw_path = line.split("\t", 2)
         if added == "-" or deleted == "-":
@@ -93,7 +93,10 @@ def _archive(ref: str, destination: Path) -> Path:
     destination.mkdir()
     archive = subprocess.run(["git", "archive", ref], check=True, capture_output=True)
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-        tar.extractall(destination, filter="data")
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(destination, filter="data")
+        else:
+            tar.extractall(destination)
     return destination
 
 
@@ -109,13 +112,15 @@ def _tree_files(root: Path) -> list[PurePosixPath]:
 def _cloc_count(root: Path, paths: list[PurePosixPath]) -> dict[str, int]:
     if not paths:
         return {"files": 0, "code": 0}
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8") as file_list:
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as file_list:
         for path in paths:
             file_list.write(str(root / path) + "\n")
-        file_list.flush()
+    try:
         output = subprocess.check_output(["cloc", "--json", "--quiet", f"--list-file={file_list.name}"], text=True)
-    total = json.loads(output)["SUM"]
-    return {"files": int(total["nFiles"]), "code": int(total["code"])}
+    finally:
+        Path(file_list.name).unlink(missing_ok=True)
+    total = json.loads(output).get("SUM", {"nFiles": 0, "code": 0})
+    return {"files": int(total.get("nFiles", 0)), "code": int(total.get("code", 0))}
 
 
 def _empty_buckets() -> dict[str, GitBucket]:
