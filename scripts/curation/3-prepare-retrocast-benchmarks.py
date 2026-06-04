@@ -38,7 +38,7 @@ def _prepare_benchmark(
     benchmark_manifest_path = benchmark_path.parent / f"{benchmark_path.name.removesuffix('.json.gz')}.manifest.json"
     benchmark = load_benchmark(benchmark_path)
     targets_total = len(benchmark.targets)
-    skipped_without_primary_route = sum(target.primary_route is None for target in benchmark.targets.values())
+    skipped_without_primary_route = sum(not target.acceptable_routes for target in benchmark.targets.values())
 
     benchmark_dir = output_root / "1-benchmarks" / benchmark_name
     benchmark_dir.mkdir(parents=True, exist_ok=True)
@@ -63,7 +63,7 @@ def _prepare_benchmark(
         parameters={
             "source_format": "retrocast-benchmark-json-gz",
             "benchmark_name": benchmark.name,
-            "stock_name": benchmark.stock_name,
+            "stock_name": benchmark.default_constraints.stock,
             "prompt_modes": [mode.value for mode in prompt_modes],
             "source_benchmark_file": to_repo_relative_str(benchmark_path),
             "source_benchmark_manifest_file": (

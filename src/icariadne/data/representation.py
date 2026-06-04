@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Any, ClassVar
 
-from retrocast.models.chem import Molecule as RetrocastMolecule
-from retrocast.models.chem import Route as RetrocastRoute
+from retrocast.models.route import Molecule as RetrocastMolecule
+from retrocast.models.route import Route as RetrocastRoute
 
 from icariadne.chem import canonicalize_smiles
 from icariadne.data.sexpr import Atom, List, SExpr
@@ -437,7 +437,7 @@ class RouteNode:
     @classmethod
     def from_retrocast_route(cls, rc_route: RetrocastRoute) -> RouteNode:
         """
-        constructs a RouteNode from a retrocast.models.chem.Route object.
+        constructs a RouteNode from a retrocast.models.route.Route object.
         this acts as the translation layer between the two schemas.
         """
         return cls._from_rc_mol(rc_route.target)
@@ -447,10 +447,10 @@ class RouteNode:
         """
         recursively converts a retrocast Molecule into a dms RouteNode.
         """
-        if rc_mol.is_leaf or not rc_mol.synthesis_step:
+        if rc_mol.product_of is None:
             return cls(smiles=SmilesStr(rc_mol.smiles), children=())
 
-        children = tuple(cls._from_rc_mol(reactant) for reactant in rc_mol.synthesis_step.reactants)
+        children = tuple(cls._from_rc_mol(reactant) for reactant in rc_mol.product_of.reactants)
         return cls(smiles=SmilesStr(rc_mol.smiles), children=children)
 
 

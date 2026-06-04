@@ -1,13 +1,13 @@
 from collections.abc import Iterator
 
-from retrocast.models.benchmark import BenchmarkSet
+from retrocast.models.task import Benchmark
 
 from icariadne.data.representation import RouteNode
 
 
-def stream_primary_routes_from_benchmark(benchmark: BenchmarkSet) -> Iterator[RouteNode]:
-    """stream the primary acceptable route for each benchmark target."""
+def stream_primary_routes_from_benchmark(benchmark: Benchmark) -> Iterator[RouteNode]:
+    """stream the first acceptable route for each benchmark target."""
     for target in benchmark.targets.values():
-        if target.primary_route is None:
+        if not target.acceptable_routes:
             continue
-        yield RouteNode.from_retrocast_route(target.primary_route)
+        yield RouteNode.from_retrocast_route(target.acceptable_routes[0])

@@ -86,7 +86,7 @@ def stream_retrocast_training_route_records(file_path: str | Path) -> Iterator["
     path = Path(file_path)
     for row_index, row in enumerate(stream_jsonl(path), start=1):
         try:
-            yield TrainingRouteRecord.from_json_dict(row)
+            yield TrainingRouteRecord.model_validate(row)
         except (KeyError, TypeError, ValueError, ValidationError) as e:
             raise FileFormatError(
                 f"invalid retrocast training route row {row_index} in {path}: {e}",

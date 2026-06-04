@@ -9,7 +9,11 @@ correctly sets up its internal state and directory structure.
 from pathlib import Path
 
 import pytest
+import retrocast.io
 import yaml
+from retrocast.chem import get_inchi_key
+from retrocast.models.task import Benchmark, Target, TaskConstraints
+from retrocast.typing import SmilesStr
 
 from icariadne.evaluation.config import BeamSearchConfig, EvalConfig
 from icariadne.evaluation.runner import Evaluator
@@ -34,21 +38,35 @@ def mock_eval_setup(tmp_path: Path) -> tuple[EvalConfig, Path, int]:
     with open(logbook_dir / "config.yaml", "w") as f:
         yaml.dump(training_config_content, f)
 
-    # 3. create the benchmark file
-    benchmark_file = tmp_path / "benchmark.json.gz"
-    benchmark_file.touch()
+    # 3. create the benchmark file and conventionally located stock file
+    benchmark_dir = tmp_path / "1-benchmarks" / "definitions"
+    stocks_dir = tmp_path / "1-benchmarks" / "stocks"
+    benchmark_dir.mkdir(parents=True)
+    stocks_dir.mkdir(parents=True)
+    benchmark_file = benchmark_dir / "benchmark.json.gz"
+    retrocast.io.save_json_gz(["CCO"], stocks_dir / "buyables-stock.csv.gz")
+    retrocast.io.save_benchmark(
+        Benchmark(
+            name="benchmark",
+            targets={
+                "target-1": Target(
+                    id="target-1",
+                    smiles=SmilesStr("CCO"),
+                    inchikey=get_inchi_key("CCO"),
+                    acceptable_routes=[],
+                )
+            },
+            default_constraints=TaskConstraints(stock="buyables-stock"),
+        ),
+        benchmark_file,
+    )
 
-    # 4. create the stock file
-    stock_file = tmp_path / "stock.txt"
-    stock_file.touch()
-
-    # 5. create the evaluation config
+    # 4. create the evaluation config
     config = EvalConfig(
         logbook_dir=logbook_dir,
         model_name_prefix="dms-test",
         eval_name_prefix="bench-v1",
         benchmark_path=benchmark_file,
-        stock_path=stock_file,
         beam_search=BeamSearchConfig(beam_size=3, max_new_tokens=10),
     )
 

@@ -14,7 +14,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import retrocast.io
 from pydantic import BaseModel, ValidationError
-from retrocast.models.stats import ModelStatistics
+from retrocast.models.analysis import AnalysisReport, MetricSummary
 
 from icariadne.exceptions import FileFormatError, FileIOError
 
@@ -30,8 +30,8 @@ class EvalSnapshot(BaseModel):
     model_name_prefix: str
     beam_size: int
 
-    # from statistics.json.gz
-    stats: ModelStatistics
+    # from analysis.json.gz
+    stats: AnalysisReport
 
 
 class TimeSeriesData(NamedTuple):
@@ -306,7 +306,7 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
 
     # two-level glob: {model_name}-beam={beam}/{stock_name}/ariadne_metadata.json
     for meta_path in results_root.glob(f"*-beam={beam}/*/ariadne_metadata.json"):
-        stats_path = meta_path.parent / "statistics.json.gz"
+        stats_path = meta_path.parent / "analysis.json.gz"
 
         if not stats_path.exists():
             continue
@@ -316,9 +316,8 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
             with open(meta_path, encoding="utf-8") as f:
                 meta = json.load(f)
 
-            # 2. load stats (retrocast schema)
-            stats_dict = retrocast.io.load_json_gz(stats_path)
-            model_stats = ModelStatistics.model_validate(stats_dict)
+            # 2. load analysis report (retrocast schema)
+            model_stats = retrocast.io.load_analysis_report(stats_path)
 
             snapshots.append(
                 EvalSnapshot(
@@ -330,7 +329,7 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
                 )
             )
 
-        except (OSError, json.JSONDecodeError, ValidationError, ValueError, KeyError) as e:
+        except (OSError, ValidationError, ValueError, KeyError) as e:
             print(f"  (warning) failed to load {meta_path.parent.name}: {e}")
             continue
 
@@ -368,28 +367,25 @@ def extract_metric_series(
         if metric_type == "top_k":
             if param is None:
                 raise ValueError("param (k) required for top_k")
-            k = int(param)
-            # retrocast keys are integers
-            if k in s.stats.top_k_accuracy:
-                # currently only using 'overall', stratification support can be added later
-                metric_result = s.stats.top_k_accuracy[k].overall
+            metric_result = _find_metric(s.stats, f"acceptable_reconstruction_top_{int(param)}[")
 
         elif metric_type == "solvability":
-            # if param is None or 1, use overall solvability
-            # if param > 1, check by_group (assuming ingestion grouped by route count)
-            if param is None or param == 1:
-                metric_result = s.stats.solvability.overall
-            else:
-                key = str(param)
-                if key in s.stats.solvability.by_group:
-                    metric_result = s.stats.solvability.by_group[key]
+            n = 1 if param is None else int(param)
+            metric_result = _find_metric(s.stats, f"solv_{n}[")
 
         if metric_result:
             tokens.append(s.token_count)
             values.append(metric_result.value)
-            lowers.append(metric_result.ci_lower)
-            uppers.append(metric_result.ci_upper)
+            lowers.append(metric_result.ci_low if metric_result.ci_low is not None else metric_result.value)
+            uppers.append(metric_result.ci_high if metric_result.ci_high is not None else metric_result.value)
 
     return TimeSeriesData(
         tokens=np.array(tokens), values=np.array(values), ci_lower=np.array(lowers), ci_upper=np.array(uppers)
     )
+
+
+def _find_metric(report: AnalysisReport, prefix: str) -> MetricSummary | None:
+    for key, metric in sorted(report.metrics.items()):
+        if key.startswith(prefix):
+            return metric
+    return None

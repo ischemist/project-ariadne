@@ -7,6 +7,7 @@ import pytest
 import torch
 import yaml
 from pytest_mock import MockerFixture
+from retrocast.chem import get_inchi_key
 from retrocast.io import load_benchmark
 
 from icariadne.data.curation.analysis import (
@@ -206,44 +207,45 @@ class TestRetrocastTrainingSetHelpers:
     def _make_route_record(*, target_smiles: str, split: str) -> dict[str, object]:
         return {
             "id": f"{split}-{target_smiles}",
+            "split": split,
             "route": {
                 "target": {
                     "smiles": target_smiles,
-                    "inchikey": "OKKJLVBELUTLKV-UHFFFAOYSA-N",
-                    "metadata": {},
-                    "synthesis_step": {
+                    "inchikey": get_inchi_key(target_smiles),
+                    "annotations": {},
+                    "product_of": {
                         "reactants": [
                             {
                                 "smiles": "C",
                                 "inchikey": "VNWKTOKETHGBQD-UHFFFAOYSA-N",
-                                "metadata": {},
-                                "synthesis_step": None,
+                                "annotations": {},
+                                "product_of": None,
                             },
                             {
                                 "smiles": "O",
                                 "inchikey": "XLYOFNOQVPJJNP-UHFFFAOYSA-N",
-                                "metadata": {},
-                                "synthesis_step": None,
+                                "annotations": {},
+                                "product_of": None,
                             },
                         ],
-                        "mapped_smiles": "C.O>>CO",
+                        "mapped_reaction_smiles": "C.O>>CO",
                         "template": None,
                         "reagents": None,
                         "solvents": None,
-                        "metadata": {},
+                        "annotations": {},
                     },
                 },
-                "rank": 1,
-                "metadata": {},
-                "retrocast_version": "0.5.4.dev22",
+                "annotations": {},
+                "schema_version": "2",
             },
-            "source": {
-                "dataset": "all",
-                "raw_indices": [0],
-                "raw_route_hashes": [f"{split}-{target_smiles}-hash"],
-                "patent_ids": [None],
-            },
-            "split": split,
+            "sources": [
+                {
+                    "dataset": "all",
+                    "raw_index": 0,
+                    "raw_route_hash": f"{split}-{target_smiles}-hash",
+                    "patent_id": None,
+                }
+            ],
         }
 
     def test_write_training_sequences_from_retrocast_records(self, tmp_path: Path):
@@ -360,22 +362,22 @@ class TestRetrocastTrainingSetHelpers:
                 "target-1": {
                     "id": "target-1",
                     "smiles": "CO",
-                    "inchi_key": "OKKJLVBELUTLKV-UHFFFAOYSA-N",
-                    "metadata": {},
+                    "inchikey": "OKKJLVBELUTLKV-UHFFFAOYSA-N",
+                    "annotations": {},
                     "acceptable_routes": [route_a],
                 },
                 "target-2": {
                     "id": "target-2",
                     "smiles": "CCO",
-                    "inchi_key": "LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
-                    "metadata": {},
+                    "inchikey": "LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
+                    "annotations": {},
                     "acceptable_routes": [route_b],
                 },
                 "target-3": {
                     "id": "target-3",
                     "smiles": "O",
-                    "inchi_key": "XLYOFNOQVPJJNP-UHFFFAOYSA-N",
-                    "metadata": {},
+                    "inchikey": "XLYOFNOQVPJJNP-UHFFFAOYSA-N",
+                    "annotations": {},
                     "acceptable_routes": [],
                 },
             },

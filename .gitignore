@@ -76,3 +76,5 @@ data/retrocast/**/*.gz
 data/logbooks/archive
 .private
 .practices/
+data/retrocast/retrocast-v0.6/
+data/retrocast/training/paroutes/retrocast-v0.6/
