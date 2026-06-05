@@ -198,6 +198,7 @@ class EvalConfig(BaseModel):
     prompt_mode: PromptMode = PromptMode.T
 
     benchmark_path: FilePath
+    score_benchmark_paths: list[FilePath] | None = None
 
     beam_search: BeamSearchConfig
 
@@ -222,6 +223,10 @@ class EvalConfig(BaseModel):
     def model_config_path(self) -> Path:
         """infers the path to the training config."""
         return self.logbook_dir / "config.yaml"
+
+    @property
+    def resolved_score_benchmark_paths(self) -> list[Path]:
+        return list(self.score_benchmark_paths or [self.benchmark_path])
 
     def resolve_checkpoints(self) -> list[CheckpointInfo]:
         """orchestrates discovery and filtering."""

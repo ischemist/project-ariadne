@@ -16,8 +16,9 @@ from retrocast.io import (
     save_json_gz,
 )
 from retrocast.io.provenance import create_manifest
-from retrocast.metrics.constraints import TaskConstraintChecker
+from retrocast.metrics import RequiredLeavesChecker, RouteDepthChecker, StockTerminationChecker
 from retrocast.models.provenance import Manifest
+from retrocast.models.task import Benchmark, StockTerminationConstraint
 from retrocast.utils.timing import ExecutionTimer
 from retrocast.visualization.report import create_analysis_table, generate_markdown_report
 from retrocast.workflow.analyze import analyze
@@ -33,11 +34,21 @@ from icariadne.model.config import ModelConfig
 from icariadne.planner import SynthesisPlanner
 
 console = Console()
+DMS_ADAPTER = "dms"
 
 
 def get_real_stem(path: Path) -> str:
     """get filename without ANY extensions."""
     return path.name.removesuffix("".join(path.suffixes))
+
+
+def benchmark_stock_names(benchmark: Benchmark) -> list[str]:
+    names = set()
+    for target_id in benchmark.targets:
+        for constraint in benchmark.effective_constraints(target_id):
+            if isinstance(constraint, StockTerminationConstraint):
+                names.add(constraint.stock)
+    return sorted(names)
 
 
 class Evaluator:
@@ -64,15 +75,10 @@ class Evaluator:
         # retrocast directory layout setup
         self.rc_root = self.config.retrocast_export_root
         self.rc_benchmark_name = self.config.eval_name
-        benchmark = retrocast.io.load_benchmark(config.benchmark_path)
-        stock_name = benchmark.default_constraints.stock
-        assert stock_name is not None
         self.dirs: dict[str, Path] = {
             "benchmarks": self.config.benchmark_path.parent,  # assuming standard layout, or just use path
             "raw": self.rc_root / "2-raw" / self.retrocast_model_name / self.rc_benchmark_name,
             "processed": self.rc_root / "3-processed" / self.rc_benchmark_name / self.retrocast_model_name,
-            "scored": self.rc_root / "4-scored" / self.rc_benchmark_name / self.retrocast_model_name / stock_name,
-            "results": self.rc_root / "5-results" / self.rc_benchmark_name / self.retrocast_model_name / stock_name,
         }
 
         for d in self.dirs.values():
@@ -93,11 +99,9 @@ class Evaluator:
         # 2. ingest (standardize)
         proc_path = self._step_ingest(raw_path)
 
-        # 3. score (evaluate against stock)
-        scored_path = self._step_score(proc_path)
-
-        # 4. analyze (statistics)
-        self._step_analyze(scored_path)
+        for score_benchmark_path in self.config.resolved_score_benchmark_paths:
+            scored_path = self._step_score(proc_path, score_benchmark_path)
+            self._step_analyze(scored_path, score_benchmark_path)
 
     def _step_inference(self) -> Path:
         """runs dms beam search -> 2-raw"""
@@ -195,6 +199,7 @@ class Evaluator:
             outputs=[(out_path, results, "unknown"), (stats_path, timer.to_model(), "unknown")],
             root_dir=self.rc_root,
             parameters={"beam_size": self.config.beam_search.beam_size, "prompt_mode": self.config.prompt_mode.value},
+            directives={"adapter": DMS_ADAPTER, "raw_results_filename": out_path.name},
             statistics={"n_targets": len(results)},
         )
         self._write_manifest(manifest, manifest_path)
@@ -230,7 +235,7 @@ class Evaluator:
             sources=[raw_path, self.config.benchmark_path],
             outputs=[(out_path, candidates, "unknown")],
             root_dir=self.rc_root,
-            parameters={"adapter": "dms"},
+            parameters={"adapter": DMS_ADAPTER},
             statistics={
                 "n_targets": len(candidates),
                 "n_candidates": sum(len(items) for items in candidates.values()),
@@ -239,10 +244,12 @@ class Evaluator:
         self._write_manifest(manifest, manifest_path)
         return out_path
 
-    def _step_score(self, candidates_path: Path) -> Path:
+    def _step_score(self, candidates_path: Path, score_benchmark_path: Path) -> Path:
         """processed -> 4-scored"""
-        out_path = self.dirs["scored"] / "evaluation.json.gz"
-        manifest_path = self.dirs["scored"] / "manifest.json"
+        score_dir = self._score_dir(score_benchmark_path)
+        score_dir.mkdir(parents=True, exist_ok=True)
+        out_path = score_dir / "evaluation.json.gz"
+        manifest_path = score_dir / "manifest.json"
 
         if not self.force_recalculate and out_path.exists() and manifest_path.exists():
             console.log(f"[dim]skipping score (artifact exists: {out_path})[/]")
@@ -251,13 +258,16 @@ class Evaluator:
         if self.force_recalculate and out_path.exists():
             console.log(f"[yellow]forcing re-score of {candidates_path.name}...[/]")
 
-        benchmark = retrocast.io.load_benchmark(self.config.benchmark_path)
-        benchmark.name = self.rc_benchmark_name
+        benchmark = retrocast.io.load_benchmark(score_benchmark_path)
         candidates = load_collected_candidates(candidates_path)
-        stock_name = benchmark.default_constraints.stock
-        assert stock_name is not None
-        stock_path = self.config.benchmark_path.parent.parent / "stocks" / f"{stock_name}.csv.gz"
-        stock = retrocast.io.load_stock_file(stock_path, return_as="inchikey")
+        stock_paths = {
+            stock_name: score_benchmark_path.parent.parent / "stocks" / f"{stock_name}.csv.gz"
+            for stock_name in benchmark_stock_names(benchmark)
+        }
+        stocks = {
+            stock_name: retrocast.io.load_stock_file(stock_path, return_as="inchikey")
+            for stock_name, stock_path in stock_paths.items()
+        }
 
         stats_path = self.dirs["raw"] / "execution_stats.json.gz"
         exec_stats = None
@@ -269,11 +279,11 @@ class Evaluator:
         results = score(
             predictions=candidates,
             task=benchmark,
-            constraint_checker=TaskConstraintChecker(
-                stock=set(stock),
-                stock_name=stock_name,
-                match_level=InChIKeyLevel.FULL,
-            ),
+            constraint_checkers=[
+                StockTerminationChecker(stocks=stocks, match_level=InChIKeyLevel.FULL),
+                RequiredLeavesChecker(match_level=InChIKeyLevel.FULL),
+                RouteDepthChecker(),
+            ],
             acceptable_match_level=InChIKeyLevel.FULL,
             execution_stats=exec_stats,
         )
@@ -282,27 +292,31 @@ class Evaluator:
 
         manifest = create_manifest(
             action="retrocast-score",
-            sources=[candidates_path, stock_path, self.config.benchmark_path],
+            sources=[candidates_path, *stock_paths.values(), score_benchmark_path],
             outputs=[(out_path, results, "unknown")],  # results object isn't a route dict, use unknown
             root_dir=self.rc_root,
             statistics={
                 "n_targets": len(results.targets),
                 "n_candidates": sum(len(target.candidates) for target in results.targets.values()),
+                "metric_label": results.metric_label,
+                "stock_names": sorted(stock_paths),
             },
         )
         self._write_manifest(manifest, manifest_path)
         return out_path
 
-    def _step_analyze(self, scored_path: Path) -> None:
+    def _step_analyze(self, scored_path: Path, score_benchmark_path: Path) -> None:
         """scored -> 5-results"""
-        out_path = self.dirs["results"] / "analysis.json.gz"
-        manifest_path = self.dirs["results"] / "manifest.json"
+        results_dir = self._results_dir(score_benchmark_path)
+        results_dir.mkdir(parents=True, exist_ok=True)
+        out_path = results_dir / "analysis.json.gz"
+        manifest_path = results_dir / "manifest.json"
 
         # always re-run analysis if requested, it's fast
         eval_results = retrocast.io.load_evaluation(scored_path)
 
         # sidecar file for precise plotting
-        metadata_path = self.dirs["results"] / "ariadne_metadata.json"
+        metadata_path = results_dir / "ariadne_metadata.json"
 
         stats = analyze(eval_results)
 
@@ -313,12 +327,15 @@ class Evaluator:
             "checkpoint_path": str(self.checkpoint_path),
             "model_name_prefix": self.config.model_name_prefix,
             "retrocast_model_name": self.retrocast_model_name,
+            "prompt_benchmark": get_real_stem(self.config.benchmark_path),
+            "score_benchmark": get_real_stem(score_benchmark_path),
+            "task_label": eval_results.metric_label,
         }
         with open(metadata_path, "w") as f:
             json.dump(metadata, f, indent=2)
 
         # generate report
-        with open(self.dirs["results"] / "report.md", "w") as f:
+        with open(results_dir / "report.md", "w") as f:
             f.write(generate_markdown_report(stats, title=self.retrocast_model_name))
 
         manifest = create_manifest(
@@ -334,7 +351,25 @@ class Evaluator:
         console.print()
         table = create_analysis_table(stats, title=self.retrocast_model_name)
         console.print(table)
-        console.log(f"analysis complete. report at [green]{self.dirs['results'] / 'report.md'}[/]")
+        console.log(f"analysis complete. report at [green]{results_dir / 'report.md'}[/]")
+
+    def _score_dir(self, score_benchmark_path: Path) -> Path:
+        return (
+            self.rc_root
+            / "4-scored"
+            / self.rc_benchmark_name
+            / self.retrocast_model_name
+            / f"score={get_real_stem(score_benchmark_path)}"
+        )
+
+    def _results_dir(self, score_benchmark_path: Path) -> Path:
+        return (
+            self.rc_root
+            / "5-results"
+            / self.rc_benchmark_name
+            / self.retrocast_model_name
+            / f"score={get_real_stem(score_benchmark_path)}"
+        )
 
     def _write_manifest(self, manifest: Manifest, path: Path) -> None:
         with open(path, "w") as f:

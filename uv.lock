@@ -1455,8 +1455,8 @@ wheels = [
 
 [[package]]
 name = "retrocast"
-version = "0.7.0a1"
-source = { git = "https://github.com/ischemist/project-procrustes?branch=master#c763d5689fdf6aee85729ee1f6ae74b74011a51b" }
+version = "0.7.0a2.dev4"
+source = { git = "https://github.com/ischemist/project-procrustes?branch=master#ab0b30e9671a2ca11abc770131e0d40aa9a2ae9d" }
 dependencies = [
     { name = "packaging" },
     { name = "pydantic" },

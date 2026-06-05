@@ -11,7 +11,7 @@ import pytest
 import retrocast.io
 from retrocast.chem import get_inchi_key
 from retrocast.models.route import Molecule, Reaction, Route
-from retrocast.models.task import Benchmark, Target
+from retrocast.models.task import Benchmark, RequiredLeavesConstraint, RouteDepthConstraint, Target
 from retrocast.typing import InChIKeyStr, SmilesStr
 
 from icariadne.chem import canonicalize_smiles
@@ -55,19 +55,16 @@ def minimal_benchmark() -> Benchmark:
         acceptable_routes=[route],
     )
 
-    # target without a route (for testing skip behavior)
-    target_without_route = Target(
-        id="target-2",
-        smiles=SmilesStr("CCC"),
-        inchikey=_inchikey("CCC"),
-        annotations={},
-        acceptable_routes=[],
-    )
-
     return Benchmark(
         name="test-benchmark",
         description="minimal test benchmark",
-        targets={"target-1": target_with_route, "target-2": target_without_route},
+        targets={"target-1": target_with_route},
+        constraints={
+            "target-1": [
+                RouteDepthConstraint(max_depth=1),
+                RequiredLeavesConstraint(smiles=[SmilesStr("CC")]),
+            ],
+        },
     )
 
 
@@ -83,8 +80,7 @@ def test_generate_specs_mode_T_query_only(minimal_benchmark: Benchmark):
     specs_with_ids = generate_specs_from_benchmark(minimal_benchmark, prompt_mode)
 
     # 3. assert
-    # mode T doesn't require route info, so both targets should produce specs
-    assert len(specs_with_ids) == 2
+    assert len(specs_with_ids) == 1
 
     # check that specs contain only query, no route depth or required leaves
     for spec, _target_id, _hint in specs_with_ids:
@@ -102,10 +98,8 @@ def test_generate_specs_mode_T_hint_populated_for_targets_with_route(minimal_ben
     specs_with_ids = generate_specs_from_benchmark(minimal_benchmark, prompt_mode)
 
     # 3. assert
-    # target-1 has a route → hint should be 1; target-2 has no route → hint should be None
     hints_by_id = {tid: hint for _, tid, hint in specs_with_ids}
     assert hints_by_id["target-1"] == 1
-    assert hints_by_id["target-2"] is None
 
 
 @pytest.mark.unit
@@ -174,8 +168,7 @@ def test_generate_specs_mode_TSe_expands_to_each_sm(minimal_benchmark: Benchmark
     specs_with_ids = generate_specs_from_benchmark(minimal_benchmark, prompt_mode)
 
     # 3. assert
-    # target-1 has 2 starting materials (CC and O), so we get 2 specs
-    assert len(specs_with_ids) == 2
+    assert len(specs_with_ids) == 1
 
     # each spec should have exactly one required_sm
     for spec, target_id, hint in specs_with_ids:
@@ -185,9 +178,8 @@ def test_generate_specs_mode_TSe_expands_to_each_sm(minimal_benchmark: Benchmark
         assert len(spec.required_leaves) == 1
         assert hint == 1
 
-    # the two specs should have different required leaves
     all_sms = {spec.required_leaves[0] for spec, _, _ in specs_with_ids if spec.required_leaves is not None}
-    assert all_sms == {"CC", "O"}
+    assert all_sms == {"CC"}
 
 
 @pytest.mark.unit
@@ -199,7 +191,7 @@ def test_generate_specs_mode_TLSe_includes_length_and_each_sm(minimal_benchmark:
     specs_with_ids = generate_specs_from_benchmark(minimal_benchmark, prompt_mode)
 
     # 3. assert
-    assert len(specs_with_ids) == 2
+    assert len(specs_with_ids) == 1
 
     for spec, _, hint in specs_with_ids:
         assert spec.route_depth == 1
@@ -218,11 +210,11 @@ def test_generate_specs_preserves_target_id(minimal_benchmark: Benchmark):
 
     # 3. assert
     target_ids = {target_id for _, target_id, _ in specs_with_ids}
-    assert target_ids == {"target-1", "target-2"}
+    assert target_ids == {"target-1"}
 
 
 @pytest.mark.unit
-def test_generate_specs_skips_targets_without_route_when_required(minimal_benchmark: Benchmark):
+def test_generate_specs_uses_constraints_without_route_lookup(minimal_benchmark: Benchmark):
     # 1. arrange
     # any mode that requires route info (length or SM)
     prompt_mode = PromptMode.TL
@@ -231,10 +223,8 @@ def test_generate_specs_skips_targets_without_route_when_required(minimal_benchm
     specs_with_ids = generate_specs_from_benchmark(minimal_benchmark, prompt_mode)
 
     # 3. assert
-    # target-2 has no route, so it should be skipped
     target_ids = {target_id for _, target_id, _ in specs_with_ids}
-    assert "target-2" not in target_ids
-    assert "target-1" in target_ids
+    assert target_ids == {"target-1"}
 
 
 @pytest.mark.unit
@@ -308,9 +298,8 @@ def test_generate_specs_mode_TSc_uses_combined_sms(minimal_benchmark: Benchmark)
     assert spec.query == "CCO"
     assert spec.route_depth is None  # TSc doesn't include length in prompt
     assert spec.required_leaves is not None
-    # should contain ALL starting materials (2 in this case: CC and O)
-    assert len(spec.required_leaves) == 2
-    assert set(spec.required_leaves) == {"CC", "O"}
+    assert len(spec.required_leaves) == 1
+    assert set(spec.required_leaves) == {"CC"}
     assert hint == 1
 
 
@@ -331,9 +320,8 @@ def test_generate_specs_mode_TLSc_includes_length_and_combined_sms(minimal_bench
     assert spec.query == "CCO"
     assert spec.route_depth == 1  # TLSc includes length
     assert spec.required_leaves is not None
-    # should contain ALL starting materials (2 in this case: CC and O)
-    assert len(spec.required_leaves) == 2
-    assert set(spec.required_leaves) == {"CC", "O"}
+    assert len(spec.required_leaves) == 1
+    assert set(spec.required_leaves) == {"CC"}
     assert hint == 1
 
 
