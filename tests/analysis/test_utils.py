@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 from retrocast import AnalysisReport
+
+# test fixture helpers need concrete metric payload types that are not public top-level exports.
 from retrocast.models import MetricSummary, ReliabilityFlag
 
 from icariadne.analysis.utils import (
