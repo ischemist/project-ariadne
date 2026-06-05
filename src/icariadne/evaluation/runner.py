@@ -260,6 +260,16 @@ class Evaluator:
 
         benchmark = retrocast.io.load_benchmark(score_benchmark_path)
         candidates = load_collected_candidates(candidates_path)
+        candidate_ids = set(candidates)
+        target_ids = set(benchmark.targets)
+        if candidate_ids != target_ids:
+            missing = sorted(target_ids - candidate_ids)
+            extra = sorted(candidate_ids - target_ids)
+            raise ValueError(
+                f"{score_benchmark_path.name}: score benchmark targets do not match candidates "
+                f"(missing={len(missing)} {missing[:5]}, extra={len(extra)} {extra[:5]})"
+            )
+
         stock_paths = {
             stock_name: score_benchmark_path.parent.parent / "stocks" / f"{stock_name}.csv.gz"
             for stock_name in benchmark_stock_names(benchmark)

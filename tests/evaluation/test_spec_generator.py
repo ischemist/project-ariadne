@@ -216,7 +216,7 @@ def test_generate_specs_preserves_target_id(minimal_benchmark: Benchmark):
 @pytest.mark.unit
 def test_generate_specs_uses_constraints_without_route_lookup(minimal_benchmark: Benchmark):
     # 1. arrange
-    # any mode that requires route info (length or SM)
+    minimal_benchmark.targets["target-1"].acceptable_routes = []
     prompt_mode = PromptMode.TL
 
     # 2. act
@@ -225,6 +225,19 @@ def test_generate_specs_uses_constraints_without_route_lookup(minimal_benchmark:
     # 3. assert
     target_ids = {target_id for _, target_id, _ in specs_with_ids}
     assert target_ids == {"target-1"}
+
+
+@pytest.mark.unit
+def test_generate_specs_deepest_requires_single_leaf_constraint(minimal_benchmark: Benchmark):
+    # 1. arrange
+    minimal_benchmark.constraints["target-1"] = [
+        RouteDepthConstraint(max_depth=1),
+        RequiredLeavesConstraint(smiles=[SmilesStr("CC"), SmilesStr("O")]),
+    ]
+
+    # 2. act / assert
+    with pytest.raises(ValueError, match="requires exactly one required leaf constraint"):
+        generate_specs_from_benchmark(minimal_benchmark, PromptMode.TSd)
 
 
 @pytest.mark.unit

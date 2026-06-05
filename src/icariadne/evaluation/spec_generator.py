@@ -59,6 +59,12 @@ def generate_specs_from_benchmark(
             required_leaves_options: list[list[str] | None] = [None]
         elif prompt_mode.sm_strategy == SmStrategy.EACH:
             required_leaves_options = [[leaf] for leaf in required_leaves]
+        elif prompt_mode.sm_strategy == SmStrategy.DEEPEST:
+            if len(required_leaves) != 1:
+                raise ValueError(
+                    f"{target_id}: prompt mode {prompt_mode.value} requires exactly one required leaf constraint"
+                )
+            required_leaves_options = [required_leaves]
         else:
             required_leaves_options = [required_leaves]
 
