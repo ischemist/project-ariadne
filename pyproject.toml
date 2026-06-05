@@ -8,7 +8,7 @@ authors = [{ name = "Anton Morgunov", email = "anton@ischemist.com" }]
 dependencies = [
   "pydantic>=2.11.9",
   "rdkit>=2025.3.6",
-  "retrocast>=0.7.0",
+  "retrocast>=0.7.1",
   "safetensors>=0.6.2",
   "torch>=2.8.0",
   "tqdm>=4.67.1",

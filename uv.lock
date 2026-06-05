@@ -388,7 +388,7 @@ requires-dist = [
     { name = "plotly", marker = "extra == 'viz'", specifier = ">=6.3.1" },
     { name = "pydantic", specifier = ">=2.11.9" },
     { name = "rdkit", specifier = ">=2025.3.6" },
-    { name = "retrocast", specifier = ">=0.7.0" },
+    { name = "retrocast", specifier = ">=0.7.1" },
     { name = "safetensors", specifier = ">=0.6.2" },
     { name = "scikit-learn", marker = "extra == 'analysis'", specifier = ">=1.8.0" },
     { name = "scipy", marker = "extra == 'viz'", specifier = ">=1.16.2" },
@@ -1455,7 +1455,7 @@ wheels = [
 
 [[package]]
 name = "retrocast"
-version = "0.7.0"
+version = "0.7.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
@@ -1465,9 +1465,9 @@ dependencies = [
     { name = "rich" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/65/21/d1f0cb6bbcf0f8a0a53572e407ff01831ba256e2ce6ebdfdd04d427c7240/retrocast-0.7.0.tar.gz", hash = "sha256:6bb14d4cb8cffa76f6e72f81c0a456443d1e16332b68602564472d7f1c87cc94", size = 117674, upload-time = "2026-06-05T11:19:56.584Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/35/ba/7e6ecb73be71136f263668548af3a6c703ea0650d85295d7ece343b098e7/retrocast-0.7.1.tar.gz", hash = "sha256:4fc92930e22485432c28bf234c7088f1b2dfa349ad6a21a74e4dfd6a9a0b1584", size = 117691, upload-time = "2026-06-05T18:42:45.033Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2d/bd/14b173045e59ef4eab892e912409668ee4a737db963c01fb987312aca68a/retrocast-0.7.0-py3-none-any.whl", hash = "sha256:f6add3d590bae6e39b9fb59818e458f8534a5bfb7511f025d51ae48faf64075d", size = 159729, upload-time = "2026-06-05T11:19:57.59Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/cd/aa11c64e25c7887ceb7c2df094d899e4ddc71018289ff6cb264e8368e282/retrocast-0.7.1-py3-none-any.whl", hash = "sha256:1e0b026d3feb14b6dff01109941334fe733aa558ebcb546dc273b78b2b9b4f1b", size = 159751, upload-time = "2026-06-05T18:42:46.254Z" },
 ]
 
 [[package]]

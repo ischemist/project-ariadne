@@ -1,6 +1,5 @@
 import json
 import time
-from dataclasses import asdict
 from pathlib import Path
 
 import retrocast.io
@@ -14,7 +13,7 @@ from retrocast.io import (
     save_analysis_report,
     save_collected_candidates,
     save_evaluation,
-    save_json_gz,
+    save_execution_stats,
 )
 from retrocast.io.provenance import create_manifest
 from retrocast.metrics import RequiredLeavesChecker, RouteDepthChecker, StockTerminationChecker
@@ -190,7 +189,7 @@ class Evaluator:
 
             # final save
             retrocast.io.save_json_gz(results, out_path)
-            save_json_gz(asdict(timer.to_model()), stats_path)
+            save_execution_stats(timer.to_model(), stats_path)
 
         # 5. create manifest
         manifest = create_manifest(
