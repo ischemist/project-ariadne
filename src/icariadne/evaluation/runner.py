@@ -1,10 +1,10 @@
 import json
 import time
-from dataclasses import asdict
 from pathlib import Path
 
 import retrocast.io
 import yaml
+from retrocast import Benchmark, StockTerminationConstraint
 from retrocast.adapters.dms import DirectMultiStepAdapter
 from retrocast.chem import InChIKeyLevel
 from retrocast.io import (
@@ -13,12 +13,11 @@ from retrocast.io import (
     save_analysis_report,
     save_collected_candidates,
     save_evaluation,
-    save_json_gz,
+    save_execution_stats,
 )
 from retrocast.io.provenance import create_manifest
 from retrocast.metrics import RequiredLeavesChecker, RouteDepthChecker, StockTerminationChecker
 from retrocast.models.provenance import Manifest
-from retrocast.models.task import Benchmark, StockTerminationConstraint
 from retrocast.utils.timing import ExecutionTimer
 from retrocast.visualization.report import create_analysis_table, generate_markdown_report
 from retrocast.workflow.analyze import analyze
@@ -190,7 +189,7 @@ class Evaluator:
 
             # final save
             retrocast.io.save_json_gz(results, out_path)
-            save_json_gz(asdict(timer.to_model()), stats_path)
+            save_execution_stats(timer.to_model(), stats_path)
 
         # 5. create manifest
         manifest = create_manifest(

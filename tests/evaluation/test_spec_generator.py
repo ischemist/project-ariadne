@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 import retrocast.io
+from retrocast import Benchmark, RequiredLeavesConstraint, RouteDepthConstraint, Target
 from retrocast.chem import get_inchi_key
-from retrocast.models.route import Molecule, Reaction, Route
-from retrocast.models.task import Benchmark, RequiredLeavesConstraint, RouteDepthConstraint, Target
+from retrocast.models import Molecule, Reaction, Route
 from retrocast.typing import InChIKeyStr, SmilesStr
 
 from icariadne.chem import canonicalize_smiles

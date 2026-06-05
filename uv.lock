@@ -388,7 +388,7 @@ requires-dist = [
     { name = "plotly", marker = "extra == 'viz'", specifier = ">=6.3.1" },
     { name = "pydantic", specifier = ">=2.11.9" },
     { name = "rdkit", specifier = ">=2025.3.6" },
-    { name = "retrocast", git = "https://github.com/ischemist/project-procrustes?branch=master" },
+    { name = "retrocast", specifier = ">=0.7.1" },
     { name = "safetensors", specifier = ">=0.6.2" },
     { name = "scikit-learn", marker = "extra == 'analysis'", specifier = ">=1.8.0" },
     { name = "scipy", marker = "extra == 'viz'", specifier = ">=1.16.2" },
@@ -1455,8 +1455,8 @@ wheels = [
 
 [[package]]
 name = "retrocast"
-version = "0.7.0a2.dev4"
-source = { git = "https://github.com/ischemist/project-procrustes?branch=master#ab0b30e9671a2ca11abc770131e0d40aa9a2ae9d" }
+version = "0.7.1"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
     { name = "pydantic" },
@@ -1464,6 +1464,10 @@ dependencies = [
     { name = "rdkit" },
     { name = "rich" },
     { name = "tqdm" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/35/ba/7e6ecb73be71136f263668548af3a6c703ea0650d85295d7ece343b098e7/retrocast-0.7.1.tar.gz", hash = "sha256:4fc92930e22485432c28bf234c7088f1b2dfa349ad6a21a74e4dfd6a9a0b1584", size = 117691, upload-time = "2026-06-05T18:42:45.033Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f2/cd/aa11c64e25c7887ceb7c2df094d899e4ddc71018289ff6cb264e8368e282/retrocast-0.7.1-py3-none-any.whl", hash = "sha256:1e0b026d3feb14b6dff01109941334fe733aa558ebcb546dc273b78b2b9b4f1b", size = 159751, upload-time = "2026-06-05T18:42:46.254Z" },
 ]
 
 [[package]]
