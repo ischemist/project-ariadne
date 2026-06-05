@@ -14,6 +14,8 @@ REMOTE_SERVERS=()
 DATA_TO_UPLOAD=(
     "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5"
     "data/retrocast/training/paroutes/v2026-05-12/route-holdout-n1-n5"
+    "data/retrocast/1-benchmarks/definitions"
+    "data/retrocast/1-benchmarks/stocks"
     "data/retrocast/1-benchmarks/mkt-cnv-160/eval-sequences"
     "data/retrocast/1-benchmarks/mkt-lin-500/eval-sequences"
 )

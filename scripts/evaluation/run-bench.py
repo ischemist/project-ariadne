@@ -39,6 +39,11 @@ def main() -> None:
     parser.add_argument(
         "--recalculate", action="store_true", help="force recalculation of metrics even if results exist."
     )
+    parser.add_argument(
+        "--require-existing-raw",
+        action="store_true",
+        help="fail instead of running inference when raw predictions are missing.",
+    )
     args = parser.parse_args()
 
     config_path: Path = args.config_path
@@ -95,6 +100,7 @@ def main() -> None:
                 token_count=checkpoint_info.tokens,
                 device=args.device,
                 force_recalculate=args.recalculate,
+                require_existing_raw=args.require_existing_raw,
             )
             evaluator.run_pipeline()
 

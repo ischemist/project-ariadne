@@ -1,10 +1,8 @@
 """
-queue r4 retrocast v0.7 re-evaluations.
+queue selected r4 tsd prompt evaluations.
 
-example:
-    uv run scripts/evaluation/queue-r4-retrocast-evals.py \
-        --storage-logbook-root /home/ubuntu/ischemist/logbooks \
-        --device cuda:0
+this is the expensive path: it runs new model inference because the prompt now
+includes a required deepest leaf.
 """
 
 import argparse
@@ -24,26 +22,12 @@ RUN_NAMES = [
     "r4-causal-12x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3",
 ]
 BENCHMARK_DIR = "data/retrocast/1-benchmarks/definitions"
-SCORE_BENCHMARKS = [
-    f"{BENCHMARK_DIR}/mkt-cnv-160.json.gz",
-    f"{BENCHMARK_DIR}/mkt-cnv-160-depth.json.gz",
-    f"{BENCHMARK_DIR}/mkt-cnv-160-leaf.json.gz",
-    f"{BENCHMARK_DIR}/mkt-cnv-160-leaf-depth.json.gz",
-]
-EVALS = [
-    {
-        "filename": "rc-mkt-cnv-160-depth.yaml",
-        "eval_name_prefix": "rc-mkt-cnv-160-depth",
-        "prompt_mode": "TL",
-        "benchmark_path": f"{BENCHMARK_DIR}/mkt-cnv-160-depth.json.gz",
-    },
-    {
-        "filename": "rc-mkt-cnv-160-leaf.yaml",
-        "eval_name_prefix": "rc-mkt-cnv-160-leaf",
-        "prompt_mode": "TSd",
-        "benchmark_path": f"{BENCHMARK_DIR}/mkt-cnv-160-leaf.json.gz",
-    },
-]
+TSD_EVAL = {
+    "filename": "rc-mkt-cnv-160-leaf-tsd.yaml",
+    "eval_name_prefix": "rc-mkt-cnv-160-leaf",
+    "prompt_mode": "TSd",
+    "benchmark_path": f"{BENCHMARK_DIR}/mkt-cnv-160-leaf.json.gz",
+}
 
 
 def load_existing_config(run_dir: Path) -> dict[str, Any]:
@@ -89,7 +73,7 @@ def stage_run(storage_run_dir: Path, stage_run_dir: Path, relink_checkpoints: bo
     stage_checkpoint_dir.symlink_to(storage_checkpoint_dir, target_is_directory=True)
 
 
-def write_eval_configs(run_dir: Path, dry_run: bool) -> list[Path]:
+def write_tsd_config(run_dir: Path, dry_run: bool) -> Path:
     eval_dir = run_dir / "evaluations"
     if not dry_run:
         existing = load_existing_config(run_dir)
@@ -101,28 +85,25 @@ def write_eval_configs(run_dir: Path, dry_run: bool) -> list[Path]:
             "beam_search": {},
         }
 
-    config_paths = []
-    for eval_spec in EVALS:
-        config = {
-            "logbook_dir": str(run_dir),
-            "model_name_prefix": existing["model_name_prefix"],
-            "eval_name_prefix": eval_spec["eval_name_prefix"],
-            "prompt_mode": eval_spec["prompt_mode"],
-            "benchmark_path": eval_spec["benchmark_path"],
-            "score_benchmark_paths": SCORE_BENCHMARKS,
-            "checkpoints": existing["checkpoints"],
-            "beam_search": existing["beam_search"],
-        }
-        path = eval_dir / eval_spec["filename"]
-        if not dry_run:
-            with open(path, "w") as f:
-                yaml.dump(config, f, sort_keys=False, indent=2)
-        config_paths.append(path)
-    return config_paths
+    config = {
+        "logbook_dir": str(run_dir),
+        "model_name_prefix": existing["model_name_prefix"],
+        "eval_name_prefix": TSD_EVAL["eval_name_prefix"],
+        "prompt_mode": TSD_EVAL["prompt_mode"],
+        "benchmark_path": TSD_EVAL["benchmark_path"],
+        "score_benchmark_paths": [TSD_EVAL["benchmark_path"]],
+        "checkpoints": existing["checkpoints"],
+        "beam_search": existing["beam_search"],
+    }
+    path = eval_dir / TSD_EVAL["filename"]
+    if not dry_run:
+        with open(path, "w") as f:
+            yaml.dump(config, f, sort_keys=False, indent=2)
+    return path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="queue r4 retrocast v0.7 eval reruns.")
+    parser = argparse.ArgumentParser(description="queue selected r4 tsd prompt evals.")
     parser.add_argument("--storage-logbook-root", type=Path, default=Path("/home/ubuntu/ischemist/logbooks"))
     parser.add_argument("--stage-logbook-root", type=Path, default=BASE_DIR / "data" / "logbooks")
     parser.add_argument("--device", default="cuda:0")
@@ -143,7 +124,7 @@ def main() -> None:
         else:
             stage_run(storage_run_dir, stage_run_dir, relink_checkpoints=args.relink_checkpoints)
 
-        config_paths.extend(write_eval_configs(stage_run_dir, dry_run=args.dry_run))
+        config_paths.append(write_tsd_config(stage_run_dir, dry_run=args.dry_run))
 
     commands = [
         [sys.executable, str(BASE_DIR / "scripts" / "evaluation" / "run-bench.py"), str(path), "--device", args.device]
