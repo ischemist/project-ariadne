@@ -5,7 +5,7 @@ set -euo pipefail
 DEFAULT_REMOTE_SSH="caurou"
 REMOTE_SSH="$DEFAULT_REMOTE_SSH"
 REMOTE_PROJECT_ROOT="/home/ubuntu/project-ariadne"
-SUPPORTED_REMOTE_SERVERS=("caurou" "caurea")
+SUPPORTED_REMOTE_SERVERS=("caurou" "caurea" "lam3")
 REMOTE_SERVERS=()
 
 # sequence roots needed by current training configs:
