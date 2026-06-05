@@ -5,6 +5,7 @@ from pathlib import Path
 
 import retrocast.io
 import yaml
+from retrocast import Benchmark, StockTerminationConstraint
 from retrocast.adapters.dms import DirectMultiStepAdapter
 from retrocast.chem import InChIKeyLevel
 from retrocast.io import (
@@ -18,7 +19,6 @@ from retrocast.io import (
 from retrocast.io.provenance import create_manifest
 from retrocast.metrics import RequiredLeavesChecker, RouteDepthChecker, StockTerminationChecker
 from retrocast.models.provenance import Manifest
-from retrocast.models.task import Benchmark, StockTerminationConstraint
 from retrocast.utils.timing import ExecutionTimer
 from retrocast.visualization.report import create_analysis_table, generate_markdown_report
 from retrocast.workflow.analyze import analyze

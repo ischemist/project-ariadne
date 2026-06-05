@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Any, ClassVar
 
-from retrocast.models.route import Molecule as RetrocastMolecule
-from retrocast.models.route import Route as RetrocastRoute
+from retrocast.models import Molecule as RetrocastMolecule
+from retrocast.models import Route as RetrocastRoute
 
 from icariadne.chem import canonicalize_smiles
 from icariadne.data.sexpr import Atom, List, SExpr
@@ -437,7 +437,7 @@ class RouteNode:
     @classmethod
     def from_retrocast_route(cls, rc_route: RetrocastRoute) -> RouteNode:
         """
-        constructs a RouteNode from a retrocast.models.route.Route object.
+        constructs a RouteNode from a retrocast Route object.
         this acts as the translation layer between the two schemas.
         """
         return cls._from_rc_mol(rc_route.target)

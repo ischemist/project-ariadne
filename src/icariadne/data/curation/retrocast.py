@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from retrocast.models.task import Benchmark
+from retrocast import Benchmark
 
 from icariadne.data.representation import RouteNode
 

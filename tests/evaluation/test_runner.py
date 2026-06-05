@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 import retrocast.io
 import yaml
+from retrocast import Benchmark, StockTerminationConstraint, Target
 from retrocast.chem import get_inchi_key
-from retrocast.models.task import Benchmark, StockTerminationConstraint, Target
 from retrocast.typing import SmilesStr
 
 from icariadne.evaluation.config import BeamSearchConfig, EvalConfig

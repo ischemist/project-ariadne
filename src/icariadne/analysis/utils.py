@@ -14,7 +14,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import retrocast.io
 from pydantic import BaseModel, ValidationError
-from retrocast.models.analysis import AnalysisReport, MetricSummary
+from retrocast import AnalysisReport
 
 from icariadne.exceptions import FileFormatError, FileIOError
 
@@ -370,11 +370,11 @@ def extract_metric_series(
         if metric_type == "top_k":
             if param is None:
                 raise ValueError("param (k) required for top_k")
-            metric_result = _find_metric(s.stats, f"acceptable_reconstruction_top_{int(param)}[")
+            metric_result = s.stats.reconstruction(top_k=int(param), label="task")
 
         elif metric_type == "solvability":
             n = 1 if param is None else int(param)
-            metric_result = _find_metric(s.stats, f"solv_{n}[")
+            metric_result = s.stats.solv_rate(tier=n, label="task")
 
         if metric_result:
             tokens.append(s.token_count)
@@ -385,10 +385,3 @@ def extract_metric_series(
     return TimeSeriesData(
         tokens=np.array(tokens), values=np.array(values), ci_lower=np.array(lowers), ci_upper=np.array(uppers)
     )
-
-
-def _find_metric(report: AnalysisReport, prefix: str) -> MetricSummary | None:
-    for key, metric in sorted(report.metrics.items()):
-        if key.startswith(prefix):
-            return metric
-    return None

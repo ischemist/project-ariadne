@@ -9,7 +9,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from retrocast.models.analysis import AnalysisReport, MetricSummary, ReliabilityFlag
+from retrocast import AnalysisReport
+from retrocast.models import MetricSummary, ReliabilityFlag
 
 from icariadne.analysis.utils import (
     EvalSnapshot,
@@ -775,7 +776,9 @@ def test_load_evaluation_snapshots_success(tmp_path: Path):
     # verify data loaded correctly
     assert snapshots[0].checkpoint_path == "/path/to/cp1000"
     assert snapshots[0].model_name_prefix == "model_1000"
-    assert snapshots[0].stats.metrics["acceptable_reconstruction_top_1[task]"].value == 0.6
+    top_1 = snapshots[0].stats.reconstruction(top_k=1, label="task")
+    assert top_1 is not None
+    assert top_1.value == 0.6
 
 
 @pytest.mark.unit

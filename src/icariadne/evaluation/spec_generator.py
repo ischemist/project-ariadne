@@ -1,4 +1,4 @@
-from retrocast.models.task import Benchmark, RequiredLeavesConstraint, RouteDepthConstraint
+from retrocast import Benchmark, RequiredLeavesConstraint, RouteDepthConstraint
 from rich.console import Console
 
 from icariadne.data.prompt import PromptMode, SmStrategy, SynthesisSpec
