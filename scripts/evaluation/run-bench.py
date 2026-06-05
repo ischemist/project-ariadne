@@ -69,6 +69,11 @@ def main() -> None:
 
         console.log(f"successfully validated config for run: [bold]'{config.eval_name}'[/bold]")
         console.log(f"  - prompt mode: [cyan]{config.prompt_mode.value}[/cyan]")
+        console.log(f"  - prompt benchmark: [cyan]{config.benchmark_path.name}[/cyan]")
+        console.log(
+            "  - score benchmarks: "
+            + ", ".join(f"[cyan]{path.name}[/cyan]" for path in config.resolved_score_benchmark_paths)
+        )
         console.log(f"  - training run source: [dim]{config.logbook_dir}[/dim]")
         console.log(f"  - results will be saved to: [dim]{config.retrocast_export_root}[/dim]")
 

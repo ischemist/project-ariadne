@@ -290,10 +290,14 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
     uses ariadne_metadata.json to correctly identify token counts.
 
     path strategy:
-    run_dir / evaluations / retrocast_export / 5-results / {eval_name} / *-beam={beam} / * / ariadne_metadata.json
+    run_dir / evaluations / retrocast_export / 5-results / {eval_name} / *-beam={beam} / score=* / ariadne_metadata.json
+
+    eval_name may include a score selector, e.g.:
+    rc-mkt-cnv-160-prompt=T/score=mkt-cnv-160-leaf
     """
-    # construct the search root
-    results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / eval_name
+    eval_parts = eval_name.split("/", maxsplit=1)
+    results_root = run_dir / "evaluations" / "retrocast_export" / "5-results" / eval_parts[0]
+    score_glob = eval_parts[1] if len(eval_parts) == 2 else "*"
 
     if not results_root.exists():
         raise FileIOError(
@@ -304,8 +308,7 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
 
     snapshots: list[EvalSnapshot] = []
 
-    # two-level glob: {model_name}-beam={beam}/{stock_name}/ariadne_metadata.json
-    for meta_path in results_root.glob(f"*-beam={beam}/*/ariadne_metadata.json"):
+    for meta_path in results_root.glob(f"*-beam={beam}/{score_glob}/ariadne_metadata.json"):
         stats_path = meta_path.parent / "analysis.json.gz"
 
         if not stats_path.exists():

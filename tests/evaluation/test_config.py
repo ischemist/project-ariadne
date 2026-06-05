@@ -4,7 +4,7 @@ import pytest
 import retrocast.io
 from pydantic import ValidationError
 from retrocast.chem import get_inchi_key
-from retrocast.models.task import Benchmark, Target, TaskConstraints
+from retrocast.models.task import Benchmark, StockTerminationConstraint, Target
 from retrocast.typing import SmilesStr
 
 from icariadne.evaluation.config import (
@@ -172,7 +172,7 @@ def mock_benchmark_file(tmp_path: Path) -> Path:
                     acceptable_routes=[],
                 )
             },
-            default_constraints=TaskConstraints(stock="buyables-stock"),
+            default_constraints=[StockTerminationConstraint(stock="buyables-stock")],
         ),
         benchmark_file,
     )

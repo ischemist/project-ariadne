@@ -12,7 +12,7 @@ import pytest
 import retrocast.io
 import yaml
 from retrocast.chem import get_inchi_key
-from retrocast.models.task import Benchmark, Target, TaskConstraints
+from retrocast.models.task import Benchmark, StockTerminationConstraint, Target
 from retrocast.typing import SmilesStr
 
 from icariadne.evaluation.config import BeamSearchConfig, EvalConfig
@@ -56,7 +56,7 @@ def mock_eval_setup(tmp_path: Path) -> tuple[EvalConfig, Path, int]:
                     acceptable_routes=[],
                 )
             },
-            default_constraints=TaskConstraints(stock="buyables-stock"),
+            default_constraints=[StockTerminationConstraint(stock="buyables-stock")],
         ),
         benchmark_file,
     )
@@ -89,8 +89,8 @@ def test_evaluator_init_creates_directory_structure(mock_eval_setup: tuple[EvalC
     # 3. assert - directory structure created
     assert evaluator.dirs["raw"].exists()
     assert evaluator.dirs["processed"].exists()
-    assert evaluator.dirs["scored"].exists()
-    assert evaluator.dirs["results"].exists()
+    assert evaluator._score_dir(config.benchmark_path).name == "score=benchmark"
+    assert evaluator._results_dir(config.benchmark_path).name == "score=benchmark"
 
     # assert - all dirs are under the retrocast export root
     for name, path in evaluator.dirs.items():
