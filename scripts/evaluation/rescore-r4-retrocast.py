@@ -66,10 +66,12 @@ def stage_run(storage_run_dir: Path, stage_run_dir: Path, relink_checkpoints: bo
     stage_checkpoint_dir = stage_training_dir / "checkpoints"
     if stage_checkpoint_dir.is_symlink():
         if stage_checkpoint_dir.resolve() == storage_checkpoint_dir.resolve():
-            return
-        if not relink_checkpoints:
+            pass
+        elif not relink_checkpoints:
             raise FileExistsError(f"checkpoint symlink points elsewhere: {stage_checkpoint_dir}")
-        stage_checkpoint_dir.unlink()
+        else:
+            stage_checkpoint_dir.unlink()
+            stage_checkpoint_dir.symlink_to(storage_checkpoint_dir, target_is_directory=True)
     elif stage_checkpoint_dir.exists():
         if not relink_checkpoints:
             raise FileExistsError(f"checkpoint path exists and is not a symlink: {stage_checkpoint_dir}")
@@ -77,7 +79,31 @@ def stage_run(storage_run_dir: Path, stage_run_dir: Path, relink_checkpoints: bo
             shutil.rmtree(stage_checkpoint_dir)
         else:
             stage_checkpoint_dir.unlink()
-    stage_checkpoint_dir.symlink_to(storage_checkpoint_dir, target_is_directory=True)
+        stage_checkpoint_dir.symlink_to(storage_checkpoint_dir, target_is_directory=True)
+    else:
+        stage_checkpoint_dir.symlink_to(storage_checkpoint_dir, target_is_directory=True)
+
+    storage_raw_dir = storage_run_dir / "evaluations" / "retrocast_export" / "2-raw"
+    if not storage_raw_dir.is_dir():
+        raise FileNotFoundError(f"missing storage raw evals: {storage_raw_dir}")
+
+    stage_export_dir = stage_run_dir / "evaluations" / "retrocast_export"
+    stage_export_dir.mkdir(exist_ok=True)
+    stage_raw_dir = stage_export_dir / "2-raw"
+    if stage_raw_dir.is_symlink():
+        if stage_raw_dir.resolve() == storage_raw_dir.resolve():
+            return
+        if not relink_checkpoints:
+            raise FileExistsError(f"raw eval symlink points elsewhere: {stage_raw_dir}")
+        stage_raw_dir.unlink()
+    elif stage_raw_dir.exists():
+        if not relink_checkpoints:
+            raise FileExistsError(f"raw eval path exists and is not a symlink: {stage_raw_dir}")
+        if stage_raw_dir.is_dir():
+            shutil.rmtree(stage_raw_dir)
+        else:
+            stage_raw_dir.unlink()
+    stage_raw_dir.symlink_to(storage_raw_dir, target_is_directory=True)
 
 
 def rescore_evals_for_run(run_name: str) -> list[dict[str, Any]]:
@@ -139,6 +165,11 @@ def main() -> None:
             print(f"stage {stage_run_dir}")
             print(
                 f"link  {stage_run_dir / 'training' / 'checkpoints'} -> {storage_run_dir / 'training' / 'checkpoints'}"
+            )
+            print(
+                "link  "
+                f"{stage_run_dir / 'evaluations' / 'retrocast_export' / '2-raw'} -> "
+                f"{storage_run_dir / 'evaluations' / 'retrocast_export' / '2-raw'}"
             )
         else:
             stage_run(storage_run_dir, stage_run_dir, relink_checkpoints=args.relink_checkpoints)
