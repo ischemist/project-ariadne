@@ -17,7 +17,7 @@ data:
   batch_size: 70
   val_batch_size: 32
   num_workers: 22
-  bucket_boundaries: 
+  bucket_boundaries:
     [192, 224, 248, 280, 304, 328, 376, 472, 496, 528, 584, 1216]
 
 model:
@@ -37,8 +37,6 @@ optimizer:
   use_muon: false
   adam_lrs:
     default: 3.0e-4
-    embed: 6.0e-4
-    head: 3.0e-4
   warmup_tokens: 100_000_000
   decay_tokens: 3_200_000_000
   decay_factor: 0.1
