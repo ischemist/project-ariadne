@@ -81,7 +81,7 @@ def vibe_check_config_and_path(config: TrainConfig, run_folder_path: Path) -> No
         )
 
     # check 2: hyperparam consistency via regex. this is fragile af, be warned.
-    # format: {n_layers}x{ff_mult}-{top_k}x{n_experts}-{hid_dim}-...-muon-lr={peak_lr}
+    # format: {n_layers}x{ff_mult}-{top_k}x{n_experts}-{hid_dim}-...-lr={peak_lr}
     pattern = re.compile(r".*?(\d+)x(\d+)-(\d+)x(\d+)-(\d+)-.*-lr=([0-9.e-]+).*")
     match = pattern.match(run_folder_name)
 
@@ -90,14 +90,14 @@ def vibe_check_config_and_path(config: TrainConfig, run_folder_path: Path) -> No
         print(f"⚠️  could not parse hyperparameters from folder name '{run_folder_name}'. skipping detailed check.")
         return
 
-    n_layers, ff_mult, top_k, n_experts, hid_dim, muon_lr_str = match.groups()
+    n_layers, ff_mult, top_k, n_experts, hid_dim, lr_str = match.groups()
     parsed_params = {
         "n_layers": int(n_layers),
         "ff_mult": int(ff_mult),
         "top_k": int(top_k),
         "n_experts": int(n_experts),
         "hid_dim": int(hid_dim),
-        "muon_lr": float(muon_lr_str),
+        "lr": float(lr_str),
     }
 
     # now we assert. if these fail, something is definitely wrong.
@@ -106,5 +106,5 @@ def vibe_check_config_and_path(config: TrainConfig, run_folder_path: Path) -> No
     assert parsed_params["top_k"] == config.model.top_k, "top_k mismatch"
     assert parsed_params["n_experts"] == config.model.n_experts, "n_experts mismatch"
     assert parsed_params["hid_dim"] == config.model.hid_dim, "hid_dim mismatch"
-    # use pytest.approx for float comparison
-    assert parsed_params["muon_lr"] == config.optimizer.muon_lr, "muon_lr mismatch"
+    expected_lr = config.optimizer.muon_lr if config.optimizer.use_muon else config.optimizer.adam_lrs["default"]
+    assert parsed_params["lr"] == expected_lr, "lr mismatch"
