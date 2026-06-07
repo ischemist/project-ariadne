@@ -1,0 +1,52 @@
+{
+  "action": "desp-retrocast-inference",
+  "created_at": "2026-06-05T17:32:00.248688+00:00",
+  "directives": {
+    "adapter": "syntheseus",
+    "raw_results_filename": "results.json.gz"
+  },
+  "output_files": [
+    {
+      "label": "raw_predictions",
+      "path": "2-raw/desp-f2e-mkt160leaf-s4-nostop100-gpu/mkt-cnv-160-leaf/results.json.gz",
+      "sha256": "c9c40890c9070ba0424c80a53454619aee0bc3a8d65652074454de0c8eb0b26f"
+    },
+    {
+      "label": "execution_stats",
+      "path": "2-raw/desp-f2e-mkt160leaf-s4-nostop100-gpu/mkt-cnv-160-leaf/execution_stats.json.gz",
+      "sha256": "0f7e1e9069c82e93920c87d5de6bd3f2a67ce41afdd935a418f205edca787c8c"
+    }
+  ],
+  "parameters": {
+    "benchmark": "mkt-cnv-160-leaf",
+    "continue_after_solution": true,
+    "iteration_limit": 100,
+    "max_candidates": 10,
+    "max_depth_bot": 11,
+    "max_depth_top": 21,
+    "model": "desp-f2e-mkt160leaf-s4-nostop100-gpu",
+    "sample_seed": 0,
+    "sample_size": 4,
+    "strategy": "f2e",
+    "top_k": 2,
+    "top_m": 25,
+    "top_n": 50
+  },
+  "retrocast_version": "0.7.0",
+  "schema_version": "2",
+  "source_files": [
+    {
+      "label": "benchmark",
+      "path": "1-benchmarks/definitions/mkt-cnv-160-leaf.json.gz",
+      "sha256": "4b34cef1f3c1855412fa05ce0c954a20493c215fe4b0add9c5ce85caeff638a9"
+    }
+  ],
+  "statistics": {
+    "elapsed_seconds_this_run": 98.76580262184143,
+    "execution_stats_path": "data/retrocast/2-raw/desp-f2e-mkt160leaf-s4-nostop100-gpu/mkt-cnv-160-leaf/execution_stats.json.gz",
+    "mean_seconds_per_attempted_target": 24.691450655460358,
+    "targets_attempted_this_run": 4,
+    "targets_in_benchmark": 160,
+    "targets_with_raw_candidate": 4
+  }
+}

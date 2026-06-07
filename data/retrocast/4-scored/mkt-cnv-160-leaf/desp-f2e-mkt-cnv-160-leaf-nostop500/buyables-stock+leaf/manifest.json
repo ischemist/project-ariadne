@@ -1,0 +1,49 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.0",
+  "created_at": "2026-06-06T01:04:12.045743Z",
+  "action": "score:v2",
+  "parameters": {
+    "model": "desp-f2e-mkt-cnv-160-leaf-nostop500",
+    "benchmark": "mkt-cnv-160-leaf",
+    "stock": "buyables-stock+leaf",
+    "ignore_stereo": false,
+    "acceptable_route_match": "prefix"
+  },
+  "directives": {},
+  "source_files": [
+    {
+      "path": "1-benchmarks/definitions/mkt-cnv-160-leaf.json.gz",
+      "file_hash": "4b34cef1f3c1855412fa05ce0c954a20493c215fe4b0add9c5ce85caeff638a9"
+    },
+    {
+      "path": "3-processed/mkt-cnv-160-leaf/desp-f2e-mkt-cnv-160-leaf-nostop500/candidates.json.gz",
+      "file_hash": "b2071fe528e5c6e0dddabf7b9ba504b57ca1224cd8822e0b133264ce78d648d5"
+    },
+    {
+      "path": "1-benchmarks/stocks/buyables-stock.csv.gz",
+      "file_hash": "aee42d44c9a96279dd13732d8a298bcfcad34a3ac0ba6b4b2715ec36ad18ec0b"
+    },
+    {
+      "path": "2-raw/desp-f2e-mkt-cnv-160-leaf-nostop500/mkt-cnv-160-leaf/execution_stats.json.gz",
+      "file_hash": "07eb229d59789175d91b384532891f97bd039cc648dff1792bf6f6537bd2c6f3"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "4-scored/mkt-cnv-160-leaf/desp-f2e-mkt-cnv-160-leaf-nostop500/buyables-stock+leaf/evaluation.json.gz",
+      "file_hash": "ebd543d9f14e55ee8b72ec25a6da00da816c7a4be446143a62872d7a67c496c9"
+    }
+  ],
+  "statistics": {
+    "n_targets": 160,
+    "n_candidates": 2540,
+    "n_failed_candidates": 0,
+    "total_wall_time_seconds": 24604.566992,
+    "mean_wall_time_seconds": 153.778544,
+    "total_cpu_time_seconds": 24577.883354,
+    "mean_cpu_time_seconds": 153.611771,
+    "n_solv_0": 114
+  },
+  "summary": {}
+}
