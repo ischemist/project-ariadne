@@ -16,10 +16,14 @@ import yaml
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 RUN_NAMES = [
-    "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3",
-    "r4-causal-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3",
-    "r4-causal-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3",
-    "r4-causal-12x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3",
+    # "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3",
+    # "r4-causal-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3",
+    # "r4-causal-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3",
+    # "r4-causal-12x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3",
+    "r4-prefix-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3",
+    "r4-prefix-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3",
+    "r4-prefix-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3",
+    "r4-prefix-12x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3",
 ]
 BENCHMARK_DIR = "data/retrocast/1-benchmarks/definitions"
 TSD_EVAL = {
