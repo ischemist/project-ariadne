@@ -1,7 +1,10 @@
 logbook_dir: data/logbooks/r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-adamw-lr=3e-4
 model_name_prefix: r4-causal-24x3-tv-rea-T-TL-TLSe-TSe-adamw
-eval_name_prefix: rc-mkt-cnv-160
-benchmark_path: data/retrocast/1-benchmarks/definitions/mkt-cnv-160.json.gz
+eval_name_prefix: rc-mkt-cnv-160-depth
+prompt_mode: TL
+benchmark_path: data/retrocast/1-benchmarks/definitions/mkt-cnv-160-depth.json.gz
+score_benchmark_paths:
+  - data/retrocast/1-benchmarks/definitions/mkt-cnv-160-depth.json.gz
 stock_path: data/retrocast/1-benchmarks/stocks/buyables-stock.csv.gz
 checkpoints:
   mode: interval
