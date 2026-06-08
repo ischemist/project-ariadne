@@ -1,0 +1,47 @@
+{
+  "action": "ad-hoc-control/add-n5-single-step-reactions-as-tl",
+  "created_at": "2026-06-08T01:42:33.179004+00:00",
+  "output_files": {
+    "training_sequences": {
+      "content_sha256": "c792c7899a2192c2acd057fa968a119708eb016559fdf4c37aa8ac67c62b2366",
+      "label": "training_sequences",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/trainval-sequences-T-TL-TLSe-TSe-n5-ss-tl-control/training-augmented.sexpr.gz",
+      "sha256": "1ffe4b0acb1460e04f7192258aa05afae19cc1f7e64bcff104406df403dd922e"
+    }
+  },
+  "parameters": {
+    "appended_fields": {
+      "query": "product",
+      "route_children": "reactants"
+    },
+    "appended_prompt_mode": "TL",
+    "appended_route_depth": 1,
+    "appended_source_format": "retrocast-n5-single-step-reactions-jsonl-gz",
+    "base_sequence_file": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/trainval-sequences-T-TL-TLSe-TSe/training-augmented.sexpr.gz",
+    "use_augmentation_for_appended_n5": false,
+    "use_existing_preprocessed_sequences": true
+  },
+  "schema_version": "1.0",
+  "source_files": [
+    {
+      "label": "base_training_sequences",
+      "path": "data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/trainval-sequences-T-TL-TLSe-TSe/training-augmented.sexpr.gz",
+      "sha256": "3c4e31fdc72f4748f174c0b9aa41fbaaef4bb9c6d86dd95b4a69bf93ebbd3441"
+    },
+    {
+      "label": "n5_single_step_reactions",
+      "path": "data/retrocast/training/paroutes/v2026-06-05/n5-single-step-reactions/all.jsonl.gz",
+      "sha256": "4f0fc8a4faa6860815eb39171582673f36d68edb3ac2b5e84416a98f5f5c15ea"
+    },
+    {
+      "label": "n5_single_step_manifest",
+      "path": "data/retrocast/training/paroutes/v2026-06-05/n5-single-step-reactions/manifest.json",
+      "sha256": "b1a089ca3698e5a2574663437ebf35f31654f322c2c92783209facbb80fda58d"
+    }
+  ],
+  "statistics": {
+    "appended_n5_single_step_sequences": 38483,
+    "base_sequences": 4845224,
+    "total_sequences": 4883707
+  }
+}
