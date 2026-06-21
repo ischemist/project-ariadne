@@ -240,7 +240,7 @@ def test_vibe_check_skips_param_check_on_unmatched_name(base_config, capfd):
         (("model", "top_k"), 1, "top_k mismatch"),
         (("model", "n_experts"), 2, "n_experts mismatch"),
         (("model", "hid_dim"), 512, "hid_dim mismatch"),
-        (("optimizer", "muon_lr"), 1e-4, "muon_lr mismatch"),
+        (("optimizer", "muon_lr"), 1e-4, "lr mismatch"),
     ],
 )
 def test_vibe_check_raises_assertion_error_on_param_mismatch(base_config, param_path, bad_value, expected_msg):
