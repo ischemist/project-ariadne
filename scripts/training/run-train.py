@@ -6,7 +6,7 @@ Usage:
 
     source scripts/training/set-cluster-env.sh
     uv run accelerate launch --num_processes 1 scripts/training/run-train.py \
-        --run-folder r4-causal-24x3-0x0-256-tv-rou-T-muon-lr=1e-3
+        --run-folder r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-n5-ss-tl-control-muon-lr=1e-3
 
     source scripts/training/set-cluster-env.sh
     uv run accelerate launch --num_processes 1 scripts/training/run-train.py \

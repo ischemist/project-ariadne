@@ -1,0 +1,48 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.1",
+  "created_at": "2026-06-08T07:02:12.340420Z",
+  "action": "runtime/aizynthfinder/2-run-aizyn-mcts.py",
+  "parameters": {
+    "planner_version": "4.4.1",
+    "search_strategy": "mcts",
+    "model": "v2026-06-05-route",
+    "iteration_limit": 500,
+    "max_transforms": 10,
+    "config_template_path": "0-assets/model-configs/aizynthfinder/config-mcts.yaml",
+    "effective_config_path": "2-raw/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter500-depth10/mkt-cnv-160/config.effective.yaml"
+  },
+  "directives": {
+    "adapter": "aizynthfinder",
+    "raw_results_filename": "results.json.gz"
+  },
+  "release_name": null,
+  "source_files": [
+    {
+      "label": null,
+      "path": "1-benchmarks/definitions/mkt-cnv-160.json.gz",
+      "file_hash": "7390a9c2522b1c81605e80a42a8de7c7ad9a5797d028633b54904bc78f091bb8",
+      "content_hash": null
+    },
+    {
+      "label": null,
+      "path": "2-raw/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter500-depth10/mkt-cnv-160/config.effective.yaml",
+      "file_hash": "cec3ca5d47a4fa713072c799e5011a9b920991b10d8c772044fa6e1c8a15fa46",
+      "content_hash": null
+    }
+  ],
+  "output_files": [
+    {
+      "label": null,
+      "path": "2-raw/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter500-depth10/mkt-cnv-160/results.json.gz",
+      "file_hash": "782cf0a5e513f81401bdc12c667bbea1eea4f5305d044bcee24128f965904f25",
+      "content_hash": null
+    }
+  ],
+  "statistics": {
+    "solved_count": 153,
+    "total_targets": 160,
+    "benchmark_total_targets": 160
+  },
+  "summary": {}
+}

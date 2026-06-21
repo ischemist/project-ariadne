@@ -657,6 +657,7 @@ def _make_model_statistics(
     top_k_values: dict[int, float] | None = None,
     solvability_overall: float = 0.9,
     solvability_by_group: dict[str, float] | None = None,
+    label: str = "task",
 ) -> AnalysisReport:
     """create a minimal AnalysisReport for testing.
 
@@ -669,14 +670,14 @@ def _make_model_statistics(
     solvability_by_group = solvability_by_group or {}
 
     metrics = {
-        f"acceptable_reconstruction_top_{k}[task]": _make_metric_result(v, v - 0.05, v + 0.05)
+        f"acceptable_reconstruction_top_{k}[{label}]": _make_metric_result(v, v - 0.05, v + 0.05)
         for k, v in top_k_values.items()
     }
-    metrics["solv_1[task]_rate"] = _make_metric_result(
+    metrics[f"solv_1[{label}]_rate"] = _make_metric_result(
         solvability_overall, solvability_overall - 0.03, solvability_overall + 0.03
     )
     for group, value in solvability_by_group.items():
-        metrics[f"solv_{group}[task]_rate"] = _make_metric_result(value, value - 0.03, value + 0.03)
+        metrics[f"solv_{group}[{label}]_rate"] = _make_metric_result(value, value - 0.03, value + 0.03)
     return AnalysisReport(metrics=metrics)
 
 
@@ -720,6 +721,7 @@ def _create_eval_dir(
                     "token_count": cp["token_count"],
                     "checkpoint_path": cp["checkpoint_path"],
                     "model_name_prefix": cp["model_name_prefix"],
+                    **({"task_label": cp["task_label"]} if "task_label" in cp else {}),
                 },
             )
             (cp_dir / "ariadne_metadata.json").write_text(json.dumps(metadata))
@@ -779,6 +781,63 @@ def test_load_evaluation_snapshots_success(tmp_path: Path):
     top_1 = snapshots[0].stats.reconstruction(top_k=1, label="task")
     assert top_1 is not None
     assert top_1.value == 0.6
+
+
+@pytest.mark.unit
+def test_load_evaluation_snapshots_reads_task_label(tmp_path: Path):
+    """load_evaluation_snapshots should carry metric label from metadata."""
+    # 1. arrange
+    stats = _make_model_statistics(top_k_values={1: 0.6}, label="buyables-stock+leaf")
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "checkpoint_1000",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1000",
+                "model_name_prefix": "model_1000",
+                "task_label": "buyables-stock+leaf",
+                "stats": stats,
+            },
+        ],
+    )
+
+    # 2. act
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval", beam=50)
+    result = extract_metric_series(snapshots, metric_type="top_k", param=1)
+
+    # 3. assert
+    assert snapshots[0].task_label == "buyables-stock+leaf"
+    assert list(result.values) == [0.6]
+
+
+@pytest.mark.unit
+def test_load_evaluation_snapshots_infers_single_metric_label(tmp_path: Path):
+    """load_evaluation_snapshots should infer label for legacy metadata."""
+    # 1. arrange
+    stats = _make_model_statistics(top_k_values={1: 0.6}, label="buyables-stock")
+    run_dir = _create_eval_dir(
+        tmp_path,
+        eval_name="test_eval",
+        checkpoints=[
+            {
+                "name": "checkpoint_1000",
+                "token_count": 1000,
+                "checkpoint_path": "/path/to/cp1000",
+                "model_name_prefix": "model_1000",
+                "stats": stats,
+            },
+        ],
+    )
+
+    # 2. act
+    snapshots = load_evaluation_snapshots(run_dir, "test_eval", beam=50)
+    result = extract_metric_series(snapshots, metric_type="top_k", param=1)
+
+    # 3. assert
+    assert snapshots[0].task_label == "buyables-stock"
+    assert list(result.values) == [0.6]
 
 
 @pytest.mark.unit

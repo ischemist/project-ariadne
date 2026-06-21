@@ -2,140 +2,153 @@ runs:
   - name: "r4-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names: [
-        "rc-mkt-cnv-160-prompt=T",
-        # "rc-mkt-cnv-160-prompt=TL",
-        # "rc-mkt-cnv-160-prompt=TSd",
-        # "rc-mkt-cnv-160-prompt=TLSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TLSd/buyables-stock",
       ]
   - name: "r4-causal-12x3-0x0-256-T-muon-lr=1e-3"
     beam: 50
     eval_names: [
-        "rc-mkt-cnv-160-prompt=T",
-        # "rc-mkt-cnv-160-prompt=TL",
-        # "rc-mkt-cnv-160-prompt=TSd",
-        # "rc-mkt-cnv-160-prompt=TLSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TLSd/buyables-stock",
       ]
   - name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
     beam: 50
     eval_names: [
-        "rc-mkt-cnv-160-prompt=T",
-        # "rc-mkt-cnv-160-prompt=TL",
-        # "rc-mkt-cnv-160-prompt=TSd",
-        # "rc-mkt-cnv-160-prompt=TLSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TLSd/buyables-stock",
       ]
   - name: "r4-prefix-12x3-0x0-256-tv-rou-T-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-causal-12x3-0x0-256-tv-rou-T-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-prefix-12x3-0x0-256-tv-rea-T-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-causal-12x3-0x0-256-tv-rea-T-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-prefix-12x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-causal-12x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-prefix-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-causal-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-prefix-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-causal-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-prefix-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-causal-24x3-0x0-256-tv-rou-T-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
   - name: "r4-causal-24x3-0x0-256-tv-rea-T-muon-lr=1e-3"
     beam: 50
     eval_names:
       [
-        "rc-mkt-cnv-160-prompt=T",
-        "rc-mkt-cnv-160-prompt=TL",
-        "rc-mkt-cnv-160-prompt=TSd",
+        "rc-mkt-cnv-160-prompt=T/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
       ]
-
+  - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-adamw-lr=3e-4"
+    beam: 50
+    eval_names: [
+        "rc-mkt-cnv-160-prompt=T/score=mkt-cnv-160",
+        # "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
+      ]
+  - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-n5-ss-tl-control-muon-lr=1e-3"
+    beam: 50
+    eval_names: [
+        "rc-mkt-cnv-160-prompt=T/score=mkt-cnv-160",
+        # "rc-mkt-cnv-160-prompt=TL/buyables-stock",
+        # "rc-mkt-cnv-160-prompt=TSd/buyables-stock",
+      ]
 plots:
   - # first plot definition - top-1 accuracy across different eval sets
     output_filename: "mkt-cnv-160-top-1"
