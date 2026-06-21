@@ -90,7 +90,7 @@ def write_tsd_config(run_dir: Path, dry_run: bool) -> Path:
         }
 
     config = {
-        "logbook_dir": str(run_dir),
+        "logbook_dir": str(run_dir.relative_to(BASE_DIR)),
         "model_name_prefix": existing["model_name_prefix"],
         "eval_name_prefix": TSD_EVAL["eval_name_prefix"],
         "prompt_mode": TSD_EVAL["prompt_mode"],

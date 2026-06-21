@@ -1,4 +1,4 @@
-logbook_dir: /home/ubuntu/project-ariadne/data/logbooks/r4-causal-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3
+logbook_dir: data/logbooks/r4-causal-12x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3
 model_name_prefix: r4-causal-12x3-tv-rea-T-TL-TLSe-TSe-muon
 eval_name_prefix: rc-mkt-cnv-160-leaf
 prompt_mode: TSd
