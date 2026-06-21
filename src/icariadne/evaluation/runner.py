@@ -63,6 +63,7 @@ class Evaluator:
         token_count: int,
         device: str = "cpu",
         force_recalculate: bool = False,
+        require_existing_raw: bool = False,
     ) -> None:
         self.config = config
         self.checkpoint_path = checkpoint_path
@@ -70,6 +71,7 @@ class Evaluator:
         self.device = device
         self.retrocast_model_name = config.model_name(token_count)
         self.force_recalculate = force_recalculate
+        self.require_existing_raw = require_existing_raw
 
         # retrocast directory layout setup
         self.rc_root = self.config.retrocast_export_root
@@ -112,6 +114,9 @@ class Evaluator:
         if out_path.exists() and manifest_path.exists():
             console.log(f"[dim]skipping inference (artifact exists: {out_path})[/]")
             return out_path
+
+        if self.require_existing_raw:
+            raise FileNotFoundError(f"raw predictions not found: {out_path}")
 
         # 2. load partial results if they exist (resumption logic)
         results = {}

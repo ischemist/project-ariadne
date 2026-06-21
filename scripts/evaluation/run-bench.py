@@ -4,7 +4,7 @@ runs the dms-v2 evaluation pipeline using a standardized eval_config.yaml.
 this script is the main entry point for evaluating model checkpoints.
 
 usage:
-    uv run scripts/evaluation/run-bench.py data/logbooks/r4-causal-24x3-0x0-256-tv-rea-T-muon-lr=1e-3/evaluations/rc-mkt-cnv-160.yaml --prompt T --device cuda:0
+    uv run scripts/evaluation/run-bench.py data/logbooks/r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-n5-ss-tl-control-muon-lr=1e-3/evaluations/rc-mkt-cnv-160-prompt=t.yaml --device cuda:0
 """
 
 import argparse
@@ -38,6 +38,11 @@ def main() -> None:
     parser.add_argument("--beam", type=int, default=None, help="override beam_size in the config (e.g., --beam 10).")
     parser.add_argument(
         "--recalculate", action="store_true", help="force recalculation of metrics even if results exist."
+    )
+    parser.add_argument(
+        "--require-existing-raw",
+        action="store_true",
+        help="fail instead of running inference when raw predictions are missing.",
     )
     args = parser.parse_args()
 
@@ -95,6 +100,7 @@ def main() -> None:
                 token_count=checkpoint_info.tokens,
                 device=args.device,
                 force_recalculate=args.recalculate,
+                require_existing_raw=args.require_existing_raw,
             )
             evaluator.run_pipeline()
 

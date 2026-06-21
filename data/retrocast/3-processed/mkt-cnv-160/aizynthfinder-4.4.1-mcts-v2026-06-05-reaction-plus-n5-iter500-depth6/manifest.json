@@ -1,0 +1,43 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.1",
+  "created_at": "2026-06-08T01:32:32.448826Z",
+  "action": "ingest:v2",
+  "parameters": {
+    "model": "aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-plus-n5-iter500-depth6",
+    "benchmark": "mkt-cnv-160",
+    "adapter": "aizynthfinder",
+    "mode": "strict",
+    "max_candidates": null
+  },
+  "directives": {},
+  "source_files": [
+    {
+      "path": "2-raw/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-plus-n5-iter500-depth6/mkt-cnv-160/results.json.gz",
+      "file_hash": "584ec40b281d8f162ea06f1fd8718f9ec0433435db7624d26d032e90c0ac8a5a"
+    },
+    {
+      "path": "1-benchmarks/definitions/mkt-cnv-160.json.gz",
+      "file_hash": "7390a9c2522b1c81605e80a42a8de7c7ad9a5797d028633b54904bc78f091bb8"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "3-processed/mkt-cnv-160/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-plus-n5-iter500-depth6/candidates.json.gz",
+      "file_hash": "88c6bd5c13ce4f77d65ae6bd6007cdddae29e77d1aba965a2bb22f3eb6a9ea62"
+    }
+  ],
+  "statistics": {
+    "total_candidates_seen": 2224,
+    "successful_candidates": 2224,
+    "failed_candidates": 0,
+    "final_candidates_saved": 2224,
+    "num_targets_with_at_least_one_candidate": 160,
+    "min_candidates_per_target": 1,
+    "max_candidates_per_target": 25,
+    "avg_candidates_per_target": 13.9,
+    "median_candidates_per_target": 12.0,
+    "failures_by_code": {}
+  },
+  "summary": {}
+}

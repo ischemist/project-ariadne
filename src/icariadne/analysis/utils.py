@@ -7,6 +7,7 @@ no magic.
 
 import csv
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -29,6 +30,7 @@ class EvalSnapshot(BaseModel):
     checkpoint_path: str
     model_name_prefix: str
     beam_size: int
+    task_label: str = "task"
 
     # from analysis.json.gz
     stats: AnalysisReport
@@ -41,6 +43,9 @@ class TimeSeriesData(NamedTuple):
     values: np.ndarray
     ci_lower: np.ndarray
     ci_upper: np.ndarray
+
+
+RECONSTRUCTION_LABEL_RE = re.compile(r"^acceptable_reconstruction_top_\d+\[(?P<label>.+)\]$")
 
 
 # --- signal processing functions ---
@@ -321,6 +326,7 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
 
             # 2. load analysis report (retrocast schema)
             model_stats = retrocast.io.load_analysis_report(stats_path)
+            task_label = meta.get("task_label") or _infer_task_label(model_stats)
 
             snapshots.append(
                 EvalSnapshot(
@@ -328,6 +334,7 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
                     checkpoint_path=meta["checkpoint_path"],
                     model_name_prefix=meta["model_name_prefix"],
                     beam_size=beam,
+                    task_label=task_label,
                     stats=model_stats,
                 )
             )
@@ -345,6 +352,17 @@ def load_evaluation_snapshots(run_dir: Path, eval_name: str, beam: int) -> list[
 
     # sort by tokens for time-series plotting
     return sorted(snapshots, key=lambda x: x.token_count)
+
+
+def _infer_task_label(stats: AnalysisReport) -> str:
+    labels = {
+        match.group("label")
+        for metric_name in stats.metrics
+        if (match := RECONSTRUCTION_LABEL_RE.match(metric_name)) is not None
+    }
+    if len(labels) == 1:
+        return next(iter(labels))
+    return "task"
 
 
 def extract_metric_series(
@@ -370,11 +388,11 @@ def extract_metric_series(
         if metric_type == "top_k":
             if param is None:
                 raise ValueError("param (k) required for top_k")
-            metric_result = s.stats.reconstruction(top_k=int(param), label="task")
+            metric_result = s.stats.reconstruction(top_k=int(param), label=s.task_label)
 
         elif metric_type == "solvability":
             n = 1 if param is None else int(param)
-            metric_result = s.stats.solv_rate(tier=n, label="task")
+            metric_result = s.stats.solv_rate(tier=n, label=s.task_label)
 
         if metric_result:
             tokens.append(s.token_count)

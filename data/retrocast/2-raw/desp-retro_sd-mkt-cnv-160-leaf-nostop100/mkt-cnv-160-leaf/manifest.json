@@ -1,0 +1,74 @@
+{
+  "action": "desp-retrocast-inference",
+  "created_at": "2026-06-06T05:51:46.390533+00:00",
+  "directives": {
+    "adapter": "syntheseus",
+    "raw_results_filename": "results.json.gz"
+  },
+  "output_files": [
+    {
+      "label": "raw_predictions",
+      "path": "2-raw/desp-retro_sd-mkt-cnv-160-leaf-nostop100/mkt-cnv-160-leaf/results.json.gz",
+      "sha256": "068244c8f7ff8af5b81b72de13d15be05563efdfb1cad2e8bb049c93d3ce3ac0"
+    },
+    {
+      "label": "execution_stats",
+      "path": "2-raw/desp-retro_sd-mkt-cnv-160-leaf-nostop100/mkt-cnv-160-leaf/execution_stats.json.gz",
+      "sha256": "0523b013a1124ae0df4ec274bda0a911b640ca5e977339765ae59bda11ebd533"
+    },
+    {
+      "label": "initialization_stats",
+      "path": "2-raw/desp-retro_sd-mkt-cnv-160-leaf-nostop100/mkt-cnv-160-leaf/initialization_stats.json.gz",
+      "sha256": "bd7c4dd558ad3c2edc67b6d4d6fd73d2fef87a81dbb7bd854ba636060192c5fd"
+    }
+  ],
+  "parameters": {
+    "bb_mol2idx": "data/retrocast/1-benchmarks/stocks/buyables-stock.mol2idx.json",
+    "bb_tensor": "data/retrocast/1-benchmarks/stocks/buyables-stock.fps.npz",
+    "benchmark": "mkt-cnv-160-leaf",
+    "continue_after_solution": true,
+    "iteration_limit": 100,
+    "max_candidates": 50,
+    "max_depth_bot": 11,
+    "max_depth_top": 21,
+    "model": "desp-retro_sd-mkt-cnv-160-leaf-nostop100",
+    "sample_seed": 0,
+    "sample_size": null,
+    "strategy": "retro_sd",
+    "top_k": 2,
+    "top_m": 25,
+    "top_n": 50
+  },
+  "retrocast_version": "0.7.0",
+  "schema_version": "2",
+  "source_files": [
+    {
+      "label": "benchmark",
+      "path": "1-benchmarks/definitions/mkt-cnv-160-leaf.json.gz",
+      "sha256": "4b34cef1f3c1855412fa05ce0c954a20493c215fe4b0add9c5ce85caeff638a9"
+    }
+  ],
+  "statistics": {
+    "elapsed_seconds_this_run": 3945.717470407486,
+    "execution_stats_path": "data/retrocast/2-raw/desp-retro_sd-mkt-cnv-160-leaf-nostop100/mkt-cnv-160-leaf/execution_stats.json.gz",
+    "initialization_stats": {
+      "building_blocks_count": 313458,
+      "building_blocks_json_load_seconds": 0.15310337200935464,
+      "building_blocks_mol2idx_path": "data/retrocast/1-benchmarks/stocks/buyables-stock.mol2idx.json",
+      "building_blocks_tensor_path": "data/retrocast/1-benchmarks/stocks/buyables-stock.fps.npz",
+      "device": "0",
+      "predictor_init_seconds": 11.084262748991023,
+      "predictors": {
+        "retro_predictor_init_seconds": 10.975995517001138,
+        "synthetic_distance_predictor_init_seconds": 0.0882536980061559,
+        "value_predictor_init_seconds": 0.020001254000817426
+      },
+      "strategy": "retro_sd"
+    },
+    "initialization_stats_path": "data/retrocast/2-raw/desp-retro_sd-mkt-cnv-160-leaf-nostop100/mkt-cnv-160-leaf/initialization_stats.json.gz",
+    "mean_seconds_per_attempted_target": 24.66073419004679,
+    "targets_attempted_this_run": 160,
+    "targets_in_benchmark": 160,
+    "targets_with_raw_candidate": 140
+  }
+}

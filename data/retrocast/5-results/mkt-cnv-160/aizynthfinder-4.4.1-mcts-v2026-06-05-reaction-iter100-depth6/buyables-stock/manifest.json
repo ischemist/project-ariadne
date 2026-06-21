@@ -1,0 +1,52 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.1",
+  "created_at": "2026-06-07T16:55:00.489213Z",
+  "action": "analyze:v2",
+  "parameters": {
+    "model": "aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth6",
+    "benchmark": "mkt-cnv-160",
+    "stock": "buyables-stock",
+    "top_k": [
+      1,
+      3,
+      5,
+      10,
+      20,
+      50,
+      100
+    ],
+    "prefix_depth": [
+      1,
+      2,
+      3
+    ],
+    "n_boot": 10000
+  },
+  "directives": {},
+  "source_files": [
+    {
+      "path": "4-scored/mkt-cnv-160/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth6/buyables-stock/evaluation.json.gz",
+      "file_hash": "bf3c1466b1d5b470ad10b10dd30663e5f99304b6004432954b31bf1c8d022d72"
+    },
+    {
+      "path": "2-raw/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth6/mkt-cnv-160/execution_stats.json.gz",
+      "file_hash": "d1c199535ac0034858970c7107a5dbb1b63bc931f9c3df0ca4ae71ab0390d5cb"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "5-results/mkt-cnv-160/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth6/buyables-stock/analysis.json.gz",
+      "file_hash": "0cbe0afdcc428cb33f849ba716e7377ea6535c1915e62fc9b078ca22b4a6edd9"
+    },
+    {
+      "path": "5-results/mkt-cnv-160/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth6/buyables-stock/report.md",
+      "file_hash": "ef4408525a1a4a2112494160107d897a3d2e5f0cd5c4485eacec06bc45ee924c"
+    }
+  ],
+  "statistics": {
+    "n_metrics": 53,
+    "n_strata": 4
+  },
+  "summary": {}
+}

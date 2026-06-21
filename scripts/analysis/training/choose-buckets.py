@@ -1,6 +1,6 @@
 """
 usage:
-    uv run scripts/analysis/training/choose-buckets.py --lengths-file data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/trainval-sequences-T-TL-TLSe-TSe/training-augmented.lengths.pt --num-head-buckets 8 --num-tail-buckets 4 --tail-split-percentile 95
+    uv run scripts/analysis/training/choose-buckets.py --lengths-file data/retrocast/training/paroutes/v2026-05-12/reaction-holdout-n1-n5/trainval-sequences-T-TL-TLSe-TSe-n5-ss-tl-control/training-augmented.lengths.pt --num-head-buckets 8 --num-tail-buckets 4 --tail-split-percentile 95
 
     uv run scripts/analysis/training/choose-buckets.py --lengths-file data/retrocast/training/paroutes/v2026-05-12/route-holdout-n1-n5/trainval-sequences-T-TL-TLSe-TSe/training-augmented.lengths.pt --num-head-buckets 8 --num-tail-buckets 4 --tail-split-percentile 95
 

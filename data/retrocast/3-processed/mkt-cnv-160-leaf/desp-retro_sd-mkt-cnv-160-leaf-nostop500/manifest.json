@@ -1,0 +1,43 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.0",
+  "created_at": "2026-06-06T11:38:55.022759Z",
+  "action": "ingest:v2",
+  "parameters": {
+    "model": "desp-retro_sd-mkt-cnv-160-leaf-nostop500",
+    "benchmark": "mkt-cnv-160-leaf",
+    "adapter": "syntheseus",
+    "mode": "prune",
+    "max_candidates": null
+  },
+  "directives": {},
+  "source_files": [
+    {
+      "path": "2-raw/desp-retro_sd-mkt-cnv-160-leaf-nostop500/mkt-cnv-160-leaf/results.json.gz",
+      "file_hash": "9dc33397612e63dfea5961ee97ac61ad0587d89be8a4ad820f547b7eb61093d1"
+    },
+    {
+      "path": "1-benchmarks/definitions/mkt-cnv-160-leaf.json.gz",
+      "file_hash": "4b34cef1f3c1855412fa05ce0c954a20493c215fe4b0add9c5ce85caeff638a9"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "3-processed/mkt-cnv-160-leaf/desp-retro_sd-mkt-cnv-160-leaf-nostop500/candidates.json.gz",
+      "file_hash": "883403b7082517065c6fb6cfddfde0dd61b656394d53a51e391041d576a48581"
+    }
+  ],
+  "statistics": {
+    "total_candidates_seen": 2568,
+    "successful_candidates": 2568,
+    "failed_candidates": 0,
+    "final_candidates_saved": 2568,
+    "num_targets_with_at_least_one_candidate": 156,
+    "min_candidates_per_target": 1,
+    "max_candidates_per_target": 48,
+    "avg_candidates_per_target": 16.46,
+    "median_candidates_per_target": 16.0,
+    "failures_by_code": {}
+  },
+  "summary": {}
+}

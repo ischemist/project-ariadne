@@ -1,0 +1,52 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.0",
+  "created_at": "2026-06-06T11:39:10.406848Z",
+  "action": "analyze:v2",
+  "parameters": {
+    "model": "desp-retro_sd-mkt-cnv-160-leaf-nostop500",
+    "benchmark": "mkt-cnv-160-leaf",
+    "stock": "buyables-stock+leaf",
+    "top_k": [
+      1,
+      3,
+      5,
+      10,
+      20,
+      50,
+      100
+    ],
+    "prefix_depth": [
+      1,
+      2,
+      3
+    ],
+    "n_boot": 10000
+  },
+  "directives": {},
+  "source_files": [
+    {
+      "path": "4-scored/mkt-cnv-160-leaf/desp-retro_sd-mkt-cnv-160-leaf-nostop500/buyables-stock+leaf/evaluation.json.gz",
+      "file_hash": "1bba0acf5a9eef0bf766831ab3f3d7780135b2b6f3844358a31423675a478e9c"
+    },
+    {
+      "path": "2-raw/desp-retro_sd-mkt-cnv-160-leaf-nostop500/mkt-cnv-160-leaf/execution_stats.json.gz",
+      "file_hash": "623e53db72bbc3560817cdcf4b6497db5909b1863b9f566c0238e483c50e3f07"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "5-results/mkt-cnv-160-leaf/desp-retro_sd-mkt-cnv-160-leaf-nostop500/buyables-stock+leaf/analysis.json.gz",
+      "file_hash": "71aec484dd7832a143a7b916c7754965625e23a2c711f992d8d4b0ac37919a13"
+    },
+    {
+      "path": "5-results/mkt-cnv-160-leaf/desp-retro_sd-mkt-cnv-160-leaf-nostop500/buyables-stock+leaf/report.md",
+      "file_hash": "df07593c1e9484d5b6d0222ea52f7979f54f2ee82ab5a5f5c59bd3f06123eff8"
+    }
+  ],
+  "statistics": {
+    "n_metrics": 53,
+    "n_strata": 4
+  },
+  "summary": {}
+}

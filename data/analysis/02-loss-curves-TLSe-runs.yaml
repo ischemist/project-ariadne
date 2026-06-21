@@ -1,7 +1,7 @@
 plots:
   - output_filename: "loss-minimal-routes.html"
     title: "Training Loss Curves (Run Comparisons)"
-    x_axis_metric: "tokens"
+    x_axis_metric: "flops"
     runs:
       - name: "r4-causal-12x3-0x0-256-TLSe-muon-lr=1e-3"
         metrics:
@@ -12,6 +12,17 @@ plots:
           train: true
           total_test: ["T"]
       - name: "r4-causal-12x3-0x0-256-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          train: true
+          total_test: ["T"]
+      - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3"
+        metrics:
+          train: true
+      - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-adamw-lr=3e-4"
+        metrics:
+          train: true
+          total_test: ["T"]
+      - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-n5-ss-tl-control-muon-lr=1e-3"
         metrics:
           train: true
           total_test: ["T"]
@@ -70,5 +81,11 @@ plots:
         metrics:
           total_test: ["T", "TL"]
       - name: "r4-causal-24x3-0x0-256-tv-rea-T-muon-lr=1e-3"
+        metrics:
+          total_test: ["T", "TL"]
+      - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-adamw-lr=3e-4"
+        metrics:
+          total_test: ["T", "TL"]
+      - name: "r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-n5-ss-tl-control-muon-lr=1e-3"
         metrics:
           total_test: ["T", "TL"]

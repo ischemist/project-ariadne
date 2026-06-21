@@ -1,0 +1,15 @@
+logbook_dir: data/logbooks/r4-prefix-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3
+model_name_prefix: r4-prefix-24x3-tv-rou-T-TL-TLSe-TSe-muon
+eval_name_prefix: rc-mkt-cnv-160
+prompt_mode: TL
+benchmark_path: data/retrocast/1-benchmarks/definitions/mkt-cnv-160.json.gz
+score_benchmark_paths:
+- data/retrocast/1-benchmarks/definitions/mkt-cnv-160-depth.json.gz
+checkpoints:
+  mode: interval
+  token_interval: 2.000e9
+  reverse: true
+beam_search:
+  beam_size: 50
+  max_new_tokens: 1200
+  length_penalty: 0.5
