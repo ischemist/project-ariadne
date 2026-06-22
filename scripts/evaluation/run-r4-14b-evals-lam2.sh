@@ -132,15 +132,6 @@ for run_name in "${RUN_NAMES[@]}"; do
     ensure_checkpoints "$run_name"
 done
 
-if $RUN_PROMPT_T; then
-    for config_path in "${PROMPT_T_CONFIGS[@]}"; do
-        if $RUN_BEAM_SWEEP && [[ "$config_path" == *"/rc-mkt-lin-500-prompt=t-14b.yaml" ]]; then
-            continue
-        fi
-        run_bench "$config_path"
-    done
-fi
-
 if $RUN_BEAM_SWEEP; then
     if [ ! -f "data/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz" ]; then
         echo "skip beam sweep: missing data/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz" >&2
@@ -151,5 +142,14 @@ if $RUN_BEAM_SWEEP; then
         for beam_size in "${BEAM_SIZES[@]}"; do
             run_bench "$config_path" --beam "$beam_size"
         done
+    done
+fi
+
+if $RUN_PROMPT_T; then
+    for config_path in "${PROMPT_T_CONFIGS[@]}"; do
+        if $RUN_BEAM_SWEEP && [[ "$config_path" == *"/rc-mkt-lin-500-prompt=t-14b.yaml" ]]; then
+            continue
+        fi
+        run_bench "$config_path"
     done
 fi
