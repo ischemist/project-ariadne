@@ -26,8 +26,8 @@ PROMPT_T_CONFIGS=(
 )
 
 BEAM_SWEEP_CONFIGS=(
-    "data/logbooks/r4-causal-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-cnv-500-prompt=t-14b.yaml"
-    "data/logbooks/r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-cnv-500-prompt=t-14b.yaml"
+    "data/logbooks/r4-causal-24x3-0x0-256-tv-rou-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-lin-500-prompt=t-14b.yaml"
+    "data/logbooks/r4-causal-24x3-0x0-256-tv-rea-T-TL-TLSe-TSe-muon-lr=1e-3/evaluations/rc-mkt-lin-500-prompt=t-14b.yaml"
 )
 
 BEAM_SIZES=(1 5 10 20 30 50)
@@ -134,13 +134,16 @@ done
 
 if $RUN_PROMPT_T; then
     for config_path in "${PROMPT_T_CONFIGS[@]}"; do
+        if $RUN_BEAM_SWEEP && [[ "$config_path" == *"/rc-mkt-lin-500-prompt=t-14b.yaml" ]]; then
+            continue
+        fi
         run_bench "$config_path"
     done
 fi
 
 if $RUN_BEAM_SWEEP; then
-    if [ ! -f "data/retrocast/1-benchmarks/definitions/mkt-cnv-500.json.gz" ]; then
-        echo "skip beam sweep: missing data/retrocast/1-benchmarks/definitions/mkt-cnv-500.json.gz" >&2
+    if [ ! -f "data/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz" ]; then
+        echo "skip beam sweep: missing data/retrocast/1-benchmarks/definitions/mkt-lin-500.json.gz" >&2
         exit 0
     fi
 
