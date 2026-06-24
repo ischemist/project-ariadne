@@ -1,0 +1,49 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.2",
+  "created_at": "2026-06-23T01:28:14.422423Z",
+  "action": "score:v2",
+  "parameters": {
+    "model": "aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter100-depth10",
+    "benchmark": "mkt-lin-500",
+    "stock": "buyables-stock",
+    "ignore_stereo": false,
+    "acceptable_route_match": "prefix"
+  },
+  "directives": {},
+  "source_files": [
+    {
+      "path": "1-benchmarks/definitions/mkt-lin-500.json.gz",
+      "file_hash": "f925e688d731a0ad4e3aa6a505df094f6d3ca64ce3facc312bc5f64731921b33"
+    },
+    {
+      "path": "3-processed/mkt-lin-500/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter100-depth10/candidates.json.gz",
+      "file_hash": "e65111819b8b9253bf1cdafac8132df991d7d6ce62367d8c44f399f7432afc21"
+    },
+    {
+      "path": "1-benchmarks/stocks/buyables-stock.csv.gz",
+      "file_hash": "aee42d44c9a96279dd13732d8a298bcfcad34a3ac0ba6b4b2715ec36ad18ec0b"
+    },
+    {
+      "path": "2-raw/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter100-depth10/mkt-lin-500/execution_stats.json.gz",
+      "file_hash": "6e4a47ba622c0e6f3f15d20a418634319d5398ac9f41dda325b35942ceb34e58"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "4-scored/mkt-lin-500/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter100-depth10/buyables-stock/evaluation.json.gz",
+      "file_hash": "eae7c266f34d39ca22d3aa8cb413909f0c7a2795ee581115288d0a12034fe16c"
+    }
+  ],
+  "statistics": {
+    "n_targets": 500,
+    "n_candidates": 5128,
+    "n_failed_candidates": 0,
+    "total_wall_time_seconds": 2886.759016,
+    "mean_wall_time_seconds": 5.773518,
+    "total_cpu_time_seconds": 2852.231492,
+    "mean_cpu_time_seconds": 5.704463,
+    "n_solv_0": 463
+  },
+  "summary": {}
+}

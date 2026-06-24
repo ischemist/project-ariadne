@@ -1,0 +1,49 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.2",
+  "created_at": "2026-06-23T01:28:31.880607Z",
+  "action": "score:v2",
+  "parameters": {
+    "model": "aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter100-depth10",
+    "benchmark": "ref-lin-600",
+    "stock": "n5-stock",
+    "ignore_stereo": false,
+    "acceptable_route_match": "prefix"
+  },
+  "directives": {},
+  "source_files": [
+    {
+      "path": "1-benchmarks/definitions/ref-lin-600.json.gz",
+      "file_hash": "61e696668b63e77d7c2a29c0821768e1c383de8313852d6e995224859494442e"
+    },
+    {
+      "path": "3-processed/ref-lin-600/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter100-depth10/candidates.json.gz",
+      "file_hash": "5bb39e7e029b9c2fc73e8e1c33be0a6b8fd30378f90695222f447938f48a95f8"
+    },
+    {
+      "path": "1-benchmarks/stocks/n5-stock.csv.gz",
+      "file_hash": "1207cb1fa08f33c0170093b36ff29d0a399cb3e22afe7a0feda929bdb9bb73c9"
+    },
+    {
+      "path": "2-raw/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter100-depth10/ref-lin-600/execution_stats.json.gz",
+      "file_hash": "6889fe233c408fb710c9c65f4fc8a299c77847e65e400b61eee11d4506ba64e1"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "4-scored/ref-lin-600/aizynthfinder-4.4.1-mcts-v2026-06-05-route-iter100-depth10/n5-stock/evaluation.json.gz",
+      "file_hash": "5ce5b0262c7b2de037ea151e97898320d6b68b097bedae4e4f35d5ceed3721de"
+    }
+  ],
+  "statistics": {
+    "n_targets": 600,
+    "n_candidates": 5262,
+    "n_failed_candidates": 0,
+    "total_wall_time_seconds": 5242.235336,
+    "mean_wall_time_seconds": 8.737059,
+    "total_cpu_time_seconds": 5178.061757,
+    "mean_cpu_time_seconds": 8.630103,
+    "n_solv_0": 499
+  },
+  "summary": {}
+}
