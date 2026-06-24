@@ -1,0 +1,52 @@
+{
+  "schema_version": "2",
+  "retrocast_version": "0.7.2",
+  "created_at": "2026-06-23T01:30:58.664339Z",
+  "action": "analyze:v2",
+  "parameters": {
+    "model": "aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth10",
+    "benchmark": "ref-cnv-400",
+    "stock": "n5-stock",
+    "top_k": [
+      1,
+      3,
+      5,
+      10,
+      20,
+      50,
+      100
+    ],
+    "prefix_depth": [
+      1,
+      2,
+      3
+    ],
+    "n_boot": 10000
+  },
+  "directives": {},
+  "source_files": [
+    {
+      "path": "4-scored/ref-cnv-400/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth10/n5-stock/evaluation.json.gz",
+      "file_hash": "c296523f0b2eb965ef04410093867fff295c4fdcfe8d959167f15504d1fcd3d0"
+    },
+    {
+      "path": "2-raw/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth10/ref-cnv-400/execution_stats.json.gz",
+      "file_hash": "320de8004e5d79a1d7eb63b761080ce5ead7f00bb439114dacd8a409521b8654"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "5-results/ref-cnv-400/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth10/n5-stock/analysis.json.gz",
+      "file_hash": "b3c6c12e62a33107fb441fdd200ea50a14324457541dbab9adf29a7190d52f8e"
+    },
+    {
+      "path": "5-results/ref-cnv-400/aizynthfinder-4.4.1-mcts-v2026-06-05-reaction-iter100-depth10/n5-stock/report.md",
+      "file_hash": "0efb1d56487881d7f1535e3d574f1907fecf6b74eab990e9c034af89f5e80cb2"
+    }
+  ],
+  "statistics": {
+    "n_metrics": 53,
+    "n_strata": 4
+  },
+  "summary": {}
+}
