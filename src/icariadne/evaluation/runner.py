@@ -15,7 +15,7 @@ from retrocast.io import (
     save_evaluation,
     save_execution_stats,
 )
-from retrocast.io.provenance import create_manifest
+from retrocast.io.provenance import ManifestOutput, create_manifest
 from retrocast.metrics import RequiredLeavesChecker, RouteDepthChecker, StockTerminationChecker
 from retrocast.models.provenance import Manifest
 from retrocast.utils.timing import ExecutionTimer
@@ -48,6 +48,17 @@ def benchmark_stock_names(benchmark: Benchmark) -> list[str]:
             if isinstance(constraint, StockTerminationConstraint):
                 names.add(constraint.stock)
     return sorted(names)
+
+
+def _append_generation_profile(path: Path, row: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, separators=(",", ":")) + "\n")
+
+
+def _count_jsonl_rows(path: Path) -> int:
+    with open(path, encoding="utf-8") as f:
+        return sum(1 for line in f if line.strip())
 
 
 class Evaluator:
@@ -108,10 +119,11 @@ class Evaluator:
         """runs dms beam search -> 2-raw"""
         out_path = self.dirs["raw"] / "predictions.json.gz"
         stats_path = self.dirs["raw"] / "execution_stats.json.gz"
+        profile_path = self.dirs["raw"] / "generation_profile.jsonl"
         manifest_path = self.dirs["raw"] / "manifest.json"
 
         # 1. check for complete run
-        if out_path.exists() and manifest_path.exists():
+        if not self.force_recalculate and out_path.exists() and manifest_path.exists():
             console.log(f"[dim]skipping inference (artifact exists: {out_path})[/]")
             return out_path
 
@@ -120,13 +132,17 @@ class Evaluator:
 
         # 2. load partial results if they exist (resumption logic)
         results = {}
-        if out_path.exists():
+        if self.force_recalculate and out_path.exists():
+            console.log(f"[yellow]forcing inference recalculation of {out_path.name}...[/]")
+            if profile_path.exists():
+                profile_path.unlink()
+        elif out_path.exists():
             console.log(f"[yellow]found partial predictions at {out_path}, resuming...[/]")
             results = retrocast.io.load_json_gz(out_path)
 
         # load existing stats if resuming
         timer = ExecutionTimer()
-        if stats_path.exists():
+        if not self.force_recalculate and stats_path.exists():
             existing_stats = load_execution_stats(stats_path)
             timer.wall_times = existing_stats.wall_time
             timer.cpu_times = existing_stats.cpu_time
@@ -146,16 +162,18 @@ class Evaluator:
             batch_size = self.config.beam_search.batch_size
             console.log(
                 f"running inference on [cyan]{len(queue)}[/] remaining targets "
-                f"(batch_size=[bold]{batch_size}[/bold])..."
+                f"(batch_size=[bold]{batch_size}[/bold], "
+                f"search=[bold]{self.config.beam_search.search_label}[/bold])..."
             )
 
             batches = create_balanced_batches(queue, batch_size)
             save_interval = 50
             n_processed = 0
             next_save_at = save_interval
+            n_profiled_batches = 0
 
             with tqdm(total=len(queue), desc="inference", unit="mol") as pbar:
-                for batch in batches:
+                for batch_idx, batch in enumerate(batches):
                     batch_specs = [item[0] for item in batch]
                     batch_ids = [item[1] for item in batch]
 
@@ -167,6 +185,9 @@ class Evaluator:
                         beam_size=self.config.beam_search.beam_size,
                         max_new_tokens=self.config.beam_search.max_new_tokens,
                         length_penalty=self.config.beam_search.length_penalty,
+                        prune_after_tokens=self.config.beam_search.prune_after_tokens,
+                        continuation_beam_size=self.config.beam_search.continuation_beam_size,
+                        profile_generation=self.config.beam_search.profile_generation,
                     )
 
                     t_wall_end = time.perf_counter()
@@ -183,6 +204,23 @@ class Evaluator:
                     for tid, routes in zip(batch_ids, batch_routes, strict=True):
                         results[tid] = [r.to_dict() for r in routes]
 
+                    if self.config.beam_search.profile_generation and planner.generator.last_profile is not None:
+                        _append_generation_profile(
+                            profile_path,
+                            {
+                                **planner.generator.last_profile.to_dict(),
+                                "batch_index": batch_idx,
+                                "target_ids": batch_ids,
+                                "target_count": n,
+                                "token_count": self.token_count,
+                                "retrocast_model_name": self.retrocast_model_name,
+                                "eval_name": self.config.eval_name,
+                                "batch_wall_time_s": t_wall_end - t_wall_start,
+                                "batch_cpu_time_s": t_cpu_end - t_cpu_start,
+                            },
+                        )
+                        n_profiled_batches += 1
+
                     n_processed += n
                     pbar.update(n)
 
@@ -195,16 +233,30 @@ class Evaluator:
             # final save
             retrocast.io.save_json_gz(results, out_path)
             save_execution_stats(timer.to_model(), stats_path)
+        n_profiled_batches = _count_jsonl_rows(profile_path) if profile_path.exists() else 0
 
         # 5. create manifest
+        outputs: list[ManifestOutput] = [(out_path, results, "unknown"), (stats_path, timer.to_model(), "unknown")]
+        if profile_path.exists():
+            outputs.append((profile_path, {"path": str(profile_path)}, "unknown"))
         manifest = create_manifest(
             action="dms-inference",
             sources=[self.checkpoint_path, self.config.benchmark_path],
-            outputs=[(out_path, results, "unknown"), (stats_path, timer.to_model(), "unknown")],
+            outputs=outputs,
             root_dir=self.rc_root,
-            parameters={"beam_size": self.config.beam_search.beam_size, "prompt_mode": self.config.prompt_mode.value},
+            parameters={
+                "beam_size": self.config.beam_search.beam_size,
+                "final_beam_size": self.config.beam_search.final_beam_size,
+                "max_new_tokens": self.config.beam_search.max_new_tokens,
+                "length_penalty": self.config.beam_search.length_penalty,
+                "batch_size": self.config.beam_search.batch_size,
+                "prune_after_tokens": self.config.beam_search.prune_after_tokens,
+                "continuation_beam_size": self.config.beam_search.continuation_beam_size,
+                "profile_generation": self.config.beam_search.profile_generation,
+                "prompt_mode": self.config.prompt_mode.value,
+            },
             directives={"adapter": DMS_ADAPTER, "raw_results_filename": out_path.name},
-            statistics={"n_targets": len(results)},
+            statistics={"n_targets": len(results), "n_profiled_batches": n_profiled_batches},
         )
         self._write_manifest(manifest, manifest_path)
 

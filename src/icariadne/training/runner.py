@@ -21,6 +21,7 @@ from icariadne.data.tokenizer import SExpressionTokenizer
 from icariadne.exceptions import ConfigurationError, FileIOError
 from icariadne.logging import logger as cli_logger
 from icariadne.model import create_model
+from icariadne.model.utils import load_compatible_state_dict
 from icariadne.training.config import TrainConfig
 from icariadne.training.engine import TrainingStateTracker, find_lr, train
 from icariadne.training.logging import CSVLogger
@@ -78,7 +79,7 @@ def partition_parameters(model: nn.Module) -> list[dict[str, Any]]:
 
         if "tok_embedding" in name or "pos_embedding" in name:
             adam_params_embeddings.append(p)
-        elif "lm_head" in name:
+        elif "lm_head" in name or "confidence_head" in name:
             adam_params_head.append(p)
         # check if it's a 2d weight in a transformer block
         elif p.ndim == 2 and any(muon_name in name for muon_name in muon_param_names):
@@ -195,6 +196,28 @@ def launch_training(
         )
     pad_token_id = tokenizer.vocab[tokenizer.pad_token]
     structural_token_ids = {tokenizer.vocab[token] for token in tokenizer.STRUCTURAL_TOKENS if token in tokenizer.vocab}
+    right_paren_token_id: int | None = None
+    spec_field_token_ids: dict[str, int] | None = None
+    digit_token_ids: dict[int, int] | None = None
+    active_spec_fields: set[str] = set()
+    if config.direct_spec_field_ce is not None and config.direct_spec_field_ce.enabled:
+        active_spec_fields.update(config.direct_spec_field_ce.fields)
+    if config.numeric_spec_field_aux is not None and config.numeric_spec_field_aux.enabled:
+        active_spec_fields.update(config.numeric_spec_field_aux.fields)
+    if active_spec_fields:
+        right_paren_token_id = tokenizer.vocab[")"]
+        spec_field_token_ids = {field: tokenizer.vocab[field] for field in active_spec_fields}
+    if config.numeric_spec_field_aux is not None and config.numeric_spec_field_aux.enabled:
+        requested_values = {
+            value
+            for field in config.numeric_spec_field_aux.fields
+            for value in config.numeric_spec_field_aux.values_by_field.get(field, [])
+        }
+        digit_token_ids = {
+            value: tokenizer.vocab[str(value)]
+            for value in requested_values
+            if 0 <= value <= 9 and str(value) in tokenizer.vocab
+        }
 
     cli_logger.info("Finished setting up utils")
 
@@ -292,9 +315,7 @@ def launch_training(
                     context={"path": str(model_weights_file)},
                 )
             state_dict = load_file(model_weights_file, device="cpu")
-            # use strict=False. if you change vocab size, this will gracefully
-            # load all matching weights and ignore the mismatched embedding/lm_head layers.
-            missing_keys, unexpected_keys = model.load_state_dict(state_dict, strict=False)
+            missing_keys, unexpected_keys = load_compatible_state_dict(model, state_dict)
             if missing_keys:
                 accelerator.print("weights not loaded from checkpoint:", missing_keys)
             if unexpected_keys:
@@ -427,6 +448,9 @@ def launch_training(
         training_state=training_state,
         n_params=n_params,
         max_steps=max_steps,
+        spec_field_token_ids=spec_field_token_ids,
+        digit_token_ids=digit_token_ids,
+        right_paren_token_id=right_paren_token_id,
     )
 
 

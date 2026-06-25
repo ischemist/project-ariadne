@@ -34,9 +34,9 @@ def mock_eval_setup(tmp_path: Path) -> tuple[EvalConfig, Path, int]:
 
     # 2. create the training config file that the evaluator will read
     model_conf = ModelConfig(vocab_dim=10, hid_dim=16, n_layers=1, n_heads=2, ff_mult=4)
-    training_config_content = {"model": model_conf.model_dump()}
+    training_config_content = {"model": model_conf.model_dump(mode="json")}
     with open(logbook_dir / "config.yaml", "w") as f:
-        yaml.dump(training_config_content, f)
+        yaml.safe_dump(training_config_content, f)
 
     # 3. create the benchmark file and conventionally located stock file
     benchmark_dir = tmp_path / "1-benchmarks" / "definitions"

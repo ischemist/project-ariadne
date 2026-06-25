@@ -36,6 +36,24 @@ def main() -> None:
         help="override the prompt mode defined in the config file (e.g., 'T', 'TL', 'TLSd').",
     )
     parser.add_argument("--beam", type=int, default=None, help="override beam_size in the config (e.g., --beam 10).")
+    parser.add_argument("--batch-size", type=int, default=None, help="override generation batch_size in the config.")
+    parser.add_argument(
+        "--prune-after-tokens",
+        type=int,
+        default=None,
+        help="after this many generated tokens, prune to --continuation-beam.",
+    )
+    parser.add_argument(
+        "--continuation-beam",
+        type=int,
+        default=None,
+        help="beam size to keep after --prune-after-tokens.",
+    )
+    parser.add_argument(
+        "--profile-generation",
+        action="store_true",
+        help="write raw/generation_profile.jsonl with batch timing and peak cuda memory.",
+    )
     parser.add_argument(
         "--recalculate", action="store_true", help="force recalculation of metrics even if results exist."
     )
@@ -69,6 +87,18 @@ def main() -> None:
         if args.beam is not None:
             console.log(f"[yellow]overriding[/] beam_size to: [bold]{args.beam}[/bold]")
             config_dict.setdefault("beam_search", {})["beam_size"] = args.beam
+        if args.batch_size is not None:
+            console.log(f"[yellow]overriding[/] batch_size to: [bold]{args.batch_size}[/bold]")
+            config_dict.setdefault("beam_search", {})["batch_size"] = args.batch_size
+        if args.prune_after_tokens is not None:
+            console.log(f"[yellow]overriding[/] prune_after_tokens to: [bold]{args.prune_after_tokens}[/bold]")
+            config_dict.setdefault("beam_search", {})["prune_after_tokens"] = args.prune_after_tokens
+        if args.continuation_beam is not None:
+            console.log(f"[yellow]overriding[/] continuation_beam_size to: [bold]{args.continuation_beam}[/bold]")
+            config_dict.setdefault("beam_search", {})["continuation_beam_size"] = args.continuation_beam
+        if args.profile_generation:
+            console.log("[yellow]enabling[/] generation profiling")
+            config_dict.setdefault("beam_search", {})["profile_generation"] = True
 
         config = EvalConfig.model_validate(config_dict)
 

@@ -167,3 +167,39 @@ class TestGenerator:
 
         assert torch.equal(outputs_BsL[0][0], expected_seq_0)
         assert torch.equal(outputs_BsL[1][0], expected_seq_1)
+
+    def test_dynamic_beam_pruning_reduces_final_beam_count(self, generator: Generator):
+        prompt_ids_BL = torch.tensor([[10, 11]], dtype=torch.long)
+
+        outputs_BsL, scores_Bs = generator.generate(
+            input_ids_BL=prompt_ids_BL,
+            beam_size=4,
+            max_new_tokens=3,
+            eos_token_id=99,
+            pad_token_id=0,
+            length_penalty=0.0,
+            prune_after_tokens=1,
+            continuation_beam_size=2,
+            profile=True,
+        )
+
+        assert len(outputs_BsL) == 1
+        assert len(outputs_BsL[0]) == 2
+        assert scores_Bs.shape == (1, 2)
+        assert generator.last_profile is not None
+        assert generator.last_profile.initial_beam_size == 4
+        assert generator.last_profile.final_beam_size == 2
+        assert generator.last_profile.pruned_at_generated_tokens == 1
+
+    def test_dynamic_beam_requires_cutoff_when_continuation_beam_is_set(self, generator: Generator):
+        prompt_ids_BL = torch.tensor([[10, 11]], dtype=torch.long)
+
+        with pytest.raises(ValueError, match="prune_after_tokens is required"):
+            generator.generate(
+                input_ids_BL=prompt_ids_BL,
+                beam_size=4,
+                max_new_tokens=3,
+                eos_token_id=99,
+                pad_token_id=0,
+                continuation_beam_size=2,
+            )

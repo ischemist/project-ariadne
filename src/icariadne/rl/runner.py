@@ -15,6 +15,7 @@ from icariadne.data.tokenizer import SExpressionTokenizer
 from icariadne.exceptions import ConfigurationError, FileIOError
 from icariadne.generation.generator import Generator
 from icariadne.model import create_model
+from icariadne.model.utils import load_compatible_state_dict
 from icariadne.rl.engine import train_grpo
 from icariadne.rl.reward import StockCheckReward
 from icariadne.training.config import TrainConfig
@@ -88,8 +89,8 @@ def launch_grpo_training(config: TrainConfig, dry_run: bool = False) -> None:
         )
     state_dict = load_safetensors(sft_weights_path, device="cpu")
 
-    policy_model.load_state_dict(state_dict)
-    reference_model.load_state_dict(state_dict)
+    load_compatible_state_dict(policy_model, state_dict)
+    load_compatible_state_dict(reference_model, state_dict)
     accelerator.print(f"policy and reference models initialized from {grpo_config.sft_checkpoint_path.name}")
 
     # IMPORTANT: freeze the reference model

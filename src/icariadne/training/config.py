@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -102,6 +103,58 @@ class OptimizerConfig(BaseModel):
     aux_loss_weight: float = 0.01
 
 
+SpecFieldName = Literal["route_depth", "route_steps"]
+
+
+class DirectSpecFieldCEConfig(BaseModel):
+    """extra ce on direct prompt-side integer fields with no route target."""
+
+    enabled: bool = False
+    fields: list[SpecFieldName] = ["route_depth"]
+    weight: float = Field(default=1.0, ge=0.0)
+    direct_prompts_only: bool = True
+
+
+class PromptCEConfig(BaseModel):
+    """extra ce on masked prompt tokens."""
+
+    enabled: bool = False
+    weight: float = Field(default=0.0, ge=0.0)
+    include_direct_prompts: bool = False
+    include_route_delimiter: bool = False
+
+
+class RoutePrefixCEConfig(BaseModel):
+    """extra ce on the first route tokens after the prompt boundary."""
+
+    enabled: bool = False
+    weight: float = Field(default=0.0, ge=0.0)
+    n_tokens: int = Field(default=32, gt=0)
+
+
+def _default_numeric_values_by_field() -> dict[str, list[int]]:
+    return {
+        "route_depth": [1, 2, 3, 4, 5],
+        "route_steps": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    }
+
+
+class NumericSpecFieldAuxConfig(BaseModel):
+    """single-digit ordinal/counting losses on prompt-side integer fields."""
+
+    enabled: bool = False
+    fields: list[SpecFieldName] = ["route_depth"]
+    values_by_field: dict[str, list[int]] = Field(default_factory=_default_numeric_values_by_field)
+    direct_prompts_only: bool = False
+    categorical_ce_weight: float = Field(default=0.0, ge=0.0)
+    soft_ordinal_ce_weight: float = Field(default=0.0, ge=0.0)
+    soft_ordinal_tau: float = Field(default=1.0, gt=0.0)
+    expected_value_mse_weight: float = Field(default=0.0, ge=0.0)
+    cumulative_bce_weight: float = Field(default=0.0, ge=0.0)
+    pairwise_margin_weight: float = Field(default=0.0, ge=0.0)
+    pairwise_margin: float = Field(default=1.0, ge=0.0)
+
+
 class CheckpointConfig(BaseModel):
     save_dir: Path = Path("runs")
     save_every_n_tokens: int | None = 100_000_000  # save every 100M tokens
@@ -168,6 +221,10 @@ class TrainConfig(BaseModel):
     model: ModelConfig
     optimizer: OptimizerConfig
     checkpoint: CheckpointConfig
+    direct_spec_field_ce: DirectSpecFieldCEConfig | None = None
+    prompt_ce: PromptCEConfig | None = None
+    route_prefix_ce: RoutePrefixCEConfig | None = None
+    numeric_spec_field_aux: NumericSpecFieldAuxConfig | None = None
     lr_finder: LRFinderConfig | None = None
     grpo: GRPOConfig | None = None
 

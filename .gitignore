@@ -78,3 +78,5 @@ data/logbooks/archive
 .practices/
 data/retrocast/retrocast-v0.6/
 data/retrocast/training/paroutes/retrocast-v0.6/
+logbook.md
+ARCH_*

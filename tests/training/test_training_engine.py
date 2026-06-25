@@ -22,7 +22,16 @@ from icariadne.training.config import (
     OptimizerConfig,
     TrainConfig,
 )
-from icariadne.training.engine import TrainingStateTracker, _compute_moe_aux_loss, find_lr, train
+from icariadne.training.engine import (
+    TrainingStateTracker,
+    _compute_moe_aux_loss,
+    build_direct_spec_field_labels,
+    build_prompt_ce_labels,
+    build_route_prefix_ce_labels,
+    compute_numeric_spec_field_aux_loss,
+    find_lr,
+    train,
+)
 from icariadne.training.logging import CSVLogger
 from icariadne.training.optimizer import Muon
 from icariadne.training.runner import launch_training, partition_parameters
@@ -104,6 +113,127 @@ class ToyModel(nn.Module):
         x = self.mlp(x)
         logits = self.lm_head(x)
         return logits, None, [], None
+
+
+def test_build_direct_spec_field_labels_targets_direct_depth_value_only():
+    input_ids = torch.tensor(
+        [
+            [0, 3, 23, 3, 20, 3, 13, 3, 12, 41, 4, 4, 3, 17, 32, 4, 4, 1],
+            [0, 3, 23, 3, 20, 3, 13, 3, 12, 41, 4, 4, 3, 17, 32, 4, 3, 16],
+        ],
+        dtype=torch.long,
+    )
+    attention_mask = torch.ones_like(input_ids, dtype=torch.bool)
+    prompt_lengths = torch.tensor([18, 12], dtype=torch.long)
+
+    labels = build_direct_spec_field_labels(
+        input_ids_BL=input_ids,
+        attention_mask_BL=attention_mask,
+        prompt_lengths_B=prompt_lengths,
+        field_token_ids={17},
+        right_paren_token_id=4,
+        direct_prompts_only=True,
+    )
+
+    expected = torch.full_like(input_ids[:, 1:], -100)
+    expected[0, 13] = 32
+    assert labels.tolist() == expected.tolist()
+
+
+def test_build_direct_spec_field_labels_targets_multidigit_steps_value():
+    input_ids = torch.tensor([[0, 3, 23, 3, 20, 3, 13, 3, 12, 41, 4, 4, 3, 18, 29, 28, 4, 4, 1]])
+    attention_mask = torch.ones_like(input_ids, dtype=torch.bool)
+    prompt_lengths = torch.tensor([19], dtype=torch.long)
+
+    labels = build_direct_spec_field_labels(
+        input_ids_BL=input_ids,
+        attention_mask_BL=attention_mask,
+        prompt_lengths_B=prompt_lengths,
+        field_token_ids={18},
+        right_paren_token_id=4,
+        direct_prompts_only=True,
+    )
+
+    expected = torch.full_like(input_ids[:, 1:], -100)
+    expected[0, 13] = 29
+    expected[0, 14] = 28
+    assert labels.tolist() == expected.tolist()
+
+
+def test_build_prompt_ce_labels_targets_masked_prompt_without_route_delimiter():
+    input_ids = torch.tensor(
+        [
+            [0, 3, 23, 3, 20, 3, 13, 3, 12, 41, 4, 4, 3, 16, 9, 1],
+            [0, 3, 23, 3, 20, 3, 13, 3, 12, 41, 4, 4, 1, 2, 2, 2],
+        ],
+        dtype=torch.long,
+    )
+    attention_mask = input_ids != 2
+    prompt_lengths = torch.tensor([12, 13], dtype=torch.long)
+
+    labels = build_prompt_ce_labels(
+        input_ids_BL=input_ids,
+        attention_mask_BL=attention_mask,
+        prompt_lengths_B=prompt_lengths,
+        pad_token_id=2,
+        include_direct_prompts=False,
+        include_route_delimiter=False,
+    )
+
+    expected = torch.full_like(input_ids[:, 1:], -100)
+    expected[0, :11] = input_ids[0, 1:12]
+    assert labels.tolist() == expected.tolist()
+
+
+def test_build_route_prefix_ce_labels_targets_first_route_tokens_only():
+    input_ids = torch.tensor([[0, 3, 23, 3, 20, 3, 13, 3, 12, 41, 4, 4, 3, 16, 9, 1]])
+    attention_mask = torch.ones_like(input_ids, dtype=torch.bool)
+    prompt_lengths = torch.tensor([12], dtype=torch.long)
+
+    labels = build_route_prefix_ce_labels(
+        input_ids_BL=input_ids,
+        attention_mask_BL=attention_mask,
+        prompt_lengths_B=prompt_lengths,
+        pad_token_id=2,
+        n_tokens=2,
+    )
+
+    expected = torch.full_like(input_ids[:, 1:], -100)
+    expected[0, 12] = 16
+    expected[0, 13] = 9
+    assert labels.tolist() == expected.tolist()
+
+
+def test_compute_numeric_spec_field_aux_loss_uses_single_digit_candidates():
+    input_ids = torch.tensor([[0, 3, 23, 3, 20, 3, 17, 32, 4, 4, 1]], dtype=torch.long)
+    attention_mask = torch.ones_like(input_ids, dtype=torch.bool)
+    prompt_lengths = torch.tensor([11], dtype=torch.long)
+    logits = torch.zeros((1, input_ids.size(1) - 1, 40), dtype=torch.float)
+    logits[0, 6, 32] = 8.0
+
+    loss, examples = compute_numeric_spec_field_aux_loss(
+        logits_BLV=logits,
+        input_ids_BL=input_ids,
+        attention_mask_BL=attention_mask,
+        prompt_lengths_B=prompt_lengths,
+        field_token_ids={"route_depth": 17},
+        digit_token_ids={1: 29, 2: 30, 3: 31, 4: 32, 5: 33},
+        right_paren_token_id=4,
+        fields=["route_depth"],
+        values_by_field={"route_depth": [1, 2, 3, 4, 5]},
+        direct_prompts_only=True,
+        categorical_ce_weight=1.0,
+        soft_ordinal_ce_weight=0.5,
+        soft_ordinal_tau=1.0,
+        expected_value_mse_weight=0.5,
+        cumulative_bce_weight=0.5,
+        pairwise_margin_weight=0.1,
+        pairwise_margin=0.25,
+    )
+
+    assert examples == 1
+    assert torch.isfinite(loss)
+    assert loss.item() > 0
 
 
 # ---- fixtures ----

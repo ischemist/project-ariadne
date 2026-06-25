@@ -6,8 +6,12 @@ from icariadne.model.config import ModelConfig
 from icariadne.training.config import (
     CheckpointConfig,
     DataConfig,
+    DirectSpecFieldCEConfig,
     LossEvalSetConfig,
+    NumericSpecFieldAuxConfig,
     OptimizerConfig,
+    PromptCEConfig,
+    RoutePrefixCEConfig,
     TrainConfig,
 )
 
@@ -114,3 +118,45 @@ def test_train_config_derives_correct_paths():
     # 3. assert: check that the derived paths match expectations.
     assert checkpoint_dir == expected_checkpoint_dir
     assert metrics_dir == expected_metrics_dir
+
+
+@pytest.mark.unit
+def test_direct_spec_field_ce_config_accepts_depth_and_steps():
+    config = DirectSpecFieldCEConfig(enabled=True, fields=["route_depth", "route_steps"], weight=10.0)
+
+    assert config.enabled is True
+    assert config.fields == ["route_depth", "route_steps"]
+    assert config.weight == 10.0
+
+
+@pytest.mark.unit
+def test_depth_aux_configs_validate_additive_loss_knobs():
+    config = TrainConfig(
+        run_name="aux-config-test",
+        data=DataConfig(
+            logbook_dir=Path("/tmp/logbook"),
+            dataset_dir=Path("/tmp/dataset"),
+            train_file="training.sexpr",
+            vocab_name="v4_sexp_dms",
+            bucket_boundaries=[100],
+        ),
+        model=ModelConfig(vocab_dim=74, hid_dim=128, n_layers=2, n_heads=4, ff_mult=4),
+        optimizer=OptimizerConfig(),
+        checkpoint=CheckpointConfig(),
+        prompt_ce=PromptCEConfig(enabled=True, weight=0.1),
+        route_prefix_ce=RoutePrefixCEConfig(enabled=True, weight=0.5, n_tokens=16),
+        numeric_spec_field_aux=NumericSpecFieldAuxConfig(
+            enabled=True,
+            fields=["route_depth", "route_steps"],
+            categorical_ce_weight=1.0,
+            cumulative_bce_weight=0.25,
+            pairwise_margin_weight=0.1,
+        ),
+    )
+
+    assert config.prompt_ce is not None
+    assert config.prompt_ce.weight == 0.1
+    assert config.route_prefix_ce is not None
+    assert config.route_prefix_ce.n_tokens == 16
+    assert config.numeric_spec_field_aux is not None
+    assert config.numeric_spec_field_aux.values_by_field["route_depth"] == [1, 2, 3, 4, 5]

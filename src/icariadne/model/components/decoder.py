@@ -126,6 +126,7 @@ class Decoder(nn.Module):
         capacity_factor: float = 1.25,
         use_abs_pos: bool = False,
         use_prefix_lm: bool = True,
+        n_confidence_labels: int = 0,
     ):
         super().__init__()
         self.tok_embedding = nn.Embedding(vocab_dim, hid_dim)
@@ -169,6 +170,7 @@ class Decoder(nn.Module):
 
         self.final_ln = nn.RMSNorm(hid_dim)
         self.lm_head = nn.Linear(hid_dim, vocab_dim, bias=False)
+        self.confidence_head = nn.Linear(hid_dim, n_confidence_labels) if n_confidence_labels > 0 else None
 
     @property
     def device(self) -> torch.device:
@@ -277,3 +279,38 @@ class Decoder(nn.Module):
 
         output_cache = present_key_values if use_cache else None
         return cast(Tensor, logits_BLV), output_cache, aux_outputs, hidden_states_to_return
+
+    def confidence_logits(
+        self,
+        input_ids_BL: Tensor,
+        padding_mask_BL: Tensor | None = None,
+        prompt_lengths_B: Tensor | None = None,
+        pooling: str = "last",
+    ) -> Tensor:
+        """compute sequence-level confidence logits from final hidden states."""
+        if self.confidence_head is None:
+            raise RuntimeError("confidence head is not configured for this model.")
+
+        _, _, _, hidden_states_BLD = self.forward(
+            input_ids_BL=input_ids_BL,
+            padding_mask_BL=padding_mask_BL,
+            prompt_lengths_B=prompt_lengths_B,
+            return_layer_states=-1,
+        )
+        if hidden_states_BLD is None:
+            raise RuntimeError("final hidden states were not returned.")
+        if padding_mask_BL is None:
+            padding_mask_BL = torch.ones(input_ids_BL.shape, device=input_ids_BL.device, dtype=torch.bool)
+
+        if pooling == "last":
+            last_indices_B = torch.clamp(padding_mask_BL.sum(dim=1) - 1, min=0)
+            pooled_BD = hidden_states_BLD[
+                torch.arange(input_ids_BL.size(0), device=input_ids_BL.device), last_indices_B
+            ]
+        elif pooling == "mean":
+            mask_BLD = padding_mask_BL.unsqueeze(-1).to(dtype=hidden_states_BLD.dtype)
+            pooled_BD = (hidden_states_BLD * mask_BLD).sum(dim=1) / torch.clamp(mask_BLD.sum(dim=1), min=1.0)
+        else:
+            raise ValueError(f"unknown confidence pooling mode: {pooling}")
+
+        return self.confidence_head(pooled_BD)

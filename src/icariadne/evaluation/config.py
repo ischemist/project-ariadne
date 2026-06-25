@@ -62,6 +62,27 @@ class BeamSearchConfig(BaseModel):
     max_new_tokens: int = Field(..., gt=0)
     length_penalty: float = 0.5
     batch_size: int = Field(1, gt=0)
+    prune_after_tokens: int | None = Field(None, gt=0)
+    continuation_beam_size: int | None = Field(None, gt=0)
+    profile_generation: bool = False
+
+    @model_validator(mode="after")
+    def check_dynamic_beam_params(self) -> "BeamSearchConfig":
+        if self.continuation_beam_size is not None and self.prune_after_tokens is None:
+            raise ValueError("prune_after_tokens is required when continuation_beam_size is set.")
+        if self.continuation_beam_size is not None and self.continuation_beam_size > self.beam_size:
+            raise ValueError("continuation_beam_size cannot exceed beam_size.")
+        return self
+
+    @property
+    def final_beam_size(self) -> int:
+        return self.continuation_beam_size or self.beam_size
+
+    @property
+    def search_label(self) -> str:
+        if self.continuation_beam_size is None:
+            return f"beam={self.beam_size}"
+        return f"beam={self.beam_size}-prune{self.prune_after_tokens}-to{self.continuation_beam_size}"
 
 
 # --- selection logic ---
@@ -209,7 +230,7 @@ class EvalConfig(BaseModel):
 
     def model_name(self, token_count: int) -> str:
         """generates the model name for retrocast exports, e.g., 'r3-causal-12x3-160.0B-beam=50'"""
-        return f"{self.model_name_prefix}-{format_token_count(token_count)}-beam={self.beam_search.beam_size}"
+        return f"{self.model_name_prefix}-{format_token_count(token_count)}-{self.beam_search.search_label}"
 
     @property
     def retrocast_export_root(self) -> Path:

@@ -12,6 +12,38 @@ from icariadne.model.config import ModelConfig
 torch._dynamo.config.cache_size_limit = 1024
 
 
+def unwrap_state_dict_keys(state_dict: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """strip accelerate's optional `_module.` prefix from checkpoint keys."""
+    unwrapped_state_dict = {}
+    for key, value in state_dict.items():
+        if key.startswith("_module."):
+            unwrapped_state_dict[key[len("_module.") :]] = value
+        else:
+            unwrapped_state_dict[key] = value
+    return unwrapped_state_dict
+
+
+def load_compatible_state_dict(
+    model: torch.nn.Module,
+    state_dict: dict[str, torch.Tensor],
+    *,
+    allow_missing_prefixes: tuple[str, ...] = ("confidence_head.",),
+    allow_unexpected_prefixes: tuple[str, ...] = ("confidence_head.",),
+) -> tuple[list[str], list[str]]:
+    """
+    load weights while tolerating optional head additions/removals.
+
+    this keeps old trunk checkpoints usable when an experimental readout head is
+    enabled, without silently accepting unrelated architecture drift.
+    """
+    missing_keys, unexpected_keys = model.load_state_dict(unwrap_state_dict_keys(state_dict), strict=False)
+    bad_missing = [key for key in missing_keys if not key.startswith(allow_missing_prefixes)]
+    bad_unexpected = [key for key in unexpected_keys if not key.startswith(allow_unexpected_prefixes)]
+    if bad_missing or bad_unexpected:
+        raise RuntimeError(f"incompatible checkpoint keys: missing={bad_missing}, unexpected={bad_unexpected}")
+    return list(missing_keys), list(unexpected_keys)
+
+
 def load_model_for_inference(config: ModelConfig, checkpoint_path: Path, device: str = "cuda") -> IcAriadneV2:
     """instantiates a model and loads weights from an accelerate checkpoint file."""
     model = create_model(config)
@@ -26,14 +58,7 @@ def load_model_for_inference(config: ModelConfig, checkpoint_path: Path, device:
 
     state_dict = load_safetensors(model_file, device="cpu")
 
-    unwrapped_state_dict = {}
-    for key, value in state_dict.items():
-        if key.startswith("_module."):
-            unwrapped_state_dict[key[len("_module.") :]] = value
-        else:
-            unwrapped_state_dict[key] = value
-
-    model.load_state_dict(unwrapped_state_dict)
+    load_compatible_state_dict(model, state_dict)
     model.to(torch.bfloat16)  # trained in bf16
     model.to(device)
     model.eval()

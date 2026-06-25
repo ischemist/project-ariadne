@@ -58,6 +58,9 @@ class SynthesisPlanner:
         length_penalty: float = 0.5,
         show_pbar: bool = False,
         cot_step: str | None = None,
+        prune_after_tokens: int | None = None,
+        continuation_beam_size: int | None = None,
+        profile_generation: bool = False,
     ) -> list[RouteNode]:
         """
         generates and validates retrosynthesis plans for a target molecule.
@@ -83,6 +86,9 @@ class SynthesisPlanner:
             pad_token_id=self.pad_token_id,
             length_penalty=length_penalty,
             use_tqdm=show_pbar,
+            prune_after_tokens=prune_after_tokens,
+            continuation_beam_size=continuation_beam_size,
+            profile=profile_generation,
         )
 
         # the generator returns a list per batch item. we have one item.
@@ -114,6 +120,9 @@ class SynthesisPlanner:
         length_penalty: float = 0.5,
         show_pbar: bool = False,
         cot_step: str | None = None,
+        prune_after_tokens: int | None = None,
+        continuation_beam_size: int | None = None,
+        profile_generation: bool = False,
     ) -> list[list[RouteNode]]:
         """
         generates and validates retrosynthesis plans for multiple target molecules in a single batch.
@@ -162,6 +171,9 @@ class SynthesisPlanner:
             pad_token_id=self.pad_token_id,
             length_penalty=length_penalty,
             use_tqdm=show_pbar,
+            prune_after_tokens=prune_after_tokens,
+            continuation_beam_size=continuation_beam_size,
+            profile=profile_generation,
         )
 
         # 3. decode and post-process each batch item separately

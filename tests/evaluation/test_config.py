@@ -217,6 +217,43 @@ def test_beam_search_config_default_length_penalty():
 
 
 @pytest.mark.unit
+def test_beam_search_config_dynamic_beam_valid():
+    config = BeamSearchConfig.model_validate(
+        {
+            "beam_size": 50,
+            "max_new_tokens": 1200,
+            "prune_after_tokens": 48,
+            "continuation_beam_size": 10,
+            "batch_size": 4,
+            "profile_generation": True,
+        }
+    )
+
+    assert config.final_beam_size == 10
+    assert config.search_label == "beam=50-prune48-to10"
+    assert config.profile_generation is True
+
+
+@pytest.mark.unit
+def test_beam_search_config_dynamic_beam_requires_cutoff():
+    with pytest.raises(ValidationError, match="prune_after_tokens is required"):
+        BeamSearchConfig.model_validate({"beam_size": 50, "max_new_tokens": 1200, "continuation_beam_size": 10})
+
+
+@pytest.mark.unit
+def test_beam_search_config_dynamic_beam_rejects_larger_continuation():
+    with pytest.raises(ValidationError, match="continuation_beam_size cannot exceed beam_size"):
+        BeamSearchConfig.model_validate(
+            {
+                "beam_size": 10,
+                "max_new_tokens": 1200,
+                "prune_after_tokens": 48,
+                "continuation_beam_size": 50,
+            }
+        )
+
+
+@pytest.mark.unit
 def test_beam_search_config_invalid_beam_size():
     # 1. arrange
     bad_config = {"beam_size": 0, "max_new_tokens": 100}

@@ -25,6 +25,7 @@ def create_model(config: ModelConfig) -> IcAriadneV2:
         use_abs_pos=config.use_abs_pos,
         context_window=config.context_window,
         use_prefix_lm=config.use_prefix_lm,
+        n_confidence_labels=len(config.confidence_head_labels),
     )
 
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
